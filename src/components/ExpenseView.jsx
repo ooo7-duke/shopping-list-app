@@ -137,7 +137,7 @@ export default function ExpenseView() {
           {delTrip && (() => {
             const n = expenses.filter((e) => e.tripId === delTrip.id).length;
             return (
-              <ConfirmDelete title="Delete this trip folder?" count="folder" onCancel={() => setDelTrip(null)} onConfirm={deleteOneTrip}>
+              <ConfirmDelete title="Delete this trip?" count="folder" onCancel={() => setDelTrip(null)} onConfirm={deleteOneTrip}>
                 <p>This deletes <strong>{delTrip.name}</strong> and the {plural(n, 'expense')} and receipt photos in it.</p>
                 <p className="small muted">You can tap Undo for a few seconds after.</p>
               </ConfirmDelete>
@@ -449,7 +449,7 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
             onDeleted();
           } catch (e) { showToast(saveErrorMessage(e, 'delete that folder')); }
         }}>
-        <TrashIcon width="20" height="20" /> {confirmDel ? `Tap again to delete the folder and its ${expenses.length} expense${expenses.length === 1 ? '' : 's'}` : 'Delete this trip folder'}
+        <TrashIcon width="20" height="20" /> {confirmDel ? `Tap again to delete the trip and its ${expenses.length} expense${expenses.length === 1 ? '' : 's'}` : 'Delete this trip'}
       </button>
 
       {editing && <ExpenseSheet initial={editing} trip={trip} all={expenses} onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />}
@@ -914,7 +914,7 @@ function SendReport({ trip, expenses, totals }) {
         <p className="small">The PDF has the summary, every expense with your notes, and each receipt photo with its caption. The Excel file has the same lines with totals that add up as you edit.</p>
         {!ready ? (
           <button type="button" className="btn primary block" onClick={prepare} disabled={!expenses.length || !!busy}>
-            {busy || 'Get the report ready'}
+            {busy || 'Generate report'}
           </button>
         ) : (
           <>

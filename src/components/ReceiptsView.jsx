@@ -12,7 +12,7 @@ import { DEMO_MODE } from '../lib/config.js';
 import { aiErrorMessage } from '../lib/errors.js';
 import { CameraIcon } from './Icons.jsx';
 import { extractReceiptText } from '../lib/receipts.js';
-import { fetchInbox, withAttachments, ackInbox, cachedRead, cacheRead, dropRead, keptIds, keepId, dropKept } from '../lib/emailReceipts.js';
+import { fetchInbox, fetchInboxItem, withAttachments, ackInbox, cachedRead, cacheRead, dropRead, keptIds, keepId, dropKept } from '../lib/emailReceipts.js';
 import { planLines, alreadySaved, looksLikeReceipt, INBOX_ADDRESS } from '../lib/inbox.js';
 import { HOUSEHOLD_CATEGORIES, householdCategories, isHouseholdList, foldCategory } from '../lib/categories.js';
 import { emailTrip, notTravelIds } from '../lib/expenses.js';
@@ -307,6 +307,7 @@ function EmailedReceipts() {
   const [done, setDone] = useState(null);
   const [skipped, setSkipped] = useState([]);
   const [review, setReview] = useState(null);
+  const [opened, setOpened] = useState(null);
   const ran = useRef(false);
   const account = ctx?.account;
   const cats = isHouseholdList(account) ? householdCategories(account?.categories) : account?.categories || HOUSEHOLD_CATEGORIES;
@@ -408,7 +409,8 @@ function EmailedReceipts() {
         ) : null}
         {waiting.map(([id, v]) => (
           <div key={id} className="email-row">
-            <div className="grow" style={{ minWidth: 0 }}>
+            <button type="button" className="grow email-open" style={{ minWidth: 0 }} onClick={() => setOpened({ id, m: v.m, kind: 'waiting' })}
+              aria-label={`See the email and what was read from it: ${v.res?.store || storeFromSubject(v.m?.subject) || v.m?.subject || 'emailed receipt'}`}>
               <FitText className="name" lines={2}>{v.res?.store || storeFromSubject(v.m?.subject) || v.m?.subject || 'Emailed receipt'}</FitText>
               <div className="meta">
                 {v.status === 'reading' ? 'Reading…'
@@ -418,7 +420,8 @@ function EmailedReceipts() {
                   : `${plural(v.plan.lines.length, 'item')}${v.plan.weak ? ` · ${v.plan.weak} best guess${v.plan.weak === 1 ? '' : 'es'} to check` : ''}`}
                 {v.m?.date ? ` · emailed\u00a0${fmtDate(v.m.date).replace(/ /g, '\u00a0')}` : ''}
               </div>
-            </div>
+              <div className="email-see">See the email <ChevronSmall /></div>
+            </button>
             {['review', 'error'].includes(v.status) && (
               <div className="email-acts">
                 {v.status === 'review' && <button type="button" className={`btn${v.why ? '' : ' primary'}`} onClick={() => openReview(id)}>Include</button>}
@@ -434,10 +437,12 @@ function EmailedReceipts() {
             <p className="tiny muted">Tap Pull back on any that is a receipt.</p>
             {skipped.map(({ m, by }) => (
               <div key={m.id} className="email-row">
-                <div className="grow" style={{ minWidth: 0 }}>
+                <button type="button" className="grow email-open" style={{ minWidth: 0 }} onClick={() => setOpened({ id: m.id, m, kind: 'skipped', by })}
+                  aria-label={`See the email: ${m.subject || 'no subject'}`}>
                   <FitText className="name" lines={2}>{m.subject || 'No subject'}</FitText>
                   <div className="meta">{sender(m.from)}{m.date ? ` · emailed\u00a0${fmtDate(m.date).replace(/ /g, '\u00a0')}` : ''}{m.tooBig?.length ? ' · photo too large to send, add it with Add a receipt' : by === 'ai' ? ' · read, no receipt found' : ''}</div>
-                </div>
+                  <div className="email-see">See the email <ChevronSmall /></div>
+                </button>
                 <div className="email-acts">
                   <button type="button" className="btn" onClick={() => pullBack(m)}>Pull back</button>
                 </div>
@@ -460,6 +465,16 @@ function EmailedReceipts() {
           {!inbox.loading && inbox.configured === false && <p className="tiny muted">The inbox isn't switched on yet.</p>}
         </details>
       </div>
+      {opened && (
+        <EmailDetail
+          m={opened.m}
+          read={opened.kind === 'waiting' ? state[opened.id] : { status: 'skipped', by: opened.by, res: cachedRead(opened.id) }}
+          onClose={() => setOpened(null)}
+          onInclude={state[opened.id]?.status === 'review' ? () => { setOpened(null); openReview(opened.id); } : null}
+          onExclude={opened.kind === 'waiting' && ['review', 'error'].includes(state[opened.id]?.status) ? () => { setOpened(null); finish(opened.id, false); } : null}
+          onPullBack={opened.kind === 'skipped' ? () => { setOpened(null); pullBack(opened.m); } : null}
+        />
+      )}
       {review && (
         <ReceiptReview
           data={review.data}
@@ -468,6 +483,128 @@ function EmailedReceipts() {
         />
       )}
     </>
+  );
+}
+
+function ChevronSmall() {
+  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
+}
+
+// One emailed receipt opened up: the email as it arrived beside what the app read from it, so a
+// person can check that the match and the read are right before including it.
+function EmailDetail({ m, read, onClose, onInclude, onExclude, onPullBack }) {
+  const [files, setFiles] = useState({ loading: !!(m.files || []).length, pics: [], pdfs: 0, error: '' });
+  useEffect(() => {
+    let live = true;
+    if (!(m.files || []).length && !(m.pdfs || []).length) return undefined;
+    (async () => {
+      try {
+        const full = (m.pdfs || []).length ? m : { ...m, ...((await fetchInboxItem(m.id)) || {}) };
+        const pics = [];
+        let pdfs = 0;
+        for (const p of full.pdfs || []) {
+          const type = p.type || 'application/pdf';
+          if (type.startsWith('image/')) { pics.push({ src: `data:${type};base64,${p.data}`, name: p.name || 'Photo' }); continue; }
+          pdfs++;
+          try {
+            const { readPdf } = await import('../lib/pdfPages.js');
+            const bytes = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
+            const out = await readPdf(new File([bytes], p.name || 'receipt.pdf', { type: 'application/pdf' }), { maxPages: 2, maxSide: 1200 });
+            out.images.forEach((src, i) => pics.push({ src, name: `${p.name || 'PDF'}, page ${i + 1}` }));
+          } catch (e) { console.error(e); pics.push({ name: p.name || 'PDF', src: '' }); }
+        }
+        if (live) setFiles({ loading: false, pics, pdfs, error: '' });
+      } catch (e) {
+        console.error(e);
+        if (live) setFiles({ loading: false, pics: [], pdfs: 0, error: "Couldn't load the attachments." });
+      }
+    })();
+    return () => { live = false; };
+  }, [m]);
+  const [zoom, setZoom] = useState(null);
+  const res = read?.res;
+  const lines = read?.plan?.lines || (res?.items || []).map((x) => ({ ...x, newName: x.name }));
+  const { items } = useApp();
+  const nameOf = (ln) => (ln.itemId ? items.find((x) => x.id === ln.itemId)?.name : '') || ln.newName || ln.name || '';
+  const fromName = String(m.from || '').replace(/<[^>]*>/, '').replace(/"/g, '').trim();
+  const fromAddr = (String(m.from || '').match(/<([^>]+)>/) || [])[1] || '';
+  const status = read?.status === 'reading' ? 'Still reading this email.'
+    : read?.status === 'error' ? `Couldn't read it. ${read.error || ''}`
+    : read?.status === 'skipped' && read.by === 'words' && !res ? 'Not sent to the reader. Its words look like everyday mail, not a receipt.'
+    : res && !res.isReceipt ? 'Read as not a receipt.'
+    : '';
+
+  return (
+    <Sheet title="Check the email" onClose={onClose} wide>
+      <h3 className="email-h">The email</h3>
+      <dl className="email-facts">
+        <div><dt>From</dt><dd>{fromName || m.from || 'Unknown'}{fromAddr && fromAddr !== fromName ? <span className="muted"> {fromAddr}</span> : null}</dd></div>
+        {m.forwarder && <div><dt>Forwarded by</dt><dd>{m.forwarder}</dd></div>}
+        <div><dt>Subject</dt><dd>{m.subject || 'No subject'}</dd></div>
+        {m.date ? <div><dt>Emailed</dt><dd>{fmtDate(m.date)}</dd></div> : null}
+      </dl>
+      {m.text ? <div className="email-body">{m.text}</div> : <p className="small muted">This email has no text, only its subject{(m.files || []).length || (m.pdfs || []).length ? ' and attachments' : ''}.</p>}
+      {(files.loading || files.pics.length > 0 || files.error || (m.tooBig || []).length > 0) && (
+        <>
+          <h3 className="email-h">Attachments</h3>
+          {files.loading && <p className="small">Loading the attachments…</p>}
+          {files.error && <p className="small">{files.error}</p>}
+          {files.pics.length > 0 && (
+            <div className="email-pics">
+              {files.pics.map((p, i) => (p.src
+                ? <button key={i} type="button" className="receipt-thumb" onClick={() => setZoom(p)} aria-label={`See ${p.name} full size`}><img src={p.src} alt={p.name} /></button>
+                : <p key={i} className="small muted">{p.name} couldn't be shown.</p>))}
+            </div>
+          )}
+          {(m.tooBig || []).length > 0 && <p className="small muted">{plural(m.tooBig.length, 'photo')} {m.tooBig.length === 1 ? 'was' : 'were'} too large to send. Add {m.tooBig.length === 1 ? 'it' : 'them'} with Add a receipt.</p>}
+        </>
+      )}
+
+      <h3 className="email-h">What the app read</h3>
+      {status && <p className="small">{status}</p>}
+      {res && res.isReceipt !== false && (
+        <>
+          <dl className="email-facts">
+            <div><dt>Store</dt><dd>{res.store || 'Not found'}</dd></div>
+            <div><dt>Date</dt><dd>{res.date ? fmtDate(res.date) : 'Not found'}</dd></div>
+            <div><dt>Total</dt><dd>{res.total != null ? fmtMoney(res.total) : 'Not found'}</dd></div>
+            {res.tax != null && <div><dt>Tax</dt><dd>{fmtMoney(res.tax)}</dd></div>}
+            {res.orderId && <div><dt>Order number</dt><dd>{res.orderId}</dd></div>}
+          </dl>
+          {read?.why === 'dup' && <p className="small guess-note">This looks already saved on the Receipts page.</p>}
+        </>
+      )}
+      {lines.length > 0 && (
+        <>
+          <p className="small muted" style={{ margin: '10px 0 0' }}>{plural(lines.length, 'line')} read, each shown as it was printed and the list item it matched.</p>
+          <div>
+            {lines.map((ln, i) => (
+              <div key={i} className="email-line">
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div className="raw">{ln.rawText || ln.name}</div>
+                  <div style={{ fontWeight: 600 }}>{nameOf(ln)}{!ln.itemId ? <span className="muted" style={{ fontWeight: 400 }}> (new item)</span> : null}</div>
+                  {ln.weak && <div className="guess-note">Best guess</div>}
+                </div>
+                <div className="email-line-amt">{Number(ln.quantity) > 1 ? `${ln.quantity} × ` : ''}{ln.lineTotal != null ? fmtMoney(ln.lineTotal) : ln.unitPrice != null ? fmtMoney(ln.unitPrice) : ''}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {(onInclude || onExclude || onPullBack) && (
+        <div className="email-detail-acts">
+          {onInclude && <button type="button" className="btn primary" onClick={onInclude}>Include</button>}
+          {onExclude && <button type="button" className="btn" onClick={onExclude}>Exclude</button>}
+          {onPullBack && <button type="button" className="btn" onClick={onPullBack}>Pull back</button>}
+        </div>
+      )}
+      {zoom && createPortal(
+        <div className="photo-view" role="dialog" aria-label={zoom.name} onClick={() => setZoom(null)}>
+          <img src={zoom.src} alt={zoom.name} />
+          <div className="photo-cap"><span className="small">Tap anywhere to close</span></div>
+        </div>, document.body)}
+    </Sheet>
   );
 }
 
