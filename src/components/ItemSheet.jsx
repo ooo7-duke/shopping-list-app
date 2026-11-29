@@ -160,7 +160,7 @@ export default function ItemSheet({ item, focus, onClose }) {
                   </div>
                   <p className="tiny muted" style={{ margin: '4px 0 0' }}>
                     {refurb.storeName}{refurb.title ? ` · ${refurb.title}` : ''} · {seenLabel(refurb)}
-                    {refurb.url && <> · <a href={refurb.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(refurb.url)} ↗</a></>}
+                    {refurb.url && <> · <a href={refurb.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(refurb.url)}&nbsp;↗</a></>}
                   </p>
                 </div>
               ) : item.pricesCheckedAt ? (
@@ -172,8 +172,8 @@ export default function ItemSheet({ item, focus, onClose }) {
                   const seen = real(item.seenPrices?.[l.id]);
                   return (
                     <div key={l.id} className="price-line">
-                      <a className="chip blue" href={l.href} target="_blank" rel="noopener noreferrer">{l.name} ↗</a>
-                      <span className="grow tiny muted">{seenLabel(seen)}{seen?.url && <> on <a href={seen.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(seen.url)} ↗</a></>}</span>
+                      <a className="chip blue" href={l.href} target="_blank" rel="noopener noreferrer">{l.name}&nbsp;↗</a>
+                      <span className="grow tiny muted">{seenLabel(seen)}{seen?.url && <> on <a href={seen.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(seen.url)}&nbsp;↗</a></>}</span>
                       <input key={seen?.at || 'none'} className="input price-input" inputMode="decimal" aria-label={`Price at ${l.name}`} placeholder="$" defaultValue={seen?.price ?? ''}
                         onBlur={async (e) => {
                           const v = e.target.value.replace(/[$,\s]/g, '');
@@ -187,9 +187,9 @@ export default function ItemSheet({ item, focus, onClose }) {
                 {elsewhere?.price != null && (
                   <div className="price-line">
                     {elsewhere.url
-                      ? <a className="chip blue" href={elsewhere.url} target="_blank" rel="noopener noreferrer">{elsewhere.storeName || 'Elsewhere'} ↗</a>
+                      ? <a className="chip blue" href={elsewhere.url} target="_blank" rel="noopener noreferrer">{elsewhere.storeName || 'Elsewhere'}&nbsp;↗</a>
                       : <span className="chip">{elsewhere.storeName || 'Elsewhere'}</span>}
-                    <span className="grow tiny muted">cheapest elsewhere{elsewhere.url && <> on <a href={elsewhere.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(elsewhere.url)} ↗</a></>}</span>
+                    <span className="grow tiny muted">cheapest elsewhere{elsewhere.url && <> on <a href={elsewhere.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(elsewhere.url)}&nbsp;↗</a></>}</span>
                     <strong className="price-input" style={{ display: 'inline-block' }}>{fmtMoney(elsewhere.price)}</strong>
                   </div>
                 )}
@@ -205,7 +205,7 @@ export default function ItemSheet({ item, focus, onClose }) {
                   </p>
                 </>
               )}
-              <a className="small" href={links.find((l) => l.id === 'any').href} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: 8, minHeight: 44, lineHeight: '44px' }}>Compare more stores on Google Shopping ↗</a>
+              <a className="small" href={links.find((l) => l.id === 'any').href} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', marginTop: 8, minHeight: 44 }}>Compare more stores on Google Shopping&nbsp;↗</a>
             </div>
 
             <label className="field"><span>Name</span>
