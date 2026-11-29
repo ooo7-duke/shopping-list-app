@@ -70,7 +70,8 @@ export default function AccountSheet({ onClose }) {
             </div>
           ))}
           {invites.map((iv) => (
-            <div key={iv.id} className="row member-row">
+            <div key={iv.id} className="row member-row" style={{ minHeight: 48 }}>
+              <div className="avatar avatar-pending" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg></div>
               <div className="grow"><div className="ellipsis">{iv.email}</div><div className="small muted">Invited as {ROLES[iv.role]?.label}</div></div>
               <button type="button" className="row-meta action" onClick={() => backend.cancelInvite(iv.id)} aria-label={`Cancel the invitation to ${iv.email}`}>Cancel</button>
             </div>
