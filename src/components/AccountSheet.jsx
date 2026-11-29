@@ -66,7 +66,7 @@ export default function AccountSheet({ onClose }) {
                   backend.updateAccount(account.id, { [`members.${uid}`]: { ...m, role: e.target.value } });
                 }} aria-label={`Role for ${m.name}`}>
                   {Object.entries(ROLES).filter(([k, r]) => !r.legacy || k === m.role).map(([k, r]) => <option key={k} value={k}>{r.label}</option>)}
-                  <option value="__remove">Remove from list</option>
+                  <option value="__remove">Remove</option>
                 </select>
               ) : <span className="row-meta">{ROLES[m.role]?.label}</span>}
               {removing === uid && (
