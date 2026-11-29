@@ -2,6 +2,7 @@
 // (Firebase AI Logic, no API key in the app). Only names are sent, never photos or prices.
 import { DEMO_MODE } from './config.js';
 import { generateJSON } from './ai.js';
+import { takeAiRead } from './aiCap.js';
 
 const PROMPT = (names, cats) => `You sort shopping list items into store sections for a household shopping app.
 For each item, pick the one section a shopper would find it in. When no section is a perfect fit, pick the closest one.
@@ -40,6 +41,7 @@ export function pickCategories(parsed, asked, cats) {
 // Names the product in a photo, keeping the brand and the variety that makes it the right one
 // ("Trader Joe's gluten-free bread"), so a photo can start a new list item.
 export async function nameProduct(dataUrl, cats, app) {
+  await takeAiRead(app);
   if (DEMO_MODE || !app) {
     return new Promise((res) => setTimeout(() => res({ name: "Trader Joe's gluten-free bread", category: cats.includes('Pantry') ? 'Pantry' : '' }), 700));
   }

@@ -1,6 +1,7 @@
 // Receipt reading with Gemini through Firebase AI Logic (no server, no API key in the app).
 import { DEMO_MODE } from './config.js';
 import { generateJSON } from './ai.js';
+import { takeAiRead } from './aiCap.js';
 import { HOUSEHOLD_CATEGORIES } from './categories.js';
 
 const HEIC = /\.(heic|heif)$/i;
@@ -86,6 +87,7 @@ Also return store (store name), date (YYYY-MM-DD), tax and total.
 KNOWN ITEMS: ${known.slice(0, 250).join(' | ') || '(none yet)'}`;
 
 export async function extractReceipt(dataUrl, knownNames, app) {
+  await takeAiRead(app);
   if (DEMO_MODE) return demoExtract(knownNames);
   const { Schema } = await import('firebase/ai');
   const schema = Schema.object({
@@ -129,6 +131,7 @@ Also return store (the store or website the order was placed with, not the perso
 KNOWN ITEMS: ${known.slice(0, 250).join(' | ') || '(none yet)'}`;
 
 export async function extractReceiptText({ subject = '', text = '', pdfs = [], id = '' }, knownNames, app, cats = HOUSEHOLD_CATEGORIES) {
+  await takeAiRead(app);
   if (DEMO_MODE) return { store: '', date: null, tax: null, total: null, orderId: '', isReceipt: false, items: [] };
   const { Schema } = await import('firebase/ai');
   const schema = Schema.object({

@@ -57,6 +57,18 @@ async function quota(key) {
   return null;
 }
 
+// Whether this person is on the household's list. The database's own security rules answer:
+// the account can be read with the person's sign-in only if they are a member. (If App Check
+// enforcement is ever turned on for the database, this server call is refused and lookups stop.)
+async function isMember(user, accountId) {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(accountId) || !user.projectId) return false;
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(user.projectId)}/databases/(default)/documents/accounts/${accountId}?mask.fieldPaths=memberUids`;
+  const r = await fetch(url, { headers: { authorization: `Bearer ${user.token}` } }).catch(() => null);
+  if (!r?.ok) return false;
+  const uids = (await r.json().catch(() => ({})))?.fields?.memberUids?.arrayValue?.values || [];
+  return uids.some((v) => v.stringValue === user.uid);
+}
+
 export default async (req) => {
   const key = process.env.SERPAPI_KEY;
   if (!key) return json({ configured: false, quotes: [] });
@@ -68,6 +80,8 @@ export default async (req) => {
   if (!user) return json({ error: 'Sign in first' }, 401);
   const accountId = (params.get('account') || '').trim();
   if (!accountId) return json({ error: 'Missing household' }, 400);
+  // Each household's monthly count is its own: a lookup counts only against a list you are on.
+  if (!(await isMember(user, accountId))) return json({ error: "You aren't on that list." }, 403);
   const reserve = reserveEmails().includes(user.email);
 
   const before = await quota(key);

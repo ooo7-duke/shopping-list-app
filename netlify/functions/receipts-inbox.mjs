@@ -1,7 +1,13 @@
 // Holds receipts forwarded to the app's Gmail inbox until the right person's app picks them up.
 //
 // POST (from the Google Apps Script in docs/apps-script/receipts-forwarder.gs, which runs in
-//   loye10shopping@gmail.com): { messages: [{ id, from, forwardedFor, subject, date, text, pdfs, tooBig }] }
+//   loye10shopping@gmail.com): { household, messages: [{ id, sender, auth, from, subject, date, text, pdfs, tooBig }] }
+//   household lists the Gmail addresses whose receipts the inbox takes. Only a fingerprint of
+//   each (SHA-256) is kept here, so the list itself is stored nowhere but the script.
+//   A message is kept only when the script proved, from Gmail's own authentication results,
+//   that a household member sent it (auth "pass", sender = that member). Everything else is
+//   dropped without being stored. The server can't check Gmail's results itself: it trusts
+//   the script, which is the only caller that knows the secret.
 //   where pdfs holds the PDF and photo attachments as { name, type, data } (data in base64).
 //   with the header x-inbox-secret. The secret lives only in the script's properties and in the
 //   Netlify setting RECEIPTS_INBOX_SECRET. Each message is filed under its forwarder's address.
@@ -14,15 +20,20 @@
 // Mail from an address that never signs in is never shown to anyone and is removed after
 // KEEP_DAYS. The server can't write to the household's list; the app does that itself.
 import { getStore } from '@netlify/blobs';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { signedIn } from '../lib/auth.mjs';
-import { forwarderOf, isForwardingConfirmation, keyPart, looksLikeReceipt } from '../../src/lib/inbox.js';
+import { canonicalEmail, isForwardingConfirmation, keyPart, looksLikeReceipt } from '../../src/lib/inbox.js';
 
 const KEEP_DAYS = 30;
 const MAX_TEXT = 60_000;
 const MAX_FILE = 5_800_000; // base64 characters, about 4.3 MB: a phone photo, under the 6 MB request limit
 const FILE_TYPES = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif|gif))$/i;
 const MAX_PER_PERSON = 100;
+
+const fingerprint = (email) => createHash('sha256').update(`receipts-inbox:${canonicalEmail(email)}`).digest('hex');
+async function household(store) {
+  return new Set((await store.get('config/household', { type: 'json' }).catch(() => null))?.members || []);
+}
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
@@ -63,15 +74,23 @@ export default async (req) => {
   if (req.method === 'POST') {
     if (!secretOk(req)) return json({ error: 'Not allowed' }, 403);
     const body = await req.json().catch(() => ({}));
+    if (Array.isArray(body.household)) {
+      const members = [...new Set(body.household.map(canonicalEmail).filter(Boolean))].slice(0, 10).map(fingerprint);
+      await store.setJSON('config/household', { members, at: Date.now() });
+    }
+    const members = await household(store);
     const msgs = Array.isArray(body.messages) ? body.messages.slice(0, 50) : [];
     let filed = 0;
+    let notHousehold = 0;
     let skipped = 0;
     let notReceipts = 0;
     let full = 0;
     for (const m of msgs) {
       const id = keyPart(m.id);
-      const who = forwarderOf(m.from, m.forwardedFor);
-      if (!id || !who || isForwardingConfirmation(m.from)) { skipped++; continue; }
+      const who = canonicalEmail(m.sender);
+      if (!id || isForwardingConfirmation(m.from)) { skipped++; continue; }
+      // Only mail Gmail proved came from someone in the household. Nothing else is stored.
+      if (m.auth !== 'pass' || !who || !members.has(fingerprint(who))) { notHousehold++; continue; }
       // Mail that can't be a receipt (when all mail is forwarded, most of it) is never stored.
       if (!looksLikeReceipt(m)) { notReceipts++; continue; }
       if (await store.get(`done/${id}`)) { skipped++; continue; }
@@ -88,13 +107,13 @@ export default async (req) => {
     await prune(store).catch(() => {});
     // Too many waiting: answer with an error so the script doesn't label the email as sent and
     // tries it again on a later run, instead of dropping it without a word.
-    if (full) return json({ error: 'Too many emails waiting', filed, skipped, notReceipts, full }, 429);
-    return json({ ok: true, filed, skipped, notReceipts });
+    if (full) return json({ error: 'Too many emails waiting', filed, skipped, notReceipts, notHousehold, full }, 429);
+    return json({ ok: true, filed, skipped, notReceipts, notHousehold });
   }
 
   const user = await signedIn(req).catch(() => null);
-  if (!user?.email) return json({ error: 'Sign in first' }, 401);
-  const mine = `pending/${keyPart(user.email)}/`;
+  if (!user?.email || !user.emailVerified) return json({ error: 'Sign in first' }, 401);
+  const mine = `pending/${keyPart(canonicalEmail(user.email))}/`;
 
   if (req.method === 'GET') {
     const one = keyPart(new URL(req.url).searchParams.get('id'));
@@ -105,10 +124,19 @@ export default async (req) => {
     const { blobs } = await store.list({ prefix: mine });
     const items = (await Promise.all(blobs.map((b) => store.get(b.key, { type: 'json' }).catch(() => null)))).filter(Boolean)
       .sort((a, b) => (a.date || a.receivedAt) - (b.date || b.receivedAt));
-    return json({ configured: !!process.env.RECEIPTS_INBOX_SECRET, email: user.email, items: items.map(listed) });
+    // eligible: this person is in the household the inbox serves. The app shows the
+    // forwarding steps only to them; everyone else adds receipts by photo or file.
+    const eligible = (await household(store)).has(fingerprint(user.email));
+    return json({ configured: !!process.env.RECEIPTS_INBOX_SECRET, eligible, email: user.email, items: items.map(listed) });
   }
 
   if (req.method === 'DELETE') {
+    // ?all=1: the person is deleting their account, so every email waiting for them goes too.
+    if (new URL(req.url).searchParams.get('all') === '1') {
+      const { blobs } = await store.list({ prefix: mine });
+      for (const b of blobs) await store.delete(b.key);
+      return json({ ok: true, removed: blobs.length });
+    }
     const id = keyPart(new URL(req.url).searchParams.get('id'));
     if (!id) return json({ error: 'Which receipt?' }, 400);
     // Only this person's own waiting receipts can be marked done.

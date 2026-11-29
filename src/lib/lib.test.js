@@ -916,3 +916,144 @@ describe('looksLikeReceipt', () => {
     expect(looksLikeReceipt({})).toBe(false);
   });
 });
+
+import { canonicalEmail, provenSender } from './inbox.js';
+import { readFileSync } from 'node:fs';
+
+describe('emailed receipts: only mail Gmail proves came from the household', () => {
+  const household = ['pat@gmail.com', 'Jo.Lee@gmail.com'];
+  const auto = 'Delivered-To: inbox@gmail.com\r\nAuthentication-Results: mx.google.com;\r\n       dkim=pass header.i=@shop.com;\r\n       spf=pass (google.com: domain of pat+caf_=inbox=gmail.com@gmail.com designates 1.2.3.4 as permitted sender) smtp.mailfrom="pat+caf_=inbox=gmail.com@gmail.com"\r\nX-Forwarded-For: pat@gmail.com inbox@gmail.com\r\nFrom: Shop <orders@shop.com>\r\n\r\nbody';
+  const hand = 'Authentication-Results: mx.google.com;\n dkim=pass header.i=@gmail.com header.s=20230601;\n spf=pass smtp.mailfrom=jolee@gmail.com;\n dmarc=pass (p=NONE) header.from=gmail.com\nFrom: Jo <jo.lee@gmail.com>\n\nFwd: receipt';
+  const cases = [
+    ['a Gmail filter forward from a member', auto, 'pat@gmail.com'],
+    ['a hand forward from a member (dots ignored)', hand, 'jolee@gmail.com'],
+    ['a filter forward whose X-Forwarded-For names someone else', auto.replace('X-Forwarded-For: pat@', 'X-Forwarded-For: sam@'), ''],
+    ['a hand forward without Gmail’s DKIM signature', hand.replace('dkim=pass', 'dkim=fail'), ''],
+    ['a hand forward that fails DMARC', hand.replace('dmarc=pass', 'dmarc=fail'), ''],
+    ['a typed From line from a stranger’s server', 'Authentication-Results: mx.google.com;\n spf=pass smtp.mailfrom=bounce@evil.com\nFrom: Pat <pat@gmail.com>\n\n', ''],
+    ['a forged result added by the sender, below Gmail’s own', 'Authentication-Results: mx.google.com; spf=fail smtp.mailfrom=pat@gmail.com\nAuthentication-Results: mx.google.com; spf=pass smtp.mailfrom=pat@gmail.com; dkim=pass header.i=@gmail.com; dmarc=pass header.from=gmail.com\nFrom: pat@gmail.com\n\n', ''],
+    ['a result from another server', 'Authentication-Results: evil.com; spf=pass smtp.mailfrom=pat@gmail.com; dkim=pass header.i=@gmail.com; dmarc=pass header.from=gmail.com\nFrom: pat@gmail.com\n\n', ''],
+    ['SPF softfail', auto.replace('spf=pass', 'spf=softfail'), ''],
+    ['someone outside the household', hand.replace(/jolee@gmail\.com/g, 'sam@gmail.com').replace('jo.lee@', 'sam@'), ''],
+  ];
+  for (const [name, headers, want] of cases) it(name, () => expect(provenSender(headers, household)).toBe(want));
+  it('takes nothing when no household is set', () => expect(provenSender(auto, [])).toBe(''));
+  it('spells each Gmail account one way', () => {
+    expect(canonicalEmail('Jo.Lee+shop@GoogleMail.com')).toBe('jolee@gmail.com');
+    expect(canonicalEmail('Pat.Smith@Example.com')).toBe('pat.smith@example.com');
+  });
+  it('the Apps Script runs the same check', () => {
+    const src = readFileSync(new URL('../../docs/apps-script/receipts-forwarder.gs', import.meta.url), 'utf8');
+    const gs = new Function(`${src.slice(src.indexOf('function emailOf'), src.indexOf('function toPayload'))}; return { provenSender, canonicalEmail };`)();
+    for (const [, headers, want] of cases) expect(gs.provenSender(headers, household)).toBe(want);
+    expect(gs.canonicalEmail('Jo.Lee+shop@GoogleMail.com')).toBe('jolee@gmail.com');
+  });
+});
+
+import { decideAiRead, flipped, aiCapMessage, AI_DAILY_LIMIT, AI_WINDOW_MS } from './aiCap.js';
+describe('daily AI read limit', () => {
+  const now = Date.UTC(2026, 10, 29, 15, 0);
+  it('starts a new 24 hours when there is no record or the last one ended', () => {
+    expect(decideAiRead(null, now).action).toBe('reset');
+    expect(decideAiRead({ start: now - AI_WINDOW_MS, count: 30 }, now).action).toBe('reset');
+  });
+  it('counts one more read inside the 24 hours', () => {
+    expect(decideAiRead({ start: now - 3600e3, count: 5 }, now)).toEqual({ action: 'add', count: 6 });
+    expect(decideAiRead({ start: now - 3600e3, count: 29 }, now)).toEqual({ action: 'add', count: 30 });
+  });
+  it('stops at 20 and says when more reads open up', () => {
+    const d = decideAiRead({ start: now - 3600e3, count: AI_DAILY_LIMIT }, now);
+    expect(d).toEqual({ action: 'full', resetAt: now - 3600e3 + AI_WINDOW_MS });
+  });
+  it('tries the other choice when the clocks disagree', () => {
+    expect(flipped({ action: 'add', count: 3 }, { start: now, count: 2 })).toEqual({ action: 'reset' });
+    expect(flipped({ action: 'reset' }, { start: now, count: 2 })).toEqual({ action: 'add', count: 3 });
+    expect(flipped({ action: 'reset' }, { start: now, count: 30 }).action).toBe('full');
+  });
+  it('words the limit plainly', () => {
+    const later = new Date(2026, 10, 29, 15, 30).getTime();
+    const morning = new Date(2026, 10, 29, 9, 0).getTime();
+    expect(aiCapMessage(later, morning)).toBe("You've reached today's limit of 30 AI reads. More are available after 3:30 PM.");
+    expect(aiCapMessage(new Date(2026, 10, 30, 8, 5).getTime(), morning)).toBe("You've reached today's limit of 30 AI reads. More are available after 8:05 AM tomorrow.");
+  });
+});
+
+import { fmtAdded } from './format.js';
+import { headsUpText, whatsAppUrl, smsUrl, HEADS_UP_MAX_LINES, phoneDigits, fmtPhone, loadSendPrefs } from './headsUp.js';
+describe('item added date', () => {
+  const now = new Date(2026, 10, 29, 15, 0).getTime();
+  it('counts calendar days', () => {
+    expect(fmtAdded(now - 3600e3, now)).toBe('Added today');
+    expect(fmtAdded(new Date(2026, 10, 28, 23, 30).getTime(), now)).toBe('Added yesterday');
+    expect(fmtAdded(new Date(2026, 10, 26, 9).getTime(), now)).toBe('Added 3 days ago');
+    expect(fmtAdded(new Date(2026, 10, 20, 9).getTime(), now)).toBe('Added Nov 20');
+    expect(fmtAdded(new Date(2025, 11, 20, 9).getTime(), now)).toBe('Added Dec 20, 2025');
+  });
+  it('shows nothing without a date', () => {
+    expect(fmtAdded(undefined, now)).toBe('');
+    expect(fmtAdded(0, now)).toBe('');
+  });
+});
+describe('heads-up message', () => {
+  const now = 1_800_000_000_000;
+  const it1 = { id: 'a', name: 'Milk', qty: 1, unit: 'gal', store: 'Giant', addedAt: now - 3600e3, addedBy: 'me' };
+  const it2 = { id: 'b', name: 'Bread', qty: 1, addedAt: now - 7200e3, addedBy: 'wife' };
+  const it3 = { id: 'c', name: 'Eggs', qty: 2, addedAt: now - 3 * 86400000, addedBy: 'me' };
+  it('lists the items with quantity and store', () => {
+    const t = headsUpText([it1, it2], 'https://x.test');
+    expect(t).toBe('Heads-up: we need 2 things from the store. Could you grab them on your way home?\n- Milk (1 gal, Giant)\n- Bread\nThe full list: https://x.test');
+    expect(headsUpText([it3], '')).toBe('Heads-up: we need 1 thing from the store. Could you grab it on your way home?\n- Eggs (×2)');
+  });
+  it('caps a long list', () => {
+    const many = Array.from({ length: HEADS_UP_MAX_LINES + 4 }, (_, k) => ({ id: String(k), name: `Item ${k}`, qty: 1 }));
+    const t = headsUpText(many, '');
+    expect(t.split('\n').length).toBe(HEADS_UP_MAX_LINES + 2);
+    expect(t).toMatch(/- and 4 more$/);
+  });
+  it('builds links that open the apps with the message filled in', () => {
+    expect(whatsAppUrl('a & b\nc')).toBe('https://wa.me/?text=a%20%26%20b%0Ac');
+    expect(smsUrl('a & b')).toBe('sms:?&body=a%20%26%20b');
+  });
+  it('opens the chat with a saved person when there is a number', () => {
+    expect(whatsAppUrl('hi', '13015550123')).toBe('https://wa.me/13015550123?text=hi');
+    expect(smsUrl('hi', '13015550123')).toBe('sms:+13015550123?&body=hi');
+  });
+});
+
+describe('saved phone numbers', () => {
+  it('reads numbers the way people type them', () => {
+    expect(phoneDigits('(301) 555-0123')).toBe('13015550123');
+    expect(phoneDigits('1 301 555 0123')).toBe('13015550123');
+    expect(phoneDigits('+1 301-555-0123')).toBe('13015550123');
+    expect(phoneDigits('+234 803 123 4567')).toBe('2348031234567');
+    expect(phoneDigits('00234 803 123 4567')).toBe('2348031234567');
+  });
+  it('takes long international numbers and drops a kept local 0', () => {
+    expect(phoneDigits('+234 802 555 0123')).toBe('2348025550123');
+    expect(phoneDigits('+234 0802 555 0123')).toBe('2348025550123');
+    expect(phoneDigits('+234 (0) 802 555 0123')).toBe('2348025550123');
+    expect(phoneDigits('+44 7700 900123')).toBe('447700900123');
+    expect(phoneDigits('+44 (0)7700 900123')).toBe('447700900123');
+    expect(phoneDigits('+233 24 555 0123')).toBe('233245550123');
+    expect(phoneDigits('+86 138 0013 8000')).toBe('8613800138000');
+    expect(phoneDigits('+123 4567 8901 2345')).toBe('123456789012345');
+    expect(phoneDigits('+123 4567 8901 23456')).toBe('');
+    expect(whatsAppUrl('x', phoneDigits('+234 802 555 0123'))).toBe('https://wa.me/2348025550123?text=x');
+    expect(smsUrl('x', phoneDigits('+44 7700 900123'))).toBe('sms:+447700900123?&body=x');
+  });
+  it('refuses numbers it cannot place', () => {
+    expect(phoneDigits('0803 123 4567')).toBe('');
+    expect(phoneDigits('555-0123')).toBe('');
+    expect(phoneDigits('')).toBe('');
+    expect(phoneDigits('+12')).toBe('');
+  });
+  it('shows numbers in a familiar form', () => {
+    expect(fmtPhone('13015550123')).toBe('+1 301-555-0123');
+    expect(fmtPhone('2348031234567')).toBe('+234 803 123 4567');
+    expect(fmtPhone('447700900123')).toBe('+44 7700 900123');
+    expect(fmtPhone('233245550123')).toBe('+233 245 550 123');
+  });
+  it('starts empty when nothing is saved', () => {
+    expect(loadSendPrefs()).toEqual({ people: [], app: 'wa', last: '' });
+  });
+});

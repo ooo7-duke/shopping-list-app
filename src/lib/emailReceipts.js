@@ -7,7 +7,7 @@ import { DEMO_MODE } from './config.js';
 const URL_ = '/.netlify/functions/receipts-inbox';
 export async function fetchInbox() {
   // The demo has no real inbox. The layout check page may leave sample emails on this device.
-  if (DEMO_MODE) return { configured: true, email: 'demo@example.com', items: demoInbox() };
+  if (DEMO_MODE) return { configured: true, eligible: true, email: 'demo@example.com', items: demoInbox() };
   const token = await backend.idToken?.();
   if (!token) return { configured: false, items: [] };
   const r = await fetch(URL_, { headers: { authorization: `Bearer ${token}` } });
@@ -61,6 +61,16 @@ export async function ackInbox(id) {
   }
   const token = await backend.idToken?.();
   await fetch(`${URL_}?id=${encodeURIComponent(id)}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
+}
+
+// Deleting an account: every emailed receipt still waiting for this person is removed.
+export async function clearInbox() {
+  if (DEMO_MODE) return;
+  const token = await backend.idToken?.();
+  if (!token) return;
+  const r = await fetch(`${URL_}?all=1`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
+  // 404: the inbox isn't set up on this site, so nothing is waiting.
+  if (!r.ok && r.status !== 404) throw new Error(`Couldn't remove your waiting emailed receipts (${r.status}).`);
 }
 
 // What each email was read as, kept on this device so an email waiting for a check isn't

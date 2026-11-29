@@ -23,6 +23,53 @@ export function forwarderOf(from, forwardedFor) {
   return fwd || emailOf(from);
 }
 
+// One spelling per Gmail account: Gmail ignores dots and anything after a plus in the part
+// before the @, and googlemail.com is the same as gmail.com. Other addresses are lowercased only.
+// Gmail's forwarding sender looks like "name+caf_=app=gmail.com@gmail.com", so "=" is allowed.
+const addrOf = (s) => String(s || '').toLowerCase().match(/[a-z0-9._%+=-]+@[a-z0-9.-]+\.[a-z]{2,}/)?.[0] || '';
+export function canonicalEmail(s) {
+  const e = addrOf(s);
+  const at = e.lastIndexOf('@');
+  if (at < 1) return e;
+  let [local, domain] = [e.slice(0, at), e.slice(at + 1)];
+  if (domain === 'googlemail.com') domain = 'gmail.com';
+  if (domain === 'gmail.com') local = local.split('+')[0].replace(/\./g, '');
+  return `${local}@${domain}`;
+}
+
+// Which household member sent an email, proven by Gmail itself, or '' when it isn't proven.
+// The From line can be typed by anyone, so this reads the Authentication-Results header that
+// Gmail's own mail server (mx.google.com) puts at the top of every email it receives:
+//  - forwarded by a Gmail filter: Gmail sends it from "name+caf_=...@gmail.com", so SPF passes
+//    for that address, and X-Forwarded-For starts with the same person.
+//  - forwarded by hand: SPF passes for the person's own Gmail address, and the message carries
+//    Gmail's DKIM signature (header.i=@gmail.com) with DMARC passing for gmail.com.
+// The Apps Script holds an exact copy of this check (docs/apps-script/receipts-forwarder.gs).
+export function provenSender(rawHeaders, household) {
+  const members = new Set((household || []).map(canonicalEmail).filter(Boolean));
+  if (!members.size) return '';
+  const head = String(rawHeaders || '').split(/\r?\n\r?\n/)[0].replace(/\r?\n[ \t]+/g, ' ');
+  const lines = head.split(/\r?\n/);
+  const value = (name) => lines.filter((l) => l.toLowerCase().startsWith(name.toLowerCase() + ':')).map((l) => l.slice(name.length + 1).trim());
+  // Only the topmost result counts: it is the one Gmail added on arrival. Lower ones could
+  // have been written by the sender.
+  const auth = value('Authentication-Results')[0] || '';
+  if (!/^mx\.google\.com\s*;/i.test(auth)) return '';
+  const spf = /\bspf=(\w+)/i.exec(auth)?.[1]?.toLowerCase();
+  const mailFrom = addrOf(/smtp\.mailfrom=("?)([^\s;"]+)\1/i.exec(auth)?.[2] || '');
+  if (spf !== 'pass' || !/@(gmail|googlemail)\.com$/.test(mailFrom)) return '';
+  const who = canonicalEmail(mailFrom);
+  if (!members.has(who)) return '';
+  if (/\+caf_=/.test(mailFrom)) {
+    const fwd = (value('X-Forwarded-For')[0] || '').split(/[\s,]+/).map(canonicalEmail).find(Boolean);
+    return fwd === who ? who : '';
+  }
+  const dkim = /\bdkim=pass\b[^;]*header\.i=@gmail\.com/i.test(auth);
+  const dmarc = /\bdmarc=pass\b[^;]*header\.from=gmail\.com/i.test(auth);
+  const from = canonicalEmail(value('From')[0] || '');
+  return dkim && dmarc && from === who ? who : '';
+}
+
 // Gmail's "confirm this forwarding address" mail must stay in the inbox for a person to read.
 export const isForwardingConfirmation = (from) => /forwarding-noreply@google\.com/i.test(String(from || ''));
 

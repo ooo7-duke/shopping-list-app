@@ -56,12 +56,13 @@ export function Onboarding() {
               ))}
             </>
           ) : (
-            <p>Start a list for your home or your organization. If someone invited you, ask them to use <strong>{user.email}</strong>, and the invite will appear here.</p>
+            <p>Start your own shopping list. It takes one step.</p>
           )}
         </div>
         {invited && !ownList
           ? <button type="button" className="btn ghost" onClick={() => setOwnList(true)}>Start my own separate list instead</button>
-          : <CreateAccount onDone={(id) => switchAccount(id)} />}
+          : <CreateAccount first onDone={(id) => switchAccount(id)} />}
+        {!invited && <p className="small muted join-hint">Joining someone else's list instead? Ask them to invite <strong>{user.email}</strong>. The invite shows up here.</p>}
         <button type="button" className="btn ghost" onClick={() => backend.signOut()}>Use a different Google account</button>
       </div>
     </div>

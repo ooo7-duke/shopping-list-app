@@ -7,13 +7,14 @@ import ItemSheet from './ItemSheet.jsx';
 import { isOnList, isRecentlyBought, takeBackOps, markBought, snoozeUntil, takeOffList, putOnList, estimate } from '../data/actions.js';
 import Sheet from './Sheet.jsx';
 import SnoozePicker from './SnoozePicker.jsx';
+import HeadsUpSheet from './HeadsUpSheet.jsx';
 import { lastPurchaseMap, lastBuy } from '../lib/history.js';
 import { describePrediction, DAY } from '../lib/predict.js';
 import { can, DEMO_MODE } from '../lib/config.js';
 import { classifyNames } from '../lib/classify.js';
 import { fmtMoney } from '../lib/format.js';
 import { saveErrorMessage } from '../lib/errors.js';
-import { TrashIcon, MoreIcon } from './Icons.jsx';
+import { TrashIcon, MoreIcon, SendIcon } from './Icons.jsx';
 import { usePick, PickHeader, PickBar, ConfirmDelete, plural } from './Pick.jsx';
 import { sharedThemes } from '../lib/themes.js';
 import { guessCategory, HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
@@ -26,6 +27,7 @@ const SORT_PASS = 2; // 2: Electronics became its own type, and Other became a l
 
 export default function ListView() {
   const { ctx, items, purchases, predictions, role, account, showToast, backend } = useApp();
+  const [headsUp, setHeadsUp] = useState(false);
   const [groupBy, setGroupBy] = useState(() => localStorage.getItem(GROUP_KEY) || 'category');
   const [openId, setOpenId] = useState(null);
   const [openFocus, setOpenFocus] = useState(null);
@@ -293,6 +295,9 @@ export default function ListView() {
             <h2>{activeFilter.size ? `${shown.length} of ${onList.length} items` : `${onList.length} item${onList.length === 1 ? '' : 's'} to get`}</h2>
             {total > 0 && editor && <div className="small muted">About {fmtMoney(total)} at last prices</div>}
           </div>
+          {!listPick.on && (
+            <button type="button" className="list-send" aria-label="Send the list by WhatsApp or text" title="Send the list" aria-haspopup="dialog" onClick={() => setHeadsUp(true)}><SendIcon /><span>Send</span></button>
+          )}
           {hasListMenu && !listPick.on && (
             <button type="button" className="icon-btn list-more" aria-label="List options" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}><MoreIcon /></button>
           )}
@@ -350,6 +355,8 @@ export default function ListView() {
           </div>
         </Sheet>
       )}
+
+      {headsUp && <HeadsUpSheet items={onList} showToast={showToast} onClose={() => setHeadsUp(false)} />}
 
       {clearAsk && (
         <Sheet title={activeFilter.size ? `Clear these ${shown.length} items?` : 'Clear the whole list?'} onClose={() => setClearAsk(false)}>

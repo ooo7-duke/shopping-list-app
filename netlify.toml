@@ -7,6 +7,13 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# A share from Android before the app's service worker is ready lands on the Receipts page.
+[[redirects]]
+  from = "/share-receipt"
+  to = "/?shared=1"
+  status = 303
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

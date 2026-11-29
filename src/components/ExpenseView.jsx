@@ -21,6 +21,7 @@ import { aiErrorMessage, saveErrorMessage } from '../lib/errors.js';
 import { useHold, usePick, PickHeader, PickBar, PickBox, ConfirmDelete, plural } from './Pick.jsx';
 import { DEMO_MODE } from '../lib/config.js';
 import FitText, { FitTable } from './FitText.jsx';
+import AiNote from './AiNote.jsx';
 
 const OPEN_KEY = 'sla-open-trip';
 // The longest trip name you can type. At this length a name still fits in two lines of its folder
@@ -383,6 +384,7 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
           <label className={`btn${busy ? ' is-disabled' : ''}`}>Choose photo/file<input ref={pickRef} type="file" accept="image/*,.heic,.heif,application/pdf,.pdf" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} /></label>
           <button type="button" className="btn" disabled={!!busy} onClick={() => setEditing({ tripId: trip.id, paidWith: 'personal', source: 'manual', category: 'other', date: Math.min(Date.now(), trip.endDate) })}>Manual Entry</button>
         </div>
+        <AiNote what="photo or PDF" />
       </div>
       {DEMO_MODE && <p className="tiny muted" style={{ marginTop: 6 }}>Demo mode fills in a sample dinner receipt so you can try the check step.</p>}
 

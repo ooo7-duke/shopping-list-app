@@ -26,7 +26,8 @@ service cloud.firestore {
       allow update: if
         // Owners manage the account and its people.
         (signedIn() && resource.data.members[request.auth.uid].role == 'owner'
-          && request.auth.uid in request.resource.data.memberUids)
+          && request.auth.uid in request.resource.data.memberUids
+          && inviteLogOk())
         // Other members may change settings only.
         || (signedIn() && resource.data.members[request.auth.uid].role in ['editor', 'requester']
           && changed().hasOnly(['settings']))
@@ -36,6 +37,22 @@ service cloud.firestore {
         || leaving();
 
       allow delete: if signedIn() && resource.data.members[request.auth.uid].role == 'owner';
+
+      // Invites per list per day are capped. Each invite is written together with this count,
+      // which can only go up by one, for a new invite written in the same step.
+      function inviteLogOk() {
+        let before = resource.data.get('inviteLog', {'day': 0, 'n': 0, 'last': ''});
+        let after = request.resource.data.get('inviteLog', before);
+        let today = int(request.time.toMillis() / 86400000);
+        return after == before || (
+          after.keys().hasOnly(['day', 'n', 'last'])
+          && after.day == today
+          && after.n == (before.day == today ? before.n + 1 : 1)
+          && after.n <= 20
+          && after.last is string && after.last.size() > 0
+          && !exists(/databases/$(database)/documents/invites/$(after.last))
+          && existsAfter(/databases/$(database)/documents/invites/$(after.last)));
+      }
 
       function leaving() {
         return signedIn()
@@ -82,12 +99,42 @@ service cloud.firestore {
         && coll in ['expenseTrips', 'expenses', 'expenseImages'];
     }
 
+    // AI reads: each person may have Gemini read up to 30 receipts, PDFs or product photos in any
+    // 24 hours (see src/lib/aiCap.js). Only the person can see their count. A new 24 hours can
+    // start only after the last one has ended, the count can only go up by one, never past 20,
+    // and the record can't be deleted, so the limit can't be reset early.
+    match /aiUsage/{uid} {
+      function freshDay() {
+        return request.resource.data.keys().hasOnly(['start', 'count'])
+          && request.resource.data.start == request.time
+          && request.resource.data.count == 1;
+      }
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && freshDay();
+      allow update: if signedIn() && request.auth.uid == uid && (
+        (resource.data.start + duration.value(24, 'h') <= request.time && freshDay())
+        || (resource.data.start + duration.value(24, 'h') > request.time
+          && request.resource.data.keys().hasOnly(['start', 'count'])
+          && request.resource.data.start == resource.data.start
+          && request.resource.data.count == resource.data.count + 1
+          && request.resource.data.count <= 30));
+    }
+
     match /invites/{inviteId} {
-      allow read: if signedIn() && (resource.data.email == myEmail() || resource.data.invitedByUid == request.auth.uid);
+      // An invite is seen by the person it names, once Google has confirmed that address is theirs.
+      allow read: if signedIn() && ((resource.data.email == myEmail() && request.auth.token.email_verified == true)
+        || resource.data.invitedByUid == request.auth.uid);
+      // Only a list's owner invites, under the list's real name, and each invite is counted
+      // toward the list's daily cap (see inviteLogOk).
       allow create: if signedIn()
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(['email', 'role', 'accountId', 'accountName', 'invitedBy', 'invitedByUid', 'createdAt'])
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
         && request.resource.data.invitedByUid == request.auth.uid
         && request.resource.data.role in ['owner', 'editor']
-        && account(request.resource.data.accountId).members[request.auth.uid].role == 'owner';
+        && account(request.resource.data.accountId).members[request.auth.uid].role == 'owner'
+        && request.resource.data.accountName == account(request.resource.data.accountId).name
+        && getAfter(/databases/$(database)/documents/accounts/$(request.resource.data.accountId)).data.get('inviteLog', {}).get('last', '') == inviteId;
       allow delete: if signedIn() && (resource.data.email == myEmail() || resource.data.invitedByUid == request.auth.uid
         || account(resource.data.accountId).members[request.auth.uid].role == 'owner');
     }

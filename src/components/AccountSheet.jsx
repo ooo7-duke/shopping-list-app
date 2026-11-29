@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
 import { ROLES, can, DEMO_MODE, APP_NAME } from '../lib/config.js';
@@ -6,6 +6,8 @@ import { initials } from '../lib/format.js';
 import { HOUSEHOLD_CATEGORIES, ORG_CATEGORIES } from '../lib/categories.js';
 import { FeedbackSheet, InboxSheet } from './FeedbackSheet.jsx';
 import { inboxStatus } from '../lib/feedback.js';
+import { HomeIcon, BuildingIcon } from './Icons.jsx';
+import { clearInbox } from '../lib/emailReceipts.js';
 
 export default function AccountSheet({ onClose }) {
   const { backend, user, accounts, account, role, switchAccount, showToast } = useApp();
@@ -23,7 +25,12 @@ export default function AccountSheet({ onClose }) {
     e.preventDefault();
     const em = email.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { showToast('Enter a full email address.'); return; }
-    await backend.createInvite(account, em, inviteRole, user);
+    try {
+      await backend.createInvite(account, em, inviteRole, user);
+    } catch (err) {
+      showToast(err?.message || "Couldn't send the invite. Try again.");
+      return;
+    }
     setEmail('');
     setInviting(false);
     const link = location.origin;
@@ -32,6 +39,18 @@ export default function AccountSheet({ onClose }) {
       if (navigator.share) await navigator.share({ title: APP_NAME, text: msg });
       else { await navigator.clipboard.writeText(msg); showToast('Invitation saved. A message with the link is copied to your clipboard.'); }
     } catch { showToast('Invitation saved. They join by signing in with that Google account.'); }
+  }
+
+  // Recommends the app. The person who opens it starts a list of their own; this list stays private.
+  async function shareApp() {
+    const msg = shareMessage(location.origin);
+    try {
+      if (navigator.share) { await navigator.share({ title: APP_NAME, text: msg }); return; }
+      await navigator.clipboard.writeText(msg);
+      showToast('Message copied. Paste it into a text or email.');
+    } catch (e) {
+      if (e?.name !== 'AbortError') showToast(`Couldn't copy the message. The link is ${location.origin}`);
+    }
   }
 
   const members = Object.entries(account?.members || {});
@@ -122,6 +141,9 @@ export default function AccountSheet({ onClose }) {
             <button type="button" className="settings-row" onClick={() => setCreating(true)}>
               <span><span className="settings-label">New list</span><span className="settings-note">Household or organization</span></span><Chevron />
             </button>
+            <button type="button" className="settings-row" onClick={shareApp}>
+              <span><span className="settings-label">Share the app</span><span className="settings-note">They start a separate list of their own</span></span><Chevron />
+            </button>
             {DEMO_MODE && backend.resetDemo && (
               <button type="button" className="settings-row" onClick={() => { backend.resetDemo(); onClose(); }}><span className="settings-label">Reset demo data</span><Chevron /></button>
             )}
@@ -134,28 +156,65 @@ export default function AccountSheet({ onClose }) {
   );
 }
 
-export function CreateAccount({ onDone }) {
+export const shareMessage = (link) =>
+  `Here is the shopping list app I use: ${link}\n\nOpen the link, tap Continue with Google, and start your own list. Your list is private. Only the people you invite can see it.`;
+
+// Which kind of list a share link asks for: ?start=organization picks Organization.
+const startType = () => {
+  try { return new URLSearchParams(location.search).get('start') === 'organization' ? 'organization' : 'household'; } catch { return 'household'; }
+};
+
+const TYPES = {
+  household: { Icon: HomeIcon, label: 'My home', note: 'Family and household shopping' },
+  organization: { Icon: BuildingIcon, label: 'An organization', note: 'An office, school, church or group' },
+};
+
+export function CreateAccount({ onDone, first = false }) {
   const { backend, user } = useApp();
-  const [type, setType] = useState('household');
-  const [name, setName] = useState('');
+  const homeName = `${user.name.split(' ').slice(-1)[0]} household`;
+  const [type, setType] = useState(startType);
+  const [name, setName] = useState(() => (startType() === 'household' ? homeName : ''));
+  const [touched, setTouched] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const nameRef = useRef(null);
+
+  function pick(t) {
+    setType(t);
+    setMissing(false);
+    if (!touched) setName(t === 'household' ? homeName : '');
+  }
+
   async function create(e) {
     e.preventDefault();
-    const id = await backend.createAccount({
-      name: name.trim() || (type === 'household' ? `${user.name.split(' ').slice(-1)[0]} household` : 'Office supplies'),
-      type, categories: type === 'household' ? HOUSEHOLD_CATEGORIES : ORG_CATEGORIES,
-    }, user);
-    onDone?.(id);
+    const n = name.trim() || (type === 'household' ? homeName : '');
+    if (!n) { setMissing(true); nameRef.current?.focus(); return; }
+    setBusy(true);
+    try {
+      const id = await backend.createAccount({ name: n, type, categories: type === 'household' ? HOUSEHOLD_CATEGORIES : ORG_CATEGORIES }, user);
+      onDone?.(id);
+    } finally { setBusy(false); }
   }
+
   return (
-    <form className="card stack" style={{ background: '#fff' }} onSubmit={create}>
-      <h3>New list</h3>
-      <div className="seg" role="group" aria-label="List type">
-        <button type="button" aria-pressed={type === 'household'} onClick={() => setType('household')}>Household</button>
-        <button type="button" aria-pressed={type === 'organization'} onClick={() => setType('organization')}>Organization</button>
+    <form className="card stack start-list" style={{ background: '#fff' }} onSubmit={create}>
+      <h2>{first ? 'Who is this list for?' : 'New list'}</h2>
+      <div className="choice-tiles" role="radiogroup" aria-label="Who is this list for?">
+        {Object.entries(TYPES).map(([k, t]) => (
+          <button key={k} type="button" role="radio" aria-checked={type === k} className="choice-tile" onClick={() => pick(k)}>
+            <t.Icon width="28" height="28" aria-hidden="true" />
+            <span className="choice-text"><span className="choice-label">{t.label}</span><span className="choice-note">{t.note}</span></span>
+          </button>
+        ))}
       </div>
-      <p className="small muted">{type === 'household' ? 'Everyone you invite can edit the list and see spending.' : 'Everyone you invite can add to the list directly, mark items bought and see spending. Only owners manage people.'}</p>
-      <label className="field"><span>Name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <button type="submit" className="btn primary">Create list</button>
+      <label className="field"><span>{type === 'household' ? 'Name your list' : 'Organization name'}</span>
+        <input ref={nameRef} className="input" value={name} aria-invalid={missing || undefined} aria-describedby="start-list-help"
+          onChange={(e) => { setName(e.target.value); setTouched(true); setMissing(false); }} />
+      </label>
+      <p id="start-list-help" className="small" style={missing ? { color: 'var(--danger)' } : { color: 'var(--muted)' }}>
+        {missing ? "Type the organization's name." : 'Only people you invite can see this list.'}
+      </p>
+      <button type="submit" className="btn primary block start-btn" disabled={busy}>{busy ? 'Starting…' : 'Start my list'}</button>
     </form>
   );
 }
@@ -181,6 +240,8 @@ function DeleteAccount({ onClose }) {
   async function confirm() {
     setBusy(true); setErr('');
     try {
+      // First, while the sign-in still works: emailed receipts waiting on the server for this person.
+      await clearInbox();
       await backend.deleteMyAccount(user, accounts || []);
       onClose();
       showToast('Your account and data are deleted.');
@@ -211,6 +272,7 @@ function DeleteAccount({ onClose }) {
           <p className="small">This can't be undone. Here is what happens:</p>
           <ul className="small delete-plan">
             {plan.map((p) => <li key={p.id}>{p.text}</li>)}
+            <li>Your expense reports, and any emailed receipts waiting for you, are deleted.</li>
             <li>Invites you sent or received are deleted.</li>
             <li>Your sign-in is removed. Google may ask you to confirm it's you.</li>
           </ul>
