@@ -601,7 +601,7 @@ span.inbox-addr { display: block; }
 .email-h { font-size: 1rem; margin: 16px 0 6px; color: var(--bb-ink); }
 .email-h:first-of-type { margin-top: 0; }
 .email-facts { margin: 0; display: grid; gap: 6px; }
-.email-facts > div { display: grid; grid-template-columns: minmax(5.5rem, auto) 1fr; gap: 10px; }
+.email-facts > div { display: grid; grid-template-columns: 6.5rem 1fr; gap: 10px; align-items: baseline; }
 .email-facts dt { color: var(--muted); font-size: 0.9rem; }
 .email-facts dd { margin: 0; min-width: 0; overflow-wrap: break-word; }
 .email-body { margin-top: 10px; padding: 10px 12px; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: break-word; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 0.9rem; }
@@ -612,4 +612,4 @@ span.inbox-addr { display: block; }
 .email-line-amt { white-space: nowrap; font-weight: 600; }
 .email-detail-acts { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 16px; }
 .email-detail-acts .btn { flex: 1 1 9rem; }
-@media (max-width: 360px) { .email-facts > div { grid-template-columns: 1fr; gap: 0; } }
+@media (max-width: 340px) { .email-facts > div { grid-template-columns: 1fr; gap: 0; } }
