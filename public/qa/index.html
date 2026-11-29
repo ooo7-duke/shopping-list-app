@@ -90,6 +90,8 @@ function inspect(win) {
   const desc = (el) => { const t = (el.getAttribute('aria-label') || el.innerText || el.alt || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 60); return `${el.tagName.toLowerCase()}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''} "${t}"`; };
   const pageW = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
   if (pageW > W + 1) issues.push(['hscroll', `page scrolls sideways: ${pageW}px wide in ${W}px`]);
+  // An open sheet scrolls by itself, so the page width check can't see it scroll sideways.
+  if (sheet && sheet.scrollWidth > sheet.clientWidth + 1) issues.push(['hscroll', `sheet scrolls sideways: ${sheet.scrollWidth}px of content in ${sheet.clientWidth}px`]);
   // A word split across two lines anywhere on screen (whole words moving down are fine).
   const rng = document.createRange();
   const tw = document.createTreeWalker(root, 4);

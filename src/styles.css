@@ -600,10 +600,12 @@ span.inbox-addr { display: block; }
 .email-see { display: inline-flex; align-items: center; gap: 2px; margin-top: 4px; font-size: 0.85rem; font-weight: 700; color: var(--bb-ink); }
 .email-h { font-size: 1rem; margin: 16px 0 6px; color: var(--bb-ink); }
 .email-h:first-of-type { margin-top: 0; }
-.email-facts { margin: 0; display: grid; gap: 6px; }
-.email-facts > div { display: grid; grid-template-columns: 6.5rem 1fr; gap: 10px; align-items: baseline; }
+.email-facts { margin: 0; display: grid; gap: 6px; container-type: inline-size; }
+.email-facts > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 10px; align-items: baseline; }
 .email-facts dt { color: var(--muted); font-size: 0.9rem; }
 .email-facts dd { margin: 0; min-width: 0; overflow-wrap: break-word; }
+/* An address is one long word: it wraps at any point rather than pushing the sheet sideways. */
+.email-facts .addr { overflow-wrap: anywhere; }
 .email-body { margin-top: 10px; padding: 10px 12px; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: break-word; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 0.9rem; }
 .email-pics { display: flex; flex-wrap: wrap; gap: 10px; }
 .email-pics .receipt-thumb img { max-width: min(100%, 160px); max-height: 200px; }
@@ -613,3 +615,5 @@ span.inbox-addr { display: block; }
 .email-detail-acts { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 16px; }
 .email-detail-acts .btn { flex: 1 1 9rem; }
 @media (max-width: 340px) { .email-facts > div { grid-template-columns: 1fr; gap: 0; } }
+/* Labels go above their values when the sheet is narrow for its text size, so large text stacks too. */
+@container (max-width: 18.5rem) { .email-facts > div { grid-template-columns: 1fr; gap: 0; } }

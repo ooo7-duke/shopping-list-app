@@ -538,8 +538,8 @@ function EmailDetail({ m, read, onClose, onInclude, onExclude, onPullBack }) {
     <Sheet title="Check the email" onClose={onClose} wide>
       <h3 className="email-h">The email</h3>
       <dl className="email-facts">
-        <div><dt>From</dt><dd>{fromName || m.from || 'Unknown'}{fromAddr && fromAddr !== fromName ? <span className="muted"> {fromAddr}</span> : null}</dd></div>
-        {m.forwarder && <div><dt>Forwarded by</dt><dd>{m.forwarder}</dd></div>}
+        <div><dt>From</dt><dd>{fromName || m.from || 'Unknown'}{fromAddr && fromAddr !== fromName ? <span className="muted addr"> {fromAddr}</span> : null}</dd></div>
+        {m.forwarder && <div><dt>Forwarded by</dt><dd className="addr">{m.forwarder}</dd></div>}
         <div><dt>Subject</dt><dd>{m.subject || 'No subject'}</dd></div>
         {m.date ? <div><dt>Emailed</dt><dd>{fmtDate(m.date)}</dd></div> : null}
       </dl>
