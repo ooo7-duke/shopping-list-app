@@ -3,6 +3,7 @@ import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
 import { CameraIcon, PlusIcon, DownloadIcon, TrashIcon } from './Icons.jsx';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
+import { isPdfFile, readPdf } from '../lib/pdfPages.js';
 import {
   EXPENSE_CATEGORIES, categoryLabel, isMeal, tripDays, perDiemDays, businessAmount, expenseFlags, tripTotals,
   sortExpenses, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, notTravelIds, markNotTravel,
@@ -295,7 +296,8 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
 
   async function handle(file) {
     if (!file) return;
-    if (!isImageFile(file)) { showToast('Use a photo or screenshot of the receipt (JPG, PNG or HEIC).'); return; }
+    if (isPdfFile(file)) return handlePdf(file);
+    if (!isImageFile(file)) { showToast('Use a photo, a screenshot or a PDF of the receipt.'); return; }
     let image;
     try {
       setBusy('Opening the photo…');
@@ -315,6 +317,29 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
       showToast(`${aiErrorMessage(e, 'Receipt reading')} The photo is kept, so you can fill in the rest.`, null, 9000);
     } finally { setBusy(''); clear(); }
     setEditing({ ...read, tripId: trip.id, paidWith: 'personal', source: 'photo', newImages: [image], date: read.date || Date.now() });
+  }
+  // A PDF (a hotel folio, an invoice): the reader gets the PDF itself, and its pages are kept as pictures for the report.
+  async function handlePdf(file) {
+    let pdf;
+    try {
+      setBusy('Opening the PDF…');
+      pdf = await readPdf(file);
+    } catch (e) {
+      console.error(e);
+      showToast(e?.message || "Couldn't open that PDF.");
+      setBusy(''); clear(); return;
+    }
+    let read = {};
+    try {
+      setBusy('Reading the receipt…');
+      read = await extractExpenseText({ subject: file.name || '', pdfs: [{ name: file.name, type: 'application/pdf', data: pdf.data }], id: 'photo' }, backend.getApp());
+      if (!read.isReceipt) showToast("That doesn't look like a receipt. Fill in what you can, or close and try another file.");
+    } catch (e) {
+      console.error(e);
+      showToast(`${aiErrorMessage(e, 'Receipt reading')} The PDF pages are kept, so you can fill in the rest.`, null, 9000);
+    } finally { setBusy(''); clear(); }
+    if (pdf.skipped) showToast(`Kept the first ${pdf.images.length} of ${pdf.pageCount} pages as pictures. The reader saw the whole PDF.`, null, 7000);
+    setEditing({ ...read, tripId: trip.id, paidWith: 'personal', source: 'pdf', newImages: pdf.images, date: read.date || Date.now() });
   }
   function clear() { if (cameraRef.current) cameraRef.current.value = ''; if (pickRef.current) pickRef.current.value = ''; }
 
@@ -352,10 +377,10 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
       >
         <CameraIcon />
         <strong style={{ color: 'var(--bb)', fontSize: '1.1rem' }}>{busy || 'Add an expense'}</strong>
-        <span className="small muted">{busy ? 'This takes a few seconds.' : "Snap the receipt and I'll fill in the details for you to check. Nothing is saved until you tap Save."}</span>
+        <span className="small muted">{busy ? 'This takes a few seconds.' : "Snap the receipt or choose a photo or PDF, like a hotel folio, and I'll fill in the details for you to check. Nothing is saved until you tap Save."}</span>
         <div className="drop-actions">
           <label className={`btn primary${busy ? ' is-disabled' : ''}`}>Take photo<input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} /></label>
-          <label className={`btn${busy ? ' is-disabled' : ''}`}>Choose photo<input ref={pickRef} type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} /></label>
+          <label className={`btn${busy ? ' is-disabled' : ''}`}>Choose photo/file<input ref={pickRef} type="file" accept="image/*,.heic,.heif,application/pdf,.pdf" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} /></label>
           <button type="button" className="btn" disabled={!!busy} onClick={() => setEditing({ tripId: trip.id, paidWith: 'personal', source: 'manual', category: 'other', date: Math.min(Date.now(), trip.endDate) })}>Manual Entry</button>
         </div>
       </div>
@@ -666,6 +691,21 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
 // Receipts forwarded to the app's inbox that look like a trip's (a hotel, airline or rideshare
 // in the trip's window, a restaurant on a trip day, or a merchant already in the trip). Each
 // waits here to be checked; nothing goes into a trip without a tap on Save.
+// Pictures of an email's attachments for the report: PDF pages (a folio) and photos, at most 4.
+async function attachmentPictures(files = []) {
+  const out = [];
+  for (const p of files) {
+    if (out.length >= 4) break;
+    try {
+      if ((p.type || '').startsWith('image/')) { out.push(`data:${p.type};base64,${p.data}`); continue; }
+      const bytes = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
+      const { images } = await readPdf(new File([bytes], p.name || 'receipt.pdf', { type: 'application/pdf' }), { maxPages: 4 - out.length });
+      out.push(...images);
+    } catch (e) { console.error(e); }
+  }
+  return out;
+}
+
 function TravelInbox({ tripId, onReview }) {
   const { expenseTrips, expenses, backend, showToast } = useApp();
   const [mail, setMail] = useState(null);
@@ -691,8 +731,10 @@ function TravelInbox({ tripId, onReview }) {
   async function review({ m, trip }) {
     setReading(m.id);
     try {
-      const read = await extractExpenseText(await withAttachments(m), backend.getApp());
-      const draft = { ...read, tripId: trip.id, paidWith: 'personal', source: 'email', emailId: m.id, date: read.date || m.date || Date.now(), _trip: trip };
+      const full = await withAttachments(m);
+      const read = await extractExpenseText(full, backend.getApp());
+      const newImages = await attachmentPictures(full.pdfs);
+      const draft = { ...read, tripId: trip.id, paidWith: 'personal', source: 'email', emailId: m.id, date: read.date || m.date || Date.now(), _trip: trip, ...(newImages.length ? { newImages } : {}) };
       if (onReview && trip.id === tripId) onReview({ ...draft, _trip: undefined }); else setSheet(draft);
     } catch (e) {
       console.error(e);
