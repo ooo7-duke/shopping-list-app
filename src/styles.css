@@ -697,6 +697,7 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
     text-align: left; text-align-last: left;
   }
   .people-card .member-row > .member-confirm { order: 3; }
-  .people-card .member-row > .role-select { padding-left: 0; min-width: 0; }
+  .people-card .member-row > .role-select { padding-left: 0; min-width: 4.6em; field-sizing: content; }
+  @supports (field-sizing: content) { .people-card .member-row > .role-select { min-width: 0; padding-right: 22px; } }
   .people-card .member-row > span.row-meta { min-height: 0; line-height: 1.6; }
 }
