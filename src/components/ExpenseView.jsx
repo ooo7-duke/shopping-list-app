@@ -11,7 +11,7 @@ import {
 } from '../lib/expenses.js';
 import { xlsxBytes } from '../lib/xlsx.js';
 import { buildReportPdf } from '../lib/reportPdf.js';
-import { fetchInbox, ackInbox } from '../lib/emailReceipts.js';
+import { fetchInbox, withAttachments, ackInbox } from '../lib/emailReceipts.js';
 import {
   saveExpenseTrip, updateExpenseTrip, deleteExpenseTrips, saveExpense, deleteExpense, deleteExpenses, getExpenseImage, setPhotoCaption,
 } from '../data/actions.js';
@@ -691,7 +691,7 @@ function TravelInbox({ tripId, onReview }) {
   async function review({ m, trip }) {
     setReading(m.id);
     try {
-      const read = await extractExpenseText(m, backend.getApp());
+      const read = await extractExpenseText(await withAttachments(m), backend.getApp());
       const draft = { ...read, tripId: trip.id, paidWith: 'personal', source: 'email', emailId: m.id, date: read.date || m.date || Date.now(), _trip: trip };
       if (onReview && trip.id === tripId) onReview({ ...draft, _trip: undefined }); else setSheet(draft);
     } catch (e) {

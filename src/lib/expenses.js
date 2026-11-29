@@ -345,7 +345,7 @@ export async function extractExpense(dataUrl, app) {
 export async function extractExpenseText({ subject = '', text = '', pdfs = [], id = '' }, app) {
   if (DEMO_MODE) return demoRead(id);
   const parts = [PROMPT, `EMAIL SUBJECT: ${subject}\n\nEMAIL TEXT:\n${String(text).slice(0, 40000)}`];
-  for (const p of pdfs.slice(0, 2)) parts.push({ inlineData: { mimeType: 'application/pdf', data: p.data } });
+  for (const p of pdfs.slice(0, 2)) parts.push({ inlineData: { mimeType: p.type || 'application/pdf', data: p.data } });
   return normalizeRead(await generateJSON(app, { schema: await schema(), temperature: 0.1 }, parts));
 }
 

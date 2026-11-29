@@ -907,6 +907,7 @@ describe('looksLikeReceipt', () => {
     expect(looksLikeReceipt({ subject: 'Thanks for shopping', text: 'Order total: $42.10' })).toBe(true);
     expect(looksLikeReceipt({ subject: 'Thanks', text: 'Amount paid 120.00 PLN' })).toBe(true);
     expect(looksLikeReceipt({ subject: 'Scan', pdfs: [{ name: 'doc.pdf', data: 'x' }] })).toBe(true);
+    expect(looksLikeReceipt({ subject: 'IMG_0009', text: '', files: [{ name: '20261128_0009.jpg', type: 'image/jpeg' }] })).toBe(true);
   });
   it('keeps everyday mail out', () => {
     expect(looksLikeReceipt({ subject: 'Dinner on Sunday?', text: 'Are you free after church? Bring the kids.' })).toBe(false);

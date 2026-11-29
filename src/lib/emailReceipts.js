@@ -17,6 +17,38 @@ export async function fetchInbox() {
   return data;
 }
 
+// One waiting email with its PDF and photo attachments. The list leaves the attachments out,
+// since a few phone photos would be too large for one answer.
+export async function fetchInboxItem(id) {
+  if (DEMO_MODE) return demoInbox().find((m) => m.id === id) || null;
+  const token = await backend.idToken?.();
+  const r = await fetch(`${URL_}?id=${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${token}` } });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Couldn't open that emailed receipt (${r.status}).`);
+  return data.item || null;
+}
+
+// Gets an email ready for the AI reader: fetches its attachments when the list left them out,
+// and shrinks a phone photo to the size the reader takes. Each attachment comes back as
+// { name, type, data } in base64.
+export async function withAttachments(m) {
+  let full = m;
+  if ((m.files || []).length && !(m.pdfs || []).length) full = { ...m, ...((await fetchInboxItem(m.id)) || {}) };
+  const { compressImage, toReadableImage } = await import('./receipts.js');
+  const pdfs = [];
+  for (const p of full.pdfs || []) {
+    const type = p.type || 'application/pdf';
+    if (!type.startsWith('image/')) { pdfs.push({ ...p, type }); continue; }
+    try {
+      const bytes = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
+      const file = await toReadableImage(new File([bytes], p.name || 'receipt.jpg', { type }));
+      const dataUrl = await compressImage(file);
+      pdfs.push({ name: p.name, type: 'image/jpeg', data: dataUrl.split(',')[1] });
+    } catch (e) { console.error(e); }
+  }
+  return { ...full, pdfs };
+}
+
 const DEMO_INBOX = 'sla-demo-inbox';
 function demoInbox() {
   try { return JSON.parse(localStorage.getItem(DEMO_INBOX) || '[]'); } catch { return []; }
@@ -33,7 +65,7 @@ export async function ackInbox(id) {
 
 // What each email was read as, kept on this device so an email waiting for a check isn't
 // sent to the AI again every time the page opens.
-const CACHE = 'sla-email-reads';
+const CACHE = 'sla-email-reads-2'; // -2: reads now include photo attachments
 export function cachedRead(id) {
   try { return JSON.parse(localStorage.getItem(CACHE) || '{}')[id] || null; } catch { return null; }
 }

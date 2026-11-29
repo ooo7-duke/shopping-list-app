@@ -227,8 +227,11 @@ function seedInbox() {
       text: `Departs ${new Date(now + 20 * 864e5).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} from Washington Dulles. Returns ${new Date(now + 24 * 864e5).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}.` },
     // Everyday mail, as when all mail is forwarded: set aside without an AI read, never listed.
     { id: 'qa-mail-5', from: 'demo@example.com', subject: 'Dinner on Sunday?', date: now - 2 * 36e5, text: 'Are you free after church? Bring the kids.' },
+    // A paper receipt photo too large for the script to send: the skipped row says so.
+    { id: 'qa-mail-6', from: 'Demo User <demo@example.com>', subject: 'Receipt from Target', date: now - 36e5, text: '', files: [], tooBig: ['20261128_0009.jpg'] },
   ]));
-  localStorage.setItem('sla-email-reads', JSON.stringify({
+  localStorage.setItem('sla-email-reads-2', JSON.stringify({
+    'qa-mail-6': { isReceipt: false, store: '', items: [] },
     'qa-mail-1': { isReceipt: false, store: '', items: [] },
     'qa-mail-2': { isReceipt: true, store: 'Giant Food', date: now - 72e5, total: 12.47, orderId: 'QA-2', items: [
       { rawText: 'GV 2% MILK GAL', name: 'Milk', quantity: 1, unitPrice: 3.79, lineTotal: 3.79, category: 'Dairy', matchName: 'Milk' },
@@ -237,7 +240,7 @@ function seedInbox() {
   }));
 }
 if (q.get('seed') === '1') { localStorage.setItem('sla-demo-v3', JSON.stringify(buildSeed())); seedInbox(); q.delete('seed'); history.replaceState(null, '', '?' + q); }
-if (q.get('clear') === '1') { ['sla-demo-v3', 'sla-demo-inbox', 'sla-email-reads', 'sla-not-travel', 'sla-email-kept'].forEach((k) => localStorage.removeItem(k)); q.delete('clear'); history.replaceState(null, '', '?' + q); }
+if (q.get('clear') === '1') { ['sla-demo-v3', 'sla-demo-inbox', 'sla-email-reads', 'sla-email-reads-2', 'sla-not-travel', 'sla-email-kept'].forEach((k) => localStorage.removeItem(k)); q.delete('clear'); history.replaceState(null, '', '?' + q); }
 const link = (label, patch, on) => { const p = new URLSearchParams(q); for (const [k, v] of Object.entries(patch)) p.set(k, v); return `<a href="?${p}" class="${on ? 'on' : ''}">${label}</a>`; };
 const tabs = ['list', 'trips', 'receipts', 'insights', 'expenses'];
 document.getElementById('bar').innerHTML =

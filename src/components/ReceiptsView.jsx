@@ -12,7 +12,7 @@ import { DEMO_MODE } from '../lib/config.js';
 import { aiErrorMessage } from '../lib/errors.js';
 import { CameraIcon } from './Icons.jsx';
 import { extractReceiptText } from '../lib/receipts.js';
-import { fetchInbox, ackInbox, cachedRead, cacheRead, dropRead, keptIds, keepId, dropKept } from '../lib/emailReceipts.js';
+import { fetchInbox, withAttachments, ackInbox, cachedRead, cacheRead, dropRead, keptIds, keepId, dropKept } from '../lib/emailReceipts.js';
 import { planLines, alreadySaved, looksLikeReceipt, INBOX_ADDRESS } from '../lib/inbox.js';
 import { HOUSEHOLD_CATEGORIES, householdCategories, isHouseholdList, foldCategory } from '../lib/categories.js';
 import { emailTrip, notTravelIds } from '../lib/expenses.js';
@@ -348,7 +348,7 @@ function EmailedReceipts() {
     try {
       let res = cachedRead(m.id);
       if (!res) {
-        res = await extractReceiptText(m, latest.current.items.map((i) => i.name), backend.getApp(), cats);
+        res = await extractReceiptText(await withAttachments(m), latest.current.items.map((i) => i.name), backend.getApp(), cats);
         cacheRead(m.id, res);
       }
       if (!keep && !res.isReceipt) { setOne(m.id, { status: 'skipped', m }); return 'other'; }
@@ -436,7 +436,7 @@ function EmailedReceipts() {
               <div key={m.id} className="email-row">
                 <div className="grow" style={{ minWidth: 0 }}>
                   <FitText className="name" lines={2}>{m.subject || 'No subject'}</FitText>
-                  <div className="meta">{sender(m.from)}{m.date ? ` · emailed\u00a0${fmtDate(m.date).replace(/ /g, '\u00a0')}` : ''}{by === 'ai' ? ' · read, no receipt found' : ''}</div>
+                  <div className="meta">{sender(m.from)}{m.date ? ` · emailed\u00a0${fmtDate(m.date).replace(/ /g, '\u00a0')}` : ''}{m.tooBig?.length ? ' · photo too large to send, add it with Add a receipt' : by === 'ai' ? ' · read, no receipt found' : ''}</div>
                 </div>
                 <div className="email-acts">
                   <button type="button" className="btn" onClick={() => pullBack(m)}>Pull back</button>
@@ -451,9 +451,9 @@ function EmailedReceipts() {
           <ol className="small">
             <li>Forward a receipt or order email to <strong>{INBOX_ADDRESS}</strong>{inbox.email ? <> from <strong>{inbox.email}</strong>, the address you sign in with</> : ' from the address you sign in with'}.</li>
             <li>To skip forwarding by hand, set up a Gmail filter that forwards order emails there.</li>
-            <li>Within about 15 minutes, open this tab. Each email it finds waits here: tap Include to check it and add it to the record, or Exclude to drop it. Nothing is added without you.</li>
+            <li>A photo of a paper receipt can be attached to the email too.</li>
+            <li>Within about 5 minutes, open this tab. Each email it finds waits here: tap Include to check it and add it to the record, or Exclude to drop it. Nothing is added without you.</li>
           </ol>
-          <p className="tiny muted">Paper receipts from the store don't come by email, so snap those above.</p>
           {!inbox.loading && inbox.configured === false && <p className="tiny muted">The inbox isn't switched on yet.</p>}
         </details>
       </div>
