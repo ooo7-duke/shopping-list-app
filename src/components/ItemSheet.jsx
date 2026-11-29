@@ -134,11 +134,11 @@ export default function ItemSheet({ item, focus, onClose }) {
             <div className="card" style={{ background: '#fff' }}>
               <h3 style={{ marginBottom: 6 }}>Last time</h3>
               {last ? (
-                <div className="grid3 small">
-                  <div><span className="muted tiny">Date</span><div><strong>{fmtDate(last.at, { withYear: true })}</strong></div></div>
-                  <div><span className="muted tiny">Quantity</span><div><strong>{last.qty != null ? fmtQty(last.qty, last.unit) || '1' : 'Not recorded'}</strong></div></div>
-                  <div><span className="muted tiny">Price each</span><div><strong>{last.unitPrice != null ? fmtMoney(last.unitPrice) : 'Not recorded'}</strong></div></div>
-                </div>
+                <dl className="facts small">
+                  <div><dt>Date</dt><dd>{fmtDate(last.at, { withYear: true })}</dd></div>
+                  <div><dt>Quantity</dt><dd>{last.qty != null ? fmtQty(last.qty, last.unit) || '1' : 'Not recorded'}</dd></div>
+                  <div><dt>Price each</dt><dd>{last.unitPrice != null ? fmtMoney(last.unitPrice) : 'Not recorded'}</dd></div>
+                </dl>
               ) : <p className="small muted">Not bought yet. Check it off or log a receipt and the date, quantity and price show here.</p>}
               {last?.store && <p className="tiny muted" style={{ marginTop: 6 }}>Bought at {last.store}</p>}
             </div>

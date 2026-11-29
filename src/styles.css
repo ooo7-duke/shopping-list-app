@@ -712,3 +712,8 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .list-head .list-more { margin: -6px -8px -6px 0; color: var(--muted); }
 .list-group-by { flex-basis: 100%; }
 .item .history .best-price { color: var(--bb); font-weight: 600; }
+.facts { margin: 0; }
+.facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.facts > div:first-child { border-top: 0; padding-top: 0; }
+.facts dt { color: var(--muted); margin: 0; }
+.facts dd { margin: 0 0 0 auto; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
