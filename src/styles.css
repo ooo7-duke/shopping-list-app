@@ -590,3 +590,7 @@ body:has(.pick-bar) .to-top { display: none; }
 .trip > .row { flex-wrap: wrap; gap: 8px; }
 .trip > .row > .btn { flex: 1 1 auto; min-width: max-content; padding: 0 12px; }
 .trip .chip { max-width: 100%; white-space: normal; text-align: left; }
+
+/* The inbox address in the how-to steps: bold, on its own line, shrunk to fit a narrow phone. */
+.inbox-addr { font-weight: 700; }
+span.inbox-addr { display: block; }

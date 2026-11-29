@@ -449,7 +449,10 @@ function EmailedReceipts() {
         <details className="email-how">
           <summary>How to send receipts here</summary>
           <ol className="small">
-            <li>Forward a receipt or order email to <strong>{INBOX_ADDRESS}</strong>{inbox.email ? <> from <strong>{inbox.email}</strong>, the address you sign in with</> : ' from the address you sign in with'}.</li>
+            <li>Forward a receipt or order email to
+              {/* The address sits on its own line at the largest size that fits, never split or cut. */}
+              <FitText className="inbox-addr" lines={1} min={0.6}>{INBOX_ADDRESS}</FitText>
+              {inbox.email ? <>from <FitText as="span" className="inbox-addr" lines={1} min={0.6}>{inbox.email}</FitText>, the address you sign in with.</> : 'from the address you sign in with.'}</li>
             <li>To skip forwarding by hand, set up a Gmail filter that forwards order emails there.</li>
             <li>A photo of a paper receipt can be attached to the email too.</li>
             <li>Within about 5 minutes, open this tab. Each email it finds waits here: tap Include to check it and add it to the record, or Exclude to drop it. Nothing is added without you.</li>
