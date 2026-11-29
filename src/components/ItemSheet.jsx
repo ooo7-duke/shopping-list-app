@@ -131,6 +131,83 @@ export default function ItemSheet({ item, focus, onClose }) {
                 <p className="tiny muted" style={{ marginTop: 6 }}>Changed your mind? This takes it off the list without logging a purchase.</p>
               </div>
             )}
+            <div className="card" style={{ background: '#fff' }}>
+              <h3 style={{ marginBottom: 6 }}>Last time</h3>
+              {last ? (
+                <dl className="facts small">
+                  <div><dt>Date</dt><dd>{fmtDate(last.at, { withYear: true })}</dd></div>
+                  <div><dt>Quantity</dt><dd>{last.qty != null ? fmtQty(last.qty, last.unit) || '1' : 'Not recorded'}</dd></div>
+                  <div><dt>Price each</dt><dd>{last.unitPrice != null ? fmtMoney(last.unitPrice) : 'Not recorded'}</dd></div>
+                </dl>
+              ) : <p className="small muted">Not bought yet. Check it off or log a receipt and the date, quantity and price show here.</p>}
+              {last?.store && <p className="tiny muted" style={{ marginTop: 6 }}>Bought at {last.store}</p>}
+            </div>
+
+            <div className="card" style={{ background: '#fff', scrollMarginTop: 12 }} ref={pricesRef}>
+              <h3 style={{ marginBottom: 4 }}>Today's prices</h3>
+              <p className="small muted" style={{ marginBottom: 8 }}>
+                {hasPriceProvider() ? 'Tap Look up prices to check stores. ' : ''}Tap a store to open it, or type a price you see.
+                {refurb ? ` Certified refurbished: ${fmtMoney(refurb.price)} at ${refurb.storeName}.` : ''}
+                {best ? ` Cheapest new: ${best.store} at ${fmtMoney(best.price)}.` : ''}
+              </p>
+              {DEMO_MODE && <p className="small" style={{ marginBottom: 8 }}>This demo can't look up live prices. On your site they fill in from Google Shopping once the price key is set up.</p>}
+              {looking && <p className="small" role="status" style={{ marginBottom: 8 }}>Looking up prices…</p>}
+              {isTech && (refurb ? (
+                <div className="refurb-line">
+                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <span className="chip gold">Certified refurbished</span>
+                    <strong className="grow" style={{ textAlign: 'right', fontSize: '1.1rem' }}>{fmtMoney(refurb.price)}</strong>
+                  </div>
+                  <p className="tiny muted" style={{ margin: '4px 0 0' }}>
+                    {refurb.storeName}{refurb.title ? ` · ${refurb.title}` : ''} · {seenLabel(refurb)}
+                    {refurb.url && <> · <a href={refurb.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(refurb.url)}&nbsp;↗</a></>}
+                  </p>
+                </div>
+              ) : item.pricesCheckedAt ? (
+                <p className="tiny muted" style={{ marginBottom: 8 }}>No certified refurbished listing from a maker or major retailer turned up in the last lookup.</p>
+              ) : null)}
+              {isTech && <h4 className="tiny muted" style={{ margin: '8px 0 4px', textTransform: 'uppercase', letterSpacing: '.04em' }}>New</h4>}
+              <div className="price-list">
+                {links.filter((l) => l.id !== 'any').map((l) => {
+                  const seen = real(item.seenPrices?.[l.id]);
+                  return (
+                    <div key={l.id} className="price-line">
+                      <a className="chip blue" href={l.href} target="_blank" rel="noopener noreferrer">{l.name}&nbsp;↗</a>
+                      <span className="grow tiny muted">{seenLabel(seen)}{seen?.url && <> on <a href={seen.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(seen.url)}&nbsp;↗</a></>}</span>
+                      <input key={seen?.at || 'none'} className="input price-input" inputMode="decimal" aria-label={`Price at ${l.name}`} placeholder="$" defaultValue={seen?.price ?? ''}
+                        onBlur={async (e) => {
+                          const v = e.target.value.replace(/[$,\s]/g, '');
+                          if (String(seen?.price ?? '') === v) return;
+                          const undo = await setSeenPrice(ctx, item, l.id, v === '' ? null : v);
+                          showToast(v === '' ? `Cleared the ${l.name} price` : `Saved ${l.name}: ${fmtMoney(v)}`, undo);
+                        }} />
+                    </div>
+                  );
+                })}
+                {elsewhere?.price != null && (
+                  <div className="price-line">
+                    {elsewhere.url
+                      ? <a className="chip blue" href={elsewhere.url} target="_blank" rel="noopener noreferrer">{elsewhere.storeName || 'Elsewhere'}&nbsp;↗</a>
+                      : <span className="chip">{elsewhere.storeName || 'Elsewhere'}</span>}
+                    <span className="grow tiny muted">cheapest elsewhere{elsewhere.url && <> on <a href={elsewhere.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(elsewhere.url)}&nbsp;↗</a></>}</span>
+                    <strong className="price-input" style={{ display: 'inline-block' }}>{fmtMoney(elsewhere.price)}</strong>
+                  </div>
+                )}
+              </div>
+              {hasPriceProvider() && (
+                <>
+                  <button type="button" className="btn" style={{ marginTop: 10 }} onClick={lookUp} disabled={looking || !canLookUpAgain(item) || quota?.left === 0}>
+                    {looking ? 'Looking…' : quota?.left === 0 ? (quota.paused ? 'Lookups paused' : 'No lookups left') : !canLookUpAgain(item) ? 'Checked today' : item.pricesCheckedAt ? 'Look up prices again' : 'Look up prices'}
+                  </button>
+                  <p className="tiny muted" role="status" style={{ marginTop: 6 }}>
+                    {quota?.paused ? 'Price lookups are paused for everyone this month.' : quota ? `Lookups left for your household this month: ${quota.left}. Each lookup uses one.` : 'Each lookup uses one of your household\'s monthly price lookups.'}
+                    {quota?.left === 0 && quota.renews ? ` They reset ${fmtDate(Date.parse(quota.renews), { withYear: true })}.` : ''}
+                  </p>
+                </>
+              )}
+              <a className="small" href={links.find((l) => l.id === 'any').href} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', marginTop: 8, minHeight: 44 }}>Compare more stores on Google Shopping&nbsp;↗</a>
+            </div>
+
             <label className="field"><span>Name</span>
               <input className="input" defaultValue={item.name} onBlur={(e) => e.target.value.trim() && e.target.value !== item.name && save({ name: e.target.value.trim(), pricesCheckedAt: null })} />
             </label>
@@ -199,86 +276,9 @@ export default function ItemSheet({ item, focus, onClose }) {
             )}
 
             <div className="card" style={{ background: '#fff' }}>
-              <h3 style={{ marginBottom: 6 }}>Last time</h3>
-              {last ? (
-                <div className="grid3 small">
-                  <div><span className="muted tiny">Date</span><div><strong>{fmtDate(last.at, { withYear: true })}</strong></div></div>
-                  <div><span className="muted tiny">Quantity</span><div><strong>{last.qty != null ? fmtQty(last.qty, last.unit) || '1' : 'Not recorded'}</strong></div></div>
-                  <div><span className="muted tiny">Price each</span><div><strong>{last.unitPrice != null ? fmtMoney(last.unitPrice) : 'Not recorded'}</strong></div></div>
-                </div>
-              ) : <p className="small muted">Not bought yet. Check it off or log a receipt and the date, quantity and price show here.</p>}
-              {last?.store && <p className="tiny muted" style={{ marginTop: 6 }}>Bought at {last.store}</p>}
-            </div>
-
-            <div className="card" style={{ background: '#fff', scrollMarginTop: 12 }} ref={pricesRef}>
-              <h3 style={{ marginBottom: 4 }}>Today's prices</h3>
-              <p className="small muted" style={{ marginBottom: 8 }}>
-                {hasPriceProvider() ? 'Tap Look up prices to check stores. ' : ''}Tap a store to open it, or type a price you see.
-                {refurb ? ` Certified refurbished: ${fmtMoney(refurb.price)} at ${refurb.storeName}.` : ''}
-                {best ? ` Cheapest new: ${best.store} at ${fmtMoney(best.price)}.` : ''}
-              </p>
-              {DEMO_MODE && <p className="small" style={{ marginBottom: 8 }}>This demo can't look up live prices. On your site they fill in from Google Shopping once the price key is set up.</p>}
-              {looking && <p className="small" role="status" style={{ marginBottom: 8 }}>Looking up prices…</p>}
-              {isTech && (refurb ? (
-                <div className="refurb-line">
-                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-                    <span className="chip gold">Certified refurbished</span>
-                    <strong className="grow" style={{ textAlign: 'right', fontSize: '1.1rem' }}>{fmtMoney(refurb.price)}</strong>
-                  </div>
-                  <p className="tiny muted" style={{ margin: '4px 0 0' }}>
-                    {refurb.storeName}{refurb.title ? ` · ${refurb.title}` : ''} · {seenLabel(refurb)}
-                    {refurb.url && <> · <a href={refurb.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(refurb.url)} ↗</a></>}
-                  </p>
-                </div>
-              ) : item.pricesCheckedAt ? (
-                <p className="tiny muted" style={{ marginBottom: 8 }}>No certified refurbished listing from a maker or major retailer turned up in the last lookup.</p>
-              ) : null)}
-              {isTech && <h4 className="tiny muted" style={{ margin: '8px 0 4px', textTransform: 'uppercase', letterSpacing: '.04em' }}>New</h4>}
-              <div className="price-list">
-                {links.filter((l) => l.id !== 'any').map((l) => {
-                  const seen = real(item.seenPrices?.[l.id]);
-                  return (
-                    <div key={l.id} className="price-line">
-                      <a className="chip blue" href={l.href} target="_blank" rel="noopener noreferrer">{l.name} ↗</a>
-                      <span className="grow tiny muted">{seenLabel(seen)}{seen?.url && <> on <a href={seen.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(seen.url)} ↗</a></>}</span>
-                      <input key={seen?.at || 'none'} className="input price-input" inputMode="decimal" aria-label={`Price at ${l.name}`} placeholder="$" defaultValue={seen?.price ?? ''}
-                        onBlur={async (e) => {
-                          const v = e.target.value.replace(/[$,\s]/g, '');
-                          if (String(seen?.price ?? '') === v) return;
-                          const undo = await setSeenPrice(ctx, item, l.id, v === '' ? null : v);
-                          showToast(v === '' ? `Cleared the ${l.name} price` : `Saved ${l.name}: ${fmtMoney(v)}`, undo);
-                        }} />
-                    </div>
-                  );
-                })}
-                {elsewhere?.price != null && (
-                  <div className="price-line">
-                    {elsewhere.url
-                      ? <a className="chip blue" href={elsewhere.url} target="_blank" rel="noopener noreferrer">{elsewhere.storeName || 'Elsewhere'} ↗</a>
-                      : <span className="chip">{elsewhere.storeName || 'Elsewhere'}</span>}
-                    <span className="grow tiny muted">cheapest elsewhere{elsewhere.url && <> on <a href={elsewhere.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px' }}>{linkHost(elsewhere.url)} ↗</a></>}</span>
-                    <strong className="price-input" style={{ display: 'inline-block' }}>{fmtMoney(elsewhere.price)}</strong>
-                  </div>
-                )}
-              </div>
-              {hasPriceProvider() && (
-                <>
-                  <button type="button" className="btn" style={{ marginTop: 10 }} onClick={lookUp} disabled={looking || !canLookUpAgain(item) || quota?.left === 0}>
-                    {looking ? 'Looking…' : quota?.left === 0 ? (quota.paused ? 'Lookups paused' : 'No lookups left') : !canLookUpAgain(item) ? 'Checked today' : item.pricesCheckedAt ? 'Look up prices again' : 'Look up prices'}
-                  </button>
-                  <p className="tiny muted" role="status" style={{ marginTop: 6 }}>
-                    {quota?.paused ? 'Price lookups are paused for everyone this month.' : quota ? `Lookups left for your household this month: ${quota.left}. Each lookup uses one.` : 'Each lookup uses one of your household\'s monthly price lookups.'}
-                    {quota?.left === 0 && quota.renews ? ` They reset ${fmtDate(Date.parse(quota.renews), { withYear: true })}.` : ''}
-                  </p>
-                </>
-              )}
-              <a className="small" href={links.find((l) => l.id === 'any').href} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: 8, minHeight: 44, lineHeight: '44px' }}>Compare more stores on Google Shopping ↗</a>
-            </div>
-
-            <div className="card" style={{ background: '#fff' }}>
               <h3 style={{ marginBottom: 6 }}>When will we need it?</h3>
               <p className="small" style={{ marginBottom: 10 }}>{predLine}</p>
-              <div className="seg" role="group" aria-label="Prediction mode">
+              <div className="seg seg-fill" role="group" aria-label="Prediction mode">
                 <button type="button" aria-pressed={cadence.mode === 'auto'} onClick={() => save({ cadence: { mode: 'auto' } })}>Learn it</button>
                 <button type="button" aria-pressed={cadence.mode === 'manual'} onClick={() => save({ cadence: { mode: 'manual', days } })}>Set schedule</button>
                 <button type="button" aria-pressed={cadence.mode === 'off'} onClick={() => save({ cadence: { mode: 'off' } })}>Off</button>
@@ -313,18 +313,17 @@ export default function ItemSheet({ item, focus, onClose }) {
         {history.length > 0 && (
           <div>
             <h3 style={{ marginBottom: 4 }}>Purchase history</h3>
-            <table className="data">
-              <tbody>
-                {history.slice(0, 8).map((p) => (
-                  <tr key={p.id}>
-                    <td>{fmtDate(p.purchasedAt, { withYear: true })}</td>
-                    <td>{p.store}</td>
-                    <td className="num">{fmtQty(p.qty, p.unit) || '1'}</td>
-                    <td className="num">{fmtMoney(p.total ?? p.unitPrice)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="hist-list small">
+              {history.slice(0, 8).map((p) => (
+                <li key={p.id}>
+                  <div className="hist-main">
+                    <span>{fmtDate(p.purchasedAt, { withYear: true })} · {fmtQty(p.qty, p.unit) || '1'}</span>
+                    <strong>{fmtMoney(p.total ?? p.unitPrice)}</strong>
+                  </div>
+                  {p.store && <div className="tiny muted">{p.store}</div>}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 

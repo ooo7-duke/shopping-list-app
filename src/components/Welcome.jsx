@@ -23,7 +23,7 @@ export function SignIn() {
       <div className="card stack">
         <LogoMark width="64" height="64" style={{ margin: '0 auto' }} />
         <h1>{APP_NAME}</h1>
-        <p>Jot things down the moment you notice they're running low. Your household or team sees the same list, and trips get combined so you make fewer store runs.</p>
+        <p>Add items as soon as you notice they are running low. Your household or team sees the same list, and trips get combined so you make fewer store runs.</p>
         <button type="button" className="gbtn" style={{ margin: '8px auto 0' }} onClick={() => backend.signIn().catch((e) => setErr(e?.message || 'Sign-in failed. Try again.'))}>
           <GoogleG /> {DEMO_MODE ? 'Try the demo' : 'Continue with Google'}
         </button>

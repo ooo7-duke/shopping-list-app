@@ -13,7 +13,7 @@ import { can, DEMO_MODE } from '../lib/config.js';
 import { classifyNames } from '../lib/classify.js';
 import { fmtMoney } from '../lib/format.js';
 import { saveErrorMessage } from '../lib/errors.js';
-import { TrashIcon } from './Icons.jsx';
+import { TrashIcon, MoreIcon } from './Icons.jsx';
 import { usePick, PickHeader, PickBar, ConfirmDelete, plural } from './Pick.jsx';
 import { sharedThemes } from '../lib/themes.js';
 import { guessCategory, HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
@@ -241,6 +241,11 @@ export default function ListView() {
   // Clear all purges the list: every shown item comes off in one go, with Undo. Nothing is
   // logged as bought and nothing shows as crossed off; earlier purchases and prices stay.
   const [clearAsk, setClearAsk] = useState(false);
+  // One overflow menu holds the list-wide actions (fold or open every group, clear the list), so the
+  // screen shows items, not a row of buttons.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const allFolded = groups.length > 0 && groups.every(([n]) => folded.has(foldId(n)));
+  const hasListMenu = groups.length > 2 || (editor && shown.length > 0);
   async function clearAll() {
     const list = shown.filter((it) => it.status !== 'ordered');
     setClearAsk(false);
@@ -283,14 +288,19 @@ export default function ListView() {
       )}
 
       {onList.length > 0 && (
-        <div className="section-h" style={{ marginTop: 14 }}>
-          <div>
+        <div className="section-h list-head" style={{ marginTop: 14 }}>
+          <div className="grow" style={{ minWidth: 0 }}>
             <h2>{activeFilter.size ? `${shown.length} of ${onList.length} items` : `${onList.length} item${onList.length === 1 ? '' : 's'} to get`}</h2>
             {total > 0 && editor && <div className="small muted">About {fmtMoney(total)} at last prices</div>}
           </div>
-          <div className="seg" role="group" aria-label="Group by">
-            <button type="button" aria-pressed={groupBy === 'category'} onClick={() => setGroup('category')}>By type</button>
-            <button type="button" aria-pressed={groupBy === 'store'} onClick={() => setGroup('store')}>By store</button>
+          {hasListMenu && !listPick.on && (
+            <button type="button" className="icon-btn list-more" aria-label="List options" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}><MoreIcon /></button>
+          )}
+          <div className="list-group-by">
+            <div className="seg" role="group" aria-label="Group by">
+              <button type="button" aria-pressed={groupBy === 'category'} onClick={() => setGroup('category')}>By type</button>
+              <button type="button" aria-pressed={groupBy === 'store'} onClick={() => setGroup('store')}>By store</button>
+            </div>
           </div>
         </div>
       )}
@@ -322,14 +332,23 @@ export default function ListView() {
         </div>
       )}
 
-      {editor && shown.length > 0 && (
-        <div className="clear-row">
-          {listPick.on ? <PickHeader pick={listPick} /> : (
-            <button type="button" className="btn danger clear-btn" onClick={() => setClearAsk(true)}>
-              <TrashIcon /> {activeFilter.size ? `Clear these ${shown.length}` : 'Clear all'}
-            </button>
-          )}
-        </div>
+      {editor && shown.length > 0 && listPick.on && (
+        <div className="clear-row"><PickHeader pick={listPick} /></div>
+      )}
+
+      {menuOpen && (
+        <Sheet title="List options" onClose={() => setMenuOpen(false)}>
+          <div className="settings-list">
+            {groups.length > 2 && (allFolded
+              ? <button type="button" className="settings-row" onClick={() => { saveFolded(new Set([...folded].filter((f) => !groups.some(([n]) => f === foldId(n))))); setMenuOpen(false); }}><span className="settings-label">Open all groups</span></button>
+              : <button type="button" className="settings-row" onClick={() => { saveFolded(new Set([...folded, ...groups.map(([n]) => foldId(n))])); setMenuOpen(false); }}><span className="settings-label">Fold all groups</span></button>)}
+            {editor && shown.length > 0 && (
+              <button type="button" className="settings-row danger" onClick={() => { setMenuOpen(false); setClearAsk(true); }}>
+                <span className="settings-label">{activeFilter.size ? `Clear these ${shown.length} items` : 'Clear the whole list'}</span><TrashIcon className="settings-chev" width="20" height="20" />
+              </button>
+            )}
+          </div>
+        </Sheet>
       )}
 
       {clearAsk && (
@@ -343,13 +362,6 @@ export default function ListView() {
         </Sheet>
       )}
 
-      {groups.length > 2 && (
-        <div className="fold-all">
-          {groups.every(([n]) => folded.has(foldId(n)))
-            ? <button type="button" className="linkish" onClick={() => saveFolded(new Set([...folded].filter((f) => !groups.some(([n]) => f === foldId(n)))))}>Open all groups</button>
-            : <button type="button" className="linkish" onClick={() => saveFolded(new Set([...folded, ...groups.map(([n]) => foldId(n))]))}>Fold all groups</button>}
-        </div>
-      )}
 
       {onList.length === 0 && ordered.length === 0 && (
         <div className="card empty">
@@ -396,7 +408,7 @@ export default function ListView() {
       {recent.length > 0 && editor && (
         <section aria-labelledby="got-h">
           <div className="section-h">
-            <h2 id="got-h">Got it today</h2>
+            <h2 id="got-h">Purchased today</h2>
             {gotPick.on ? <PickHeader pick={gotPick} /> : <span className="small muted">tap a check to undo · press and hold to select</span>}
           </div>
           <div className="list">
@@ -457,7 +469,7 @@ export default function ListView() {
 
       {editor && onList.length > 0 && (
         <p className="tiny muted" style={{ textAlign: 'center', marginTop: 18 }}>
-          Swipe right when you've got it · swipe left to snooze (you pick how long) · long swipe left to take it off
+          Swipe right to mark purchased · swipe left to snooze · long swipe left to remove
         </p>
       )}
 

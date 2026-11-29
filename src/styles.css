@@ -214,6 +214,8 @@ label.field > span { display: block; font-size: 0.85rem; color: var(--muted); ma
 .seg { flex: none; }
 .seg button { white-space: nowrap; border: 0; background: none; padding: 6px 12px; border-radius: 8px; min-height: 36px; cursor: pointer; color: var(--muted); font-size: 0.9rem; }
 .seg button[aria-pressed='true'] { background: var(--bb); color: var(--cream); font-weight: 600; }
+.seg.seg-fill { display: flex; width: 100%; }
+.seg.seg-fill button { flex: 1 1 auto; min-width: 0; white-space: normal; padding: 6px 8px; line-height: 1.2; }
 
 /* ---------- sheet / dialog ---------- */
 .scrim { position: fixed; inset: 0; background: rgba(20, 28, 64, 0.45); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade 0.15s; }
@@ -331,9 +333,13 @@ table.data td.num, table.data th.num { text-align: right; }
 .item .history button.chip { font-size: 0.85rem; }
 .item .history .chip { font-size: 0.8rem; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.price-list { display: flex; flex-direction: column; gap: 8px; }
-.price-line { display: flex; align-items: center; gap: 10px; }
-.price-line a.chip { min-height: 44px; display: inline-flex; align-items: center; padding: 4px 14px; text-decoration: none; font-weight: 600; white-space: nowrap; }
+.price-list { display: grid; grid-template-columns: auto minmax(4rem, 1fr); grid-auto-flow: row dense; align-items: center; gap: 8px; }
+.price-line { display: contents; }
+.price-line > :first-child { grid-column: 1; justify-self: start; }
+.price-line > .grow { grid-column: 1 / -1; margin-top: -4px; }
+.price-line > .grow:empty { display: none; }
+.price-line > .price-input { grid-column: 2; width: 100%; min-width: 0; }
+.price-line a.chip { min-height: 44px; display: inline-flex; align-items: center; padding: 4px 12px; text-decoration: none; font-weight: 600; white-space: normal; border-radius: 14px; line-height: 1.25; }
 .price-input { width: 104px; text-align: right; }
 
 /* Type filter above the list: tap several to combine. */
@@ -617,3 +623,108 @@ span.inbox-addr { display: block; }
 @media (max-width: 340px) { .email-facts > div { grid-template-columns: 1fr; gap: 0; } }
 /* Labels go above their values when the sheet is narrow for its text size, so large text stacks too. */
 @container (max-width: 18.5rem) { .email-facts > div { grid-template-columns: 1fr; gap: 0; } }
+
+/* Settings-style lists in the account sheet: plain rows with a hairline between them instead of a stack
+   of outlined buttons. */
+.settings-list { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.settings-row + .settings-row { border-top: 1px solid var(--line-soft); }
+.settings-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px;
+  padding: 10px 16px; margin: 0; background: none; border: 0; border-radius: 0; font: inherit; color: var(--bb-ink);
+  text-align: left; text-decoration: none; cursor: pointer;
+}
+.settings-row:hover { background: var(--bb-soft); }
+.settings-row:focus-visible { outline: 3px solid var(--bb); outline-offset: -3px; }
+.settings-row.danger { color: var(--danger); }
+.settings-label { display: block; font-weight: 500; }
+.settings-note { display: block; font-size: 0.85rem; color: var(--muted); }
+.settings-end { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.settings-count { font-size: 0.85rem; font-weight: 600; color: var(--bb); }
+.settings-chev { flex: none; color: var(--muted); }
+
+/* The role beside a person and the action beside an invite share one size and one right edge:
+   small text, no box. Actions are in the accent color. */
+.row-meta { flex: none; min-width: 4.5rem; text-align: right; font-size: 0.85rem; font-weight: 600; color: var(--muted); line-height: 1.3; }
+button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height: var(--tap); font-family: inherit; cursor: pointer; }
+.row-meta.action { color: var(--bb); }
+.row-meta.action.danger { color: var(--danger); }
+.row-meta.action:hover { text-decoration: underline; }
+.row-meta.action:focus-visible { outline: 3px solid var(--bb); outline-offset: 2px; border-radius: 4px; }
+
+/* Role picker beside a person: reads as a value with a caret, not a boxed form field. */
+.role-select {
+  appearance: none; -webkit-appearance: none; background: transparent; border: 0; margin: 0; font: inherit;
+  font-size: 0.85rem; font-weight: 600; color: var(--bb); min-height: var(--tap); padding: 0 20px 0 4px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 4px center;
+}
+.role-select:focus-visible { outline: 3px solid var(--bb); outline-offset: 2px; border-radius: 4px; }
+.member-actions { align-items: center; }
+
+/* "Invite someone": a quiet row at the foot of the people list; the form opens in its place. */
+.add-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 4px 0 -6px; padding: 0;
+  background: none; border: 0; border-top: 1px solid var(--line-soft); font: inherit; font-weight: 600; color: var(--bb); cursor: pointer; text-align: left;
+}
+.add-row:focus-visible { outline: 3px solid var(--bb); outline-offset: 2px; border-radius: 4px; }
+.invite-form { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.text-btn { background: none; border: 0; font: inherit; font-weight: 600; color: var(--bb); min-height: var(--tap); padding: 0 12px; cursor: pointer; border-radius: 8px; }
+.text-btn:hover { background: var(--bb-soft); }
+
+/* A pending invitation gets an outlined envelope where a person's initials would be, so its row lines up with the others. */
+.avatar.avatar-pending { background: transparent; color: var(--muted); border: 1.5px dashed var(--line); }
+
+/* A person or invitation with only a role label or Cancel beside it keeps that label on the same line;
+   only the owner's role picker and Remove pair drop under the name when space runs out. */
+.member-row:not(:has(.member-actions)) { flex-wrap: nowrap; }
+.member-row:not(:has(.member-actions)) > .grow { flex: 1 1 0; }
+.row-meta { min-width: 3.5rem; }
+.role-select { flex: none; width: auto; min-width: 5.25rem; text-align: right; text-align-last: right; }
+
+/* Each person has one control on the right: their role, the owner's role picker (which also holds
+   Remove, the way Google Drive's share list does), or Cancel for an invitation. On a narrow card (a small
+   phone, or large text) that control moves onto its own line, lined up under the name, so names and emails
+   keep their room. Sized in rem so large text switches earlier. */
+.people-card { container-type: inline-size; }
+.member-confirm {
+  flex: 0 0 calc(100% - max(36px, 2.2rem) - 10px); margin-left: calc(max(36px, 2.2rem) + 10px);
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: 18px;
+}
+.member-confirm .small { flex: 1 1 100%; }
+.member-confirm .row-meta { min-width: 0; text-align: left; }
+.member-row.confirming { flex-wrap: wrap; row-gap: 0; }
+@container (max-width: 15rem) {
+  .people-card .member-row { flex-wrap: wrap; row-gap: 0; }
+  .people-card .member-row > .grow { flex: 1 1 0; }
+  .people-card .member-row::after { content: ''; flex: 0 0 100%; height: 0; order: 1; }
+  .people-card .member-row > .row-meta,
+  .people-card .member-row > .role-select {
+    flex: 0 0 auto; order: 2; margin-left: calc(max(36px, 2.2rem) + 10px);
+    text-align: left; text-align-last: left;
+  }
+  .people-card .member-row > .member-confirm { order: 3; }
+  .people-card .member-row > .role-select { padding-left: 0; min-width: 4.6em; field-sizing: content; }
+  @supports (field-sizing: content) { .people-card .member-row > .role-select { min-width: 0; padding-right: 22px; } }
+  /* Owner, the role picker and Cancel share one height and one pull-up, so each sits the same small step
+     under its email. The tappable ones keep their full touch height; only the empty space above the text overlaps. */
+  .people-card .member-row > .row-meta,
+  .people-card .member-row > .role-select { min-height: var(--tap); margin-top: -10px; margin-bottom: -4px; }
+  .people-card .member-row > span.row-meta { line-height: var(--tap); }
+}
+
+/* List header: count and total on the left, one overflow menu on the right, grouping on its own line
+   beneath. Clear all and Fold all live in the menu, not as buttons above the list. */
+.list-head { align-items: center; flex-wrap: wrap; }
+.list-head .list-more { margin: -6px -8px -6px 0; color: var(--muted); }
+.list-group-by { flex-basis: 100%; }
+.item .history .best-price { color: var(--bb); font-weight: 600; }
+.facts { margin: 0; }
+.facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.facts > div:first-child { border-top: 0; padding-top: 0; }
+.facts dt { color: var(--muted); margin: 0; }
+.facts dd { margin: 0 0 0 auto; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.hist-list { list-style: none; margin: 0; padding: 0; }
+.hist-list li { padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.hist-list li:first-child { border-top: 0; padding-top: 2px; }
+.hist-list .hist-main { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.hist-list .hist-main strong { margin-left: auto; }

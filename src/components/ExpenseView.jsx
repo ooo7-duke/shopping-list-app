@@ -909,7 +909,7 @@ function SendReport({ trip, expenses, totals }) {
   const shareable = ready && canShareFiles([files.pdf]);
   return (
     <>
-      <div className="section-h"><h2>Send it in</h2></div>
+      <div className="section-h"><h2>Submission</h2></div>
       <div className="card stack">
         <p className="small">The PDF has the summary, every expense with your notes, and each receipt photo with its caption. The Excel file has the same lines with totals that add up as you edit.</p>
         {!ready ? (
