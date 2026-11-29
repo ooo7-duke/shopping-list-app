@@ -333,13 +333,13 @@ table.data td.num, table.data th.num { text-align: right; }
 .item .history button.chip { font-size: 0.85rem; }
 .item .history .chip { font-size: 0.8rem; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.price-list { display: grid; grid-template-columns: auto minmax(5rem, 1fr); grid-auto-flow: row dense; align-items: center; gap: 8px 10px; }
+.price-list { display: grid; grid-template-columns: auto minmax(4rem, 1fr); grid-auto-flow: row dense; align-items: center; gap: 8px; }
 .price-line { display: contents; }
 .price-line > :first-child { grid-column: 1; justify-self: start; }
 .price-line > .grow { grid-column: 1 / -1; margin-top: -4px; }
 .price-line > .grow:empty { display: none; }
-.price-line > .price-input { grid-column: 2; width: 100%; }
-.price-line a.chip { min-height: 44px; display: inline-flex; align-items: center; padding: 4px 14px; text-decoration: none; font-weight: 600; white-space: normal; border-radius: 14px; line-height: 1.25; }
+.price-line > .price-input { grid-column: 2; width: 100%; min-width: 0; }
+.price-line a.chip { min-height: 44px; display: inline-flex; align-items: center; padding: 4px 12px; text-decoration: none; font-weight: 600; white-space: normal; border-radius: 14px; line-height: 1.25; }
 .price-input { width: 104px; text-align: right; }
 
 /* Type filter above the list: tap several to combine. */
