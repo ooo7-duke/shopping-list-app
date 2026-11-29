@@ -23,7 +23,7 @@ const GROUP_KEY = 'sla-group-by';
 const FILTER_KEY = 'sla-type-filter';
 const FOLD_KEY = 'sla-folded-groups'; // sessionStorage: groups open again when the app is reopened
 const LOW_LIMIT = 6; // chips shown before "Show all"
-const SORT_PASS = 2; // 2: Electronics became its own type, and Other became a last resort
+const SORT_PASS = 3; // 2: Electronics became its own type, and Other became a last resort. 3: frozen items move to Frozen
 
 export default function ListView() {
   const { ctx, items, purchases, predictions, role, account, showToast, backend } = useApp();
@@ -42,7 +42,11 @@ export default function ListView() {
     if (!can(role, 'edit') || !backend?.commit) return undefined;
     const cats = account?.categories || HOUSEHOLD_CATEGORIES;
     const stale = (it) => !it.categoryByHand && (it.sortPass || 0) < SORT_PASS && !sortedRef.current.has(it.id);
-    const misplaced = (it) => cats.includes('Electronics') && it.category === 'Household' && guessCategory(`${it.name} ${it.note || ''}`, cats) === 'Electronics';
+    const misplaced = (it) => {
+      const g = guessCategory(`${it.name} ${it.note || ''}`, cats);
+      return (cats.includes('Electronics') && it.category === 'Household' && g === 'Electronics')
+        || (g === 'Frozen' && it.category !== 'Frozen');
+    };
     const todo = items.filter((it) => stale(it) && (!it.category || it.category === 'Other' || misplaced(it))).slice(0, 60);
     if (!todo.length) return undefined;
     const t = setTimeout(async () => {

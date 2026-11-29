@@ -48,6 +48,9 @@ const KEYWORDS = {
   'Mailing & shipping': ['stamp', 'box', 'mailer', 'bubble wrap', 'shipping'],
 };
 
+// Words that put an item in Frozen whatever else its name says.
+const FROZEN_FIRST = ['frozen', 'fries', 'tater tot', 'hash brown', 'nugget', 'fish stick'];
+
 // Every fine-grained group the keyword list knows, for routing items to the right store.
 export const ALL_FINE_CATEGORIES = [...Object.keys(KEYWORDS), 'Other'];
 
@@ -68,6 +71,9 @@ export const isHouseholdList = (account) => account?.type === 'household' || (!a
 
 export function guessCategory(name, allowed = HOUSEHOLD_CATEGORIES) {
   const n = ` ${String(name || '').toLowerCase().replace(/[^a-z0-9&%' -]+/g, ' ')} `;
+  // Anything sold frozen goes to Frozen, even when another word in its name is longer or
+  // just as long, so "Frozen potato fries" and "Frozen broccoli" sit beside "Frozen fries".
+  if (allowed.includes('Frozen') && FROZEN_FIRST.some((w) => n.includes(` ${w}`))) return 'Frozen';
   let best = null;
   let bestLen = 0;
   for (const [key, words] of Object.entries(KEYWORDS)) {

@@ -80,6 +80,13 @@ describe('receipt matching', () => {
 describe('category guess', () => {
   it('guesses common categories', () => {
     expect(guessCategory('2% milk')).toBe('Meat, dairy & eggs');
+    expect(guessCategory('Frozen potato fries')).toBe('Frozen');
+    expect(guessCategory('Frozen regular fries')).toBe('Frozen');
+    expect(guessCategory('Sweet potato fries')).toBe('Frozen');
+    expect(guessCategory('Frozen broccoli')).toBe('Frozen');
+    expect(guessCategory('Chicken nuggets')).toBe('Frozen');
+    expect(guessCategory('Potatoes')).toBe('Produce');
+    expect(guessCategory('Pizza sauce')).toBe('Pantry');
     expect(guessCategory('Paper towels')).toBe('Household');
     expect(guessCategory('Tissue paper')).toBe('Household');
     expect(guessCategory('Bread')).toBe('Pantry');
