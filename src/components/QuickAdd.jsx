@@ -10,6 +10,7 @@ import { findDuplicates, listMatches } from '../lib/dupes.js';
 import { guessCategory, HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
 import { classifyNames, nameProduct } from '../lib/classify.js';
 import { DEMO_MODE } from '../lib/config.js';
+import AiNote from './AiNote.jsx';
 
 const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
@@ -314,6 +315,7 @@ export default function QuickAdd({ onJump }) {
             <input ref={photoRef} type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={(e) => addPhoto(e.target.files?.[0])} />
           </label>
           <button type="button" className="chip" onClick={() => setPhotoMenu(false)}>Cancel</button>
+          <AiNote style={{ flexBasis: '100%', margin: '2px 0 0' }} />
         </div>
       )}
       {(photo || photoBusy) && (

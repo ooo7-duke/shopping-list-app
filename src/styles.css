@@ -749,3 +749,7 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .join-hint { text-align: center; padding: 0 8px; }
 .signin .card.start-list { text-align: left; padding: 18px 16px; }
 @media (max-width: 400px) { .signin { padding: 16px; } .signin .card { padding: 22px 16px; } }
+
+/* "Google Gemini AI reads the photo." under each place that sends something to the AI. */
+.ai-note { margin: 8px 0 0; text-align: center; }
+.ai-note a { color: inherit; text-decoration: underline; white-space: nowrap; }

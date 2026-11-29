@@ -916,3 +916,36 @@ describe('looksLikeReceipt', () => {
     expect(looksLikeReceipt({})).toBe(false);
   });
 });
+
+import { canonicalEmail, provenSender } from './inbox.js';
+import { readFileSync } from 'node:fs';
+
+describe('emailed receipts: only mail Gmail proves came from the household', () => {
+  const household = ['pat@gmail.com', 'Jo.Lee@gmail.com'];
+  const auto = 'Delivered-To: inbox@gmail.com\r\nAuthentication-Results: mx.google.com;\r\n       dkim=pass header.i=@shop.com;\r\n       spf=pass (google.com: domain of pat+caf_=inbox=gmail.com@gmail.com designates 1.2.3.4 as permitted sender) smtp.mailfrom="pat+caf_=inbox=gmail.com@gmail.com"\r\nX-Forwarded-For: pat@gmail.com inbox@gmail.com\r\nFrom: Shop <orders@shop.com>\r\n\r\nbody';
+  const hand = 'Authentication-Results: mx.google.com;\n dkim=pass header.i=@gmail.com header.s=20230601;\n spf=pass smtp.mailfrom=jolee@gmail.com;\n dmarc=pass (p=NONE) header.from=gmail.com\nFrom: Jo <jo.lee@gmail.com>\n\nFwd: receipt';
+  const cases = [
+    ['a Gmail filter forward from a member', auto, 'pat@gmail.com'],
+    ['a hand forward from a member (dots ignored)', hand, 'jolee@gmail.com'],
+    ['a filter forward whose X-Forwarded-For names someone else', auto.replace('X-Forwarded-For: pat@', 'X-Forwarded-For: sam@'), ''],
+    ['a hand forward without Gmail’s DKIM signature', hand.replace('dkim=pass', 'dkim=fail'), ''],
+    ['a hand forward that fails DMARC', hand.replace('dmarc=pass', 'dmarc=fail'), ''],
+    ['a typed From line from a stranger’s server', 'Authentication-Results: mx.google.com;\n spf=pass smtp.mailfrom=bounce@evil.com\nFrom: Pat <pat@gmail.com>\n\n', ''],
+    ['a forged result added by the sender, below Gmail’s own', 'Authentication-Results: mx.google.com; spf=fail smtp.mailfrom=pat@gmail.com\nAuthentication-Results: mx.google.com; spf=pass smtp.mailfrom=pat@gmail.com; dkim=pass header.i=@gmail.com; dmarc=pass header.from=gmail.com\nFrom: pat@gmail.com\n\n', ''],
+    ['a result from another server', 'Authentication-Results: evil.com; spf=pass smtp.mailfrom=pat@gmail.com; dkim=pass header.i=@gmail.com; dmarc=pass header.from=gmail.com\nFrom: pat@gmail.com\n\n', ''],
+    ['SPF softfail', auto.replace('spf=pass', 'spf=softfail'), ''],
+    ['someone outside the household', hand.replace(/jolee@gmail\.com/g, 'sam@gmail.com').replace('jo.lee@', 'sam@'), ''],
+  ];
+  for (const [name, headers, want] of cases) it(name, () => expect(provenSender(headers, household)).toBe(want));
+  it('takes nothing when no household is set', () => expect(provenSender(auto, [])).toBe(''));
+  it('spells each Gmail account one way', () => {
+    expect(canonicalEmail('Jo.Lee+shop@GoogleMail.com')).toBe('jolee@gmail.com');
+    expect(canonicalEmail('Pat.Smith@Example.com')).toBe('pat.smith@example.com');
+  });
+  it('the Apps Script runs the same check', () => {
+    const src = readFileSync(new URL('../../docs/apps-script/receipts-forwarder.gs', import.meta.url), 'utf8');
+    const gs = new Function(`${src.slice(src.indexOf('function emailOf'), src.indexOf('function toPayload'))}; return { provenSender, canonicalEmail };`)();
+    for (const [, headers, want] of cases) expect(gs.provenSender(headers, household)).toBe(want);
+    expect(gs.canonicalEmail('Jo.Lee+shop@GoogleMail.com')).toBe('jolee@gmail.com');
+  });
+});

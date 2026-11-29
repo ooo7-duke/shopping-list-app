@@ -7,6 +7,7 @@ import { HOUSEHOLD_CATEGORIES, ORG_CATEGORIES } from '../lib/categories.js';
 import { FeedbackSheet, InboxSheet } from './FeedbackSheet.jsx';
 import { inboxStatus } from '../lib/feedback.js';
 import { HomeIcon, BuildingIcon } from './Icons.jsx';
+import { clearInbox } from '../lib/emailReceipts.js';
 
 export default function AccountSheet({ onClose }) {
   const { backend, user, accounts, account, role, switchAccount, showToast } = useApp();
@@ -24,7 +25,12 @@ export default function AccountSheet({ onClose }) {
     e.preventDefault();
     const em = email.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { showToast('Enter a full email address.'); return; }
-    await backend.createInvite(account, em, inviteRole, user);
+    try {
+      await backend.createInvite(account, em, inviteRole, user);
+    } catch (err) {
+      showToast(err?.message || "Couldn't send the invite. Try again.");
+      return;
+    }
     setEmail('');
     setInviting(false);
     const link = location.origin;
@@ -234,6 +240,8 @@ function DeleteAccount({ onClose }) {
   async function confirm() {
     setBusy(true); setErr('');
     try {
+      // First, while the sign-in still works: emailed receipts waiting on the server for this person.
+      await clearInbox();
       await backend.deleteMyAccount(user, accounts || []);
       onClose();
       showToast('Your account and data are deleted.');
@@ -264,6 +272,7 @@ function DeleteAccount({ onClose }) {
           <p className="small">This can't be undone. Here is what happens:</p>
           <ul className="small delete-plan">
             {plan.map((p) => <li key={p.id}>{p.text}</li>)}
+            <li>Your expense reports, and any emailed receipts waiting for you, are deleted.</li>
             <li>Invites you sent or received are deleted.</li>
             <li>Your sign-in is removed. Google may ask you to confirm it's you.</li>
           </ul>

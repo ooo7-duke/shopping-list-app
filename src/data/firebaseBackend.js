@@ -162,11 +162,26 @@ export async function getMine(uid, coll, id) {
 }
 
 // Invites live in a top-level collection keyed by an auto id, holding the invitee's email.
+// Each invite is written together with the list's daily count, which the security rules cap.
+export const INVITES_PER_DAY = 20;
 export async function createInvite(account, email, role, user) {
-  await addDoc(collection(db, 'invites'), {
+  const day = Math.floor(Date.now() / 864e5);
+  const log = account.inviteLog || {};
+  const n = log.day === day ? (Number(log.n) || 0) + 1 : 1;
+  if (n > INVITES_PER_DAY) throw new Error(`A list can send ${INVITES_PER_DAY} invites a day. Try again tomorrow.`);
+  const ref = doc(collection(db, 'invites'));
+  const batch = writeBatch(db);
+  batch.set(ref, {
     email: email.toLowerCase().trim(), role, accountId: account.id, accountName: account.name,
-    invitedBy: user.name, invitedByUid: user.uid, createdAt: Date.now(),
+    invitedBy: user.name || '', invitedByUid: user.uid, createdAt: Date.now(),
   });
+  batch.update(doc(db, 'accounts', account.id), { inviteLog: { day, n, last: ref.id } });
+  try {
+    await batch.commit();
+  } catch (e) {
+    if (e?.code === 'permission-denied') throw new Error("Couldn't send the invite. Check that this device's date and time are right, then try again.");
+    throw e;
+  }
 }
 
 export function subscribeMyInvites(user, cb) {

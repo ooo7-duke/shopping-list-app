@@ -18,6 +18,7 @@ import { HOUSEHOLD_CATEGORIES, householdCategories, isHouseholdList, foldCategor
 import { emailTrip, notTravelIds } from '../lib/expenses.js';
 import FitText from './FitText.jsx';
 import useStackPrice from './useStackPrice.js';
+import AiNote from './AiNote.jsx';
 
 export default function ReceiptsView() {
   const { ctx, items, receipts, purchases, backend, showToast } = useApp();
@@ -139,6 +140,7 @@ export default function ReceiptsView() {
             <input ref={pickRef} type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} />
           </label>
         </div>
+        <AiNote />
       </div>
       {DEMO_MODE && <p className="tiny muted" style={{ marginTop: 6 }}>Demo mode returns a sample Giant receipt so you can try the review step.</p>}
 
@@ -393,10 +395,15 @@ function EmailedReceipts() {
   const nothingYet = !inbox.loading && !waiting.length && !done?.found && !done?.travel;
   const sender = (from) => String(from || '').replace(/<[^>]*>/, '').replace(/"/g, '').trim() || String(from || '');
 
+  // The receipts inbox serves one household only. Everyone else adds receipts with a photo or
+  // a file, so for them this section doesn't appear at all.
+  if (inbox.eligible !== true && !waiting.length) return null;
+
   return (
     <>
       <div className="section-h"><h2>Emailed receipts</h2>{waiting.length > 0 && <span className="small muted">{waiting.length} waiting</span>}</div>
       <div className="card email-card">
+        <AiNote what="emails you send here" style={{ marginTop: 0, marginBottom: 8 }} />
         {inbox.loading && <p className="small">Checking for emailed receipts…</p>}
         {inbox.error && <p className="small">{inbox.error}</p>}
         {done && (done.found || done.travel) ? (

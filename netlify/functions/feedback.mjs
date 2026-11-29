@@ -15,7 +15,7 @@ const PER_USER_PER_DAY = 20;
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const admins = () => (process.env.FEEDBACK_ADMIN_EMAILS || process.env.LOOKUP_RESERVE_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-const isAdmin = (user) => !!user?.email && admins().includes(user.email);
+const isAdmin = (user) => !!user?.email && user.emailVerified && admins().includes(user.email);
 // IP addresses are kept only as a one-way hash, and only to count submissions per day.
 const hashIp = (ip) => createHash('sha256').update(`${ip}|${process.env.VITE_FIREBASE_PROJECT_ID || 'sla'}`).digest('hex').slice(0, 24);
 
