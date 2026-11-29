@@ -674,3 +674,19 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .member-row:not(:has(.member-actions)) > .grow { flex: 1 1 0; }
 .row-meta { min-width: 3.5rem; }
 .role-select { flex: none; width: auto; min-width: 5.25rem; text-align: right; text-align-last: right; }
+
+/* On a narrow card (a small phone, or large text) the role, Cancel, or role picker and Remove move onto
+   their own line, lined up under the name, so names and emails keep their room. Sized in rem so large text
+   switches earlier. */
+.people-card { container-type: inline-size; }
+@container (max-width: 15rem) {
+  .people-card .member-row { flex-wrap: wrap; row-gap: 0; }
+  .people-card .member-row > .grow { flex: 1 1 0; }
+  .people-card .member-row > .row-meta,
+  .people-card .member-row > .member-actions {
+    flex: 0 0 calc(100% - max(36px, 2.2rem) - 10px); margin-left: calc(max(36px, 2.2rem) + 10px);
+    text-align: left; justify-content: flex-start;
+  }
+  .people-card .member-row > span.row-meta { min-height: 0; line-height: 1.6; }
+  .people-card .role-select { text-align: left; text-align-last: left; padding-left: 0; }
+}

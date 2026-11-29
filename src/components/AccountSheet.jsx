@@ -53,7 +53,7 @@ export default function AccountSheet({ onClose }) {
           </label>
         )}
 
-        <div className="card" style={{ background: '#fff' }}>
+        <div className="card people-card" style={{ background: '#fff' }}>
           <h3 style={{ marginBottom: 4 }}>People</h3>
           {members.map(([uid, m]) => (
             <div key={uid} className="row member-row" style={{ minHeight: 48 }}>
