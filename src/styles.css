@@ -617,3 +617,50 @@ span.inbox-addr { display: block; }
 @media (max-width: 340px) { .email-facts > div { grid-template-columns: 1fr; gap: 0; } }
 /* Labels go above their values when the sheet is narrow for its text size, so large text stacks too. */
 @container (max-width: 18.5rem) { .email-facts > div { grid-template-columns: 1fr; gap: 0; } }
+
+/* Settings-style lists in the account sheet: plain rows with a hairline between them instead of a stack
+   of outlined buttons. */
+.settings-list { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.settings-row + .settings-row { border-top: 1px solid var(--line-soft); }
+.settings-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px;
+  padding: 10px 16px; margin: 0; background: none; border: 0; border-radius: 0; font: inherit; color: var(--bb-ink);
+  text-align: left; text-decoration: none; cursor: pointer;
+}
+.settings-row:hover { background: var(--bb-soft); }
+.settings-row:focus-visible { outline: 3px solid var(--bb); outline-offset: -3px; }
+.settings-row.danger { color: var(--danger); }
+.settings-label { display: block; font-weight: 500; }
+.settings-note { display: block; font-size: 0.85rem; color: var(--muted); }
+.settings-end { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.settings-count { font-size: 0.85rem; font-weight: 600; color: var(--bb); }
+.settings-chev { flex: none; color: var(--muted); }
+
+/* The role beside a person and the action beside an invite share one size and one right edge:
+   small text, no box. Actions are in the accent color. */
+.row-meta { flex: none; min-width: 4.5rem; text-align: right; font-size: 0.85rem; font-weight: 600; color: var(--muted); line-height: 1.3; }
+button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height: var(--tap); font-family: inherit; cursor: pointer; }
+.row-meta.action { color: var(--bb); }
+.row-meta.action.danger { color: var(--danger); }
+.row-meta.action:hover { text-decoration: underline; }
+.row-meta.action:focus-visible { outline: 3px solid var(--bb); outline-offset: 2px; border-radius: 4px; }
+
+/* Role picker beside a person: reads as a value with a caret, not a boxed form field. */
+.role-select {
+  appearance: none; -webkit-appearance: none; background: transparent; border: 0; margin: 0; font: inherit;
+  font-size: 0.85rem; font-weight: 600; color: var(--bb); min-height: var(--tap); padding: 0 20px 0 4px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 4px center;
+}
+.role-select:focus-visible { outline: 3px solid var(--bb); outline-offset: 2px; border-radius: 4px; }
+.member-actions { align-items: center; }
+
+/* "Invite someone": a quiet row at the foot of the people list; the form opens in its place. */
+.add-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 4px 0 -6px; padding: 0;
+  background: none; border: 0; border-top: 1px solid var(--line-soft); font: inherit; font-weight: 600; color: var(--bb); cursor: pointer; text-align: left;
+}
+.add-row:focus-visible { outline: 3px solid var(--bb); outline-offset: 2px; border-radius: 4px; }
+.invite-form { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.text-btn { background: none; border: 0; font: inherit; font-weight: 600; color: var(--bb); min-height: var(--tap); padding: 0 12px; cursor: pointer; border-radius: 8px; }
+.text-btn:hover { background: var(--bb-soft); }

@@ -13,6 +13,7 @@ export default function AccountSheet({ onClose }) {
   const [email, setEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('editor');
   const [creating, setCreating] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const owner = can(role, 'members');
 
   useEffect(() => (account && owner ? backend.subscribeAccountInvites(account.id, setInvites) : undefined), [account?.id, owner]);
@@ -23,12 +24,13 @@ export default function AccountSheet({ onClose }) {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { showToast('Enter a full email address.'); return; }
     await backend.createInvite(account, em, inviteRole, user);
     setEmail('');
+    setInviting(false);
     const link = location.origin;
     const msg = `I added you to "${account.name}" on our shopping list. Open ${link} and sign in with Google as ${em}.`;
     try {
       if (navigator.share) await navigator.share({ title: APP_NAME, text: msg });
-      else { await navigator.clipboard.writeText(msg); showToast('Invite saved. A message with the link is copied, ready to text them.'); }
-    } catch { showToast('Invite saved. They join by signing in with that Google account.'); }
+      else { await navigator.clipboard.writeText(msg); showToast('Invitation saved. A message with the link is copied to your clipboard.'); }
+    } catch { showToast('Invitation saved. They join by signing in with that Google account.'); }
   }
 
   const members = Object.entries(account?.members || {});
@@ -40,7 +42,7 @@ export default function AccountSheet({ onClose }) {
         <div className="row">
           <div className="avatar" style={{ width: 44, height: 44 }}>{user.photo ? <img src={user.photo} alt="" referrerPolicy="no-referrer" /> : initials(user.name)}</div>
           <div className="grow"><strong>{user.name}</strong><div className="small muted ellipsis">{user.email}</div></div>
-          <button type="button" className="btn" onClick={() => { backend.signOut(); onClose(); }}>Sign out</button>
+          <button type="button" className="row-meta action" onClick={() => { backend.signOut(); onClose(); }}>Sign out</button>
         </div>
 
         {accounts.length > 1 && (
@@ -52,29 +54,35 @@ export default function AccountSheet({ onClose }) {
         )}
 
         <div className="card" style={{ background: '#fff' }}>
-          <h3 style={{ marginBottom: 8 }}>{account.name} · people</h3>
+          <h3 style={{ marginBottom: 4 }}>People</h3>
           {members.map(([uid, m]) => (
             <div key={uid} className="row member-row" style={{ minHeight: 48 }}>
               <div className="avatar">{initials(m.name)}</div>
               <div className="grow"><div className="ellipsis">{m.name}{uid === user.uid ? ' (you)' : ''}</div><div className="small muted ellipsis">{m.email}</div></div>
               {owner && uid !== user.uid ? (
                 <div className="row member-actions">
-                  <select className="input" style={{ width: 'auto' }} value={m.role} onChange={(e) => backend.updateAccount(account.id, { [`members.${uid}`]: { ...m, role: e.target.value } })} aria-label={`Role for ${m.name}`}>
+                  <select className="role-select" value={m.role} onChange={(e) => backend.updateAccount(account.id, { [`members.${uid}`]: { ...m, role: e.target.value } })} aria-label={`Role for ${m.name}`}>
                     {Object.entries(ROLES).filter(([k, r]) => !r.legacy || k === m.role).map(([k, r]) => <option key={k} value={k}>{r.label}</option>)}
                   </select>
-                  <button type="button" className="chip" onClick={() => backend.removeMember(account, uid)}>Remove</button>
+                  <button type="button" className="row-meta action danger" onClick={() => backend.removeMember(account, uid)}>Remove</button>
                 </div>
-              ) : <span className="chip">{ROLES[m.role]?.label}</span>}
+              ) : <span className="row-meta">{ROLES[m.role]?.label}</span>}
             </div>
           ))}
           {invites.map((iv) => (
-            <div key={iv.id} className="row small" style={{ minHeight: 40 }}>
-              <span className="grow ellipsis muted">Invited: {iv.email} as {ROLES[iv.role]?.label}</span>
-              <button type="button" className="chip" onClick={() => backend.cancelInvite(iv.id)}>Cancel</button>
+            <div key={iv.id} className="row member-row">
+              <div className="grow"><div className="ellipsis">{iv.email}</div><div className="small muted">Invited as {ROLES[iv.role]?.label}</div></div>
+              <button type="button" className="row-meta action" onClick={() => backend.cancelInvite(iv.id)} aria-label={`Cancel the invitation to ${iv.email}`}>Cancel</button>
             </div>
           ))}
-          {owner && (
-            <form onSubmit={invite} className="stack" style={{ marginTop: 10 }}>
+          {owner && !inviting && (
+            <button type="button" className="add-row" onClick={() => setInviting(true)}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              Invite someone
+            </button>
+          )}
+          {owner && inviting && (
+            <form onSubmit={invite} className="stack invite-form">
               <label className="field"><span>Invite by Google email</span><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" /></label>
               <label className="field"><span>Role</span>
                 <select className="input" value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} aria-describedby="invite-role-help">
@@ -83,7 +91,10 @@ export default function AccountSheet({ onClose }) {
                 </select>
               </label>
               <p id="invite-role-help" className="small muted" style={{ margin: '-4px 0 0' }}>{inviteRole === 'owner' ? 'Edits the list, sees spending and manages people.' : 'Edits the list and sees spending.'}</p>
-              <button type="submit" className="btn primary">Send invite</button>
+              <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                <button type="button" className="text-btn" onClick={() => { setInviting(false); setEmail(''); }}>Cancel</button>
+                <button type="submit" className="btn primary">Send invite</button>
+              </div>
             </form>
           )}
         </div>
@@ -97,9 +108,15 @@ export default function AccountSheet({ onClose }) {
         )}
 
         {creating ? <CreateAccount onDone={(id) => { switchAccount(id); setCreating(false); onClose(); }} /> : (
-          <button type="button" className="btn block" onClick={() => setCreating(true)}>Start another list (household or organization)</button>
+          <div className="settings-list">
+            <button type="button" className="settings-row" onClick={() => setCreating(true)}>
+              <span><span className="settings-label">New list</span><span className="settings-note">Household or organization</span></span><Chevron />
+            </button>
+            {DEMO_MODE && backend.resetDemo && (
+              <button type="button" className="settings-row" onClick={() => { backend.resetDemo(); onClose(); }}><span className="settings-label">Reset demo data</span><Chevron /></button>
+            )}
+          </div>
         )}
-        {DEMO_MODE && backend.resetDemo && <button type="button" className="btn ghost block" onClick={() => { backend.resetDemo(); onClose(); }}>Reset demo data</button>}
 
         <DeleteAccount onClose={onClose} />
       </div>
@@ -164,19 +181,23 @@ function DeleteAccount({ onClose }) {
   }
 
   return (
-    <div className="card stack account-privacy" style={{ background: '#fff' }}>
-      <h3>Privacy and your data</h3>
-      <a className="link" href="/privacy/" target="_blank" rel="noopener">Privacy policy</a>
-      <button type="button" className="btn block" onClick={() => setSheet('feedback')}>Send feedback</button>
-      {inbox?.admin && (
-        <button type="button" className="btn block" onClick={() => setSheet('inbox')}>Feedback inbox{inbox.open ? ` (${inbox.open} new)` : ''}</button>
-      )}
+    <>
+      <div className="settings-list">
+        <a className="settings-row" href="/privacy/" target="_blank" rel="noopener"><span className="settings-label">Privacy policy</span><Chevron /></a>
+        <button type="button" className="settings-row" onClick={() => setSheet('feedback')}><span className="settings-label">Send feedback</span><Chevron /></button>
+        {inbox?.admin && (
+          <button type="button" className="settings-row" onClick={() => setSheet('inbox')}>
+            <span className="settings-label">Feedback inbox</span>
+            <span className="settings-end">{inbox.open ? <span className="settings-count">{inbox.open} new</span> : null}<Chevron /></span>
+          </button>
+        )}
+        {!open && <button type="button" className="settings-row danger" onClick={() => setOpen(true)}><span className="settings-label">Delete my account</span></button>}
+      </div>
       {sheet === 'feedback' && <FeedbackSheet onClose={() => setSheet(null)} />}
       {sheet === 'inbox' && <InboxSheet onClose={() => setSheet(null)} />}
-      {!open ? (
-        <button type="button" className="btn danger block" onClick={() => setOpen(true)}>Delete my account</button>
-      ) : (
-        <div className="stack">
+      {open && (
+        <div className="card stack" style={{ background: '#fff' }}>
+          <h3>Delete my account</h3>
           <p className="small">This can't be undone. Here is what happens:</p>
           <ul className="small delete-plan">
             {plan.map((p) => <li key={p.id}>{p.text}</li>)}
@@ -190,6 +211,10 @@ function DeleteAccount({ onClose }) {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
+}
+
+function Chevron() {
+  return <svg className="settings-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
 }

@@ -406,7 +406,7 @@ function ShopMode({ store, ids, onClose }) {
         ))}
         {gotItems.map((it) => <ItemRow key={it.id} item={it} done showStore={false} onToggle={() => unbuy(it)} onOpen={() => unbuy(it)} />)}
       </div>
-      {list.length === 0 && <p className="empty">All done. Nice run.</p>}
+      {list.length === 0 && <p className="empty">Every item on this trip is in the cart.</p>}
       <button type="button" className="btn primary block" style={{ marginTop: 14 }} onClick={() => { if (got.length) showToast(`Logged ${got.length} item${got.length === 1 ? '' : 's'}`); onClose(); }}>Finish trip</button>
     </Sheet>
   );

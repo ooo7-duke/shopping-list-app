@@ -396,7 +396,7 @@ export default function ListView() {
       {recent.length > 0 && editor && (
         <section aria-labelledby="got-h">
           <div className="section-h">
-            <h2 id="got-h">Got it today</h2>
+            <h2 id="got-h">Purchased today</h2>
             {gotPick.on ? <PickHeader pick={gotPick} /> : <span className="small muted">tap a check to undo · press and hold to select</span>}
           </div>
           <div className="list">
@@ -457,7 +457,7 @@ export default function ListView() {
 
       {editor && onList.length > 0 && (
         <p className="tiny muted" style={{ textAlign: 'center', marginTop: 18 }}>
-          Swipe right when you've got it · swipe left to snooze (you pick how long) · long swipe left to take it off
+          Swipe right to mark purchased · swipe left to snooze · long swipe left to remove
         </p>
       )}
 
