@@ -19,6 +19,16 @@ export function LookupMeter() {
   );
 }
 
+// The copyright line at the very bottom of every page and of the sign-in screen.
+export function SiteFooter() {
+  return (
+    <footer className="site-footer">
+      <p>© {new Date().getFullYear()} Loye 10 Ventures</p>
+      <p>All rights reserved.</p>
+    </footer>
+  );
+}
+
 function toTop() {
   const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
