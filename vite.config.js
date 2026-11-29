@@ -23,7 +23,7 @@ export default defineConfig({
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/qa/, /^\/\.netlify\//, /^\/\.well-known\//, /^\/privacy/, /^\/delete-account/, /^\/contact/], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, globIgnores: ['**/qa/**', '**/node_modules/**/*', '**/heic2any-*.js', '**/pdf-*.js', '**/pdf.worker*'] },
+      workbox: { navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/\.netlify\//, /^\/\.well-known\//, /^\/privacy/, /^\/delete-account/, /^\/contact/], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, globIgnores: ['**/node_modules/**/*', '**/heic2any-*.js', '**/pdf-*.js', '**/pdf.worker*'] },
     }),
   ],
   build: {
