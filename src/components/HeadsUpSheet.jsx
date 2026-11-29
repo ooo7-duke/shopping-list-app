@@ -29,7 +29,7 @@ export default function HeadsUpSheet({ items, onClose, showToast }) {
 
   return (
     <Sheet title="Send the list" onClose={onClose}>
-      <p className="small muted" style={{ marginTop: 0 }}>Untick anything to leave out, then choose who gets it in WhatsApp or your text app. Nothing is sent until you tap Send there.</p>
+      <p className="small muted" style={{ marginTop: 0 }}>Untick anything to leave out. You choose who gets it, and you see the message before you tap Send.</p>
       <div className="row headsup-bar">
         <span className="small muted grow">{chosen.length} of {items.length} picked</span>
         <button type="button" className="btn ghost small-btn" onClick={() => setPicked(new Set(allOn ? [] : items.map((i) => i.id)))}>{allOn ? 'Clear all' : 'Pick all'}</button>
@@ -40,16 +40,15 @@ export default function HeadsUpSheet({ items, onClose, showToast }) {
           return (
             <label key={it.id} className="type-opt headsup-opt">
               <input type="checkbox" checked={picked.has(it.id)} onChange={() => toggle(it.id)} />
-              <span className="grow headsup-name">{it.name}{q ? ` · ${q}` : ''}</span>
+              <span className="grow headsup-name" title={it.name}>{it.name}{q ? ` · ${q}` : ''}</span>
               {it.addedAt && <span className="small muted headsup-age">{fmtAdded(it.addedAt).replace(/^Added /, '')}</span>}
             </label>
           );
         })}
       </div>
-      {text && <pre className="headsup-preview" aria-label="Message preview">{text}</pre>}
-      <div className="row headsup-actions">
-        <a className={`btn primary grow${text ? '' : ' disabled'}`} href={text ? whatsAppUrl(text) : undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!text} onClick={(e) => { if (!text) e.preventDefault(); else sent(); }}>WhatsApp</a>
-        <a className={`btn primary grow${text ? '' : ' disabled'}`} href={text ? smsUrl(text) : undefined} aria-disabled={!text} onClick={(e) => { if (!text) e.preventDefault(); else sent(); }}>Text message</a>
+      <div className="headsup-actions">
+        <a className={`btn primary block${text ? '' : ' disabled'}`} href={text ? whatsAppUrl(text) : undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!text} onClick={(e) => { if (!text) e.preventDefault(); else sent(); }}>WhatsApp</a>
+        <a className={`btn block${text ? '' : ' disabled'}`} href={text ? smsUrl(text) : undefined} aria-disabled={!text} onClick={(e) => { if (!text) e.preventDefault(); else sent(); }}>Text message</a>
       </div>
       <button type="button" className="btn ghost block" style={{ marginTop: 8 }} disabled={!text} onClick={other}>{typeof navigator !== 'undefined' && navigator.share ? 'Other apps' : 'Copy the message'}</button>
     </Sheet>
