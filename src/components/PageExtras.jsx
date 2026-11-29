@@ -23,7 +23,8 @@ export function LookupMeter() {
 export function SiteFooter() {
   return (
     <footer className="site-footer">
-      <p>© {new Date().getFullYear()} Loye 10 Ventures, LLC. All rights reserved.</p>
+      <p>© {new Date().getFullYear()} Loye 10 Ventures, LLC</p>
+      <p>All rights reserved.</p>
     </footer>
   );
 }
