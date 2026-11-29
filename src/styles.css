@@ -777,6 +777,7 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .sendto-chips .chip[aria-pressed='true'] { background: var(--bb); border-color: var(--bb); color: var(--cream); font-weight: 600; }
 .sendto-who { align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
 .sendto-num { white-space: nowrap; }
+.sendto-who > .grow { flex: 1 1 auto; min-width: auto; }
 .sendto-form { display: grid; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--line-soft); border-radius: 12px; }
 .sendto-form input[type='text'], .sendto-form input[type='tel'] { width: 100%; min-width: 0; }
 .sendto-form .type-opt { padding: 0; }
