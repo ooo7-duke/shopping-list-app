@@ -406,7 +406,11 @@ table.data td.num, table.data th.num { text-align: right; }
 }
 
 /* ---------- color looks ---------- */
-.look-picker { margin: 36px 0 6px; padding-top: 18px; border-top: 1px solid var(--line); }
+.look-picker { margin: max(160px, 45vh) 0 6px; padding-top: 18px; border-top: 1px solid var(--line); }
+.top-link-wrap { display: flex; justify-content: center; margin-top: 28px; }
+.top-link-wrap:empty { margin-top: 0; }
+.top-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 999px; border: 2px solid var(--bb); background: var(--card); color: var(--bb-ink); font-weight: 700; font-size: 1rem; cursor: pointer; max-width: 100%; }
+.top-link:hover, .top-link:focus-visible { background: var(--bb); color: var(--cream); }
 .look-picker h2 { font-size: 1rem; margin-bottom: 10px; }
 .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .look { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border: 2px solid; border-radius: var(--radius); cursor: pointer; text-align: left; min-height: 76px; font-weight: 600; font-size: 0.9rem; }
