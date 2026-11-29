@@ -24,48 +24,38 @@ function toTop() {
   window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
 }
 
-// A plain "Back to top" button that sits in the page itself: one where the page's own content ends
-// (only when that content runs past one screen) and one at the very bottom, under the look picker.
-export function TopLink({ onlyIfLong = false }) {
-  const ref = useRef(null);
-  const [long, setLong] = useState(!onlyIfLong);
-  useEffect(() => {
-    if (!onlyIfLong) return undefined;
-    const check = () => {
-      const el = ref.current;
-      if (!el) return;
-      setLong(el.getBoundingClientRect().top + window.scrollY > window.innerHeight);
-    };
-    check();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
-    ro?.observe(document.body);
-    window.addEventListener('resize', check);
-    return () => { ro?.disconnect(); window.removeEventListener('resize', check); };
-  }, [onlyIfLong]);
-  return (
-    <div ref={ref} className="top-link-wrap">
-      {long && (
-        <button type="button" className="top-link" onClick={toTop}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 15l7-7 7 7" /></svg>
-          Back to top
-        </button>
-      )}
-    </div>
-  );
-}
-
 // A see-through caret at the bottom center that floats in once a page has been scrolled, and returns to the top.
+// It steps out of the way whenever a button, link or field scrolls underneath it, so it never covers one.
+const CONTROL = 'button, a[href], input, select, textarea, label, summary, [role="button"], [role="radio"], [role="checkbox"], [role="switch"]';
 export function BackToTop() {
+  const ref = useRef(null);
   const [show, setShow] = useState(false);
+  const [clear, setClear] = useState(true);
   useEffect(() => {
-    const on = () => setShow(window.scrollY > Math.max(300, window.innerHeight * 0.5));
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      setShow(window.scrollY > Math.max(300, window.innerHeight * 0.5));
+      const el = ref.current;
+      if (!el || !document.elementsFromPoint) return;
+      const r = el.getBoundingClientRect();
+      const pts = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85], [0.5, 0.05], [0.5, 0.95]];
+      const covers = pts.some(([fx, fy]) => document.elementsFromPoint(r.left + r.width * fx, r.top + r.height * fy)
+        .some((n) => !el.contains(n) && n.closest?.(CONTROL) && !n.closest('.to-top')));
+      setClear(!covers);
+    };
+    const on = () => { if (!frame) frame = requestAnimationFrame(check); };
     on();
     window.addEventListener('scroll', on, { passive: true });
-    return () => window.removeEventListener('scroll', on);
+    window.addEventListener('resize', on);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(on) : null;
+    ro?.observe(document.body);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('scroll', on); window.removeEventListener('resize', on); ro?.disconnect(); };
   }, []);
-  if (!show) return null;
+  const hidden = !show || !clear;
   return (
-    <button type="button" className="to-top" aria-label="Back to top" onClick={toTop}>
+    <button ref={ref} type="button" className={`to-top${hidden ? ' is-hidden' : ''}`} aria-label="Back to top" onClick={toTop}
+      tabIndex={hidden ? -1 : 0} aria-hidden={hidden ? 'true' : undefined}>
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 15l7-7 7 7" /></svg>
     </button>
   );
