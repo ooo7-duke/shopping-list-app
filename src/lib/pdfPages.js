@@ -24,9 +24,10 @@ export async function readPdf(file, { maxPages = 4, maxSide = 1800 } = {}) {
   const { default: workerUrl } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
   let doc;
+  // The library takes ownership of the buffer it's given, so it gets a copy.
+  const task = pdfjs.getDocument({ data: bytes.slice() });
   try {
-    // The library takes ownership of the buffer it's given, so it gets a copy.
-    doc = await pdfjs.getDocument({ data: bytes.slice() }).promise;
+    doc = await task.promise;
   } catch (e) {
     console.error(e);
     if (e?.name === 'PasswordException') throw new Error('That PDF is password protected. Open it, save a copy without the password, and try again.');
@@ -35,21 +36,27 @@ export async function readPdf(file, { maxPages = 4, maxSide = 1800 } = {}) {
   const total = doc.numPages;
   const pages = Math.min(total, maxPages);
   const images = [];
-  for (let n = 1; n <= pages; n++) {
-    const page = await doc.getPage(n);
-    const base = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: Math.min(3, maxSide / Math.max(base.width, base.height)) });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(viewport.width);
-    canvas.height = Math.round(viewport.height);
-    const g = canvas.getContext('2d');
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvas, canvasContext: g, viewport }).promise;
-    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.85));
-    images.push(await compressImage(new File([blob], `page-${n}.jpg`, { type: 'image/jpeg' })));
-    page.cleanup();
+  try {
+    for (let n = 1; n <= pages; n++) {
+      const page = await doc.getPage(n);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(3, maxSide / Math.max(base.width, base.height)) });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvas, canvasContext: g, viewport }).promise;
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.85));
+      images.push(await compressImage(new File([blob], `page-${n}.jpg`, { type: 'image/jpeg' })));
+      page.cleanup();
+    }
+  } catch (e) {
+    console.error(e);
+    throw new Error("Couldn't turn that PDF into pictures. Try a screenshot of it instead.");
+  } finally {
+    try { await task.destroy(); } catch (e) { console.error(e); }
   }
-  await doc.destroy();
   return { data, images, pageCount: total, skipped: total - pages };
 }
