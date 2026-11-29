@@ -313,18 +313,17 @@ export default function ItemSheet({ item, focus, onClose }) {
         {history.length > 0 && (
           <div>
             <h3 style={{ marginBottom: 4 }}>Purchase history</h3>
-            <table className="data">
-              <tbody>
-                {history.slice(0, 8).map((p) => (
-                  <tr key={p.id}>
-                    <td>{fmtDate(p.purchasedAt, { withYear: true })}</td>
-                    <td>{p.store}</td>
-                    <td className="num">{fmtQty(p.qty, p.unit) || '1'}</td>
-                    <td className="num">{fmtMoney(p.total ?? p.unitPrice)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="hist-list small">
+              {history.slice(0, 8).map((p) => (
+                <li key={p.id}>
+                  <div className="hist-main">
+                    <span>{fmtDate(p.purchasedAt, { withYear: true })} · {fmtQty(p.qty, p.unit) || '1'}</span>
+                    <strong>{fmtMoney(p.total ?? p.unitPrice)}</strong>
+                  </div>
+                  {p.store && <div className="tiny muted">{p.store}</div>}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
