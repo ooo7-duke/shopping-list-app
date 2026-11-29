@@ -758,11 +758,12 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 /* Heads-up message */
 .headsup-bar { align-items: center; gap: 8px; margin: 4px 0; }
 .small-btn { min-height: 36px; padding: 0 10px; font-size: 0.9rem; }
-.headsup-list { max-height: 46vh; overflow-y: auto; margin: 0 -10px; }
-.headsup-opt { align-items: center; }
-.headsup-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.headsup-age { flex: none; white-space: nowrap; }
-.headsup-actions { display: grid; gap: 8px; margin-top: 12px; }
+.headsup-list { margin: 0 -10px; }
+.headsup-opt { align-items: center; padding-top: 6px; padding-bottom: 6px; }
+.headsup-text { display: flex; flex-direction: column; min-width: 0; }
+.headsup-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.headsup-age { white-space: nowrap; }
+.headsup-actions { display: grid; gap: 8px; position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom)); margin: 12px -18px calc(-20px - env(safe-area-inset-bottom)); padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line-soft); }
 .headsup-actions .btn { justify-content: center; text-decoration: none; }
 .btn.disabled { opacity: 0.55; pointer-events: none; }
 .item .meta .added { white-space: nowrap; }

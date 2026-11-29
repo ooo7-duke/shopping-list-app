@@ -40,8 +40,10 @@ export default function HeadsUpSheet({ items, onClose, showToast }) {
           return (
             <label key={it.id} className="type-opt headsup-opt">
               <input type="checkbox" checked={picked.has(it.id)} onChange={() => toggle(it.id)} />
-              <span className="grow headsup-name" title={it.name}>{it.name}{q ? ` · ${q}` : ''}</span>
-              {it.addedAt && <span className="small muted headsup-age">{fmtAdded(it.addedAt).replace(/^Added /, '')}</span>}
+              <span className="grow headsup-text">
+                <span className="headsup-name" title={it.name}>{it.name}{q ? ` · ${q}` : ''}</span>
+                {it.addedAt && <span className="small muted headsup-age">{fmtAdded(it.addedAt)}</span>}
+              </span>
             </label>
           );
         })}
@@ -49,8 +51,8 @@ export default function HeadsUpSheet({ items, onClose, showToast }) {
       <div className="headsup-actions">
         <a className={`btn primary block${text ? '' : ' disabled'}`} href={text ? whatsAppUrl(text) : undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!text} onClick={(e) => { if (!text) e.preventDefault(); else sent(); }}>WhatsApp</a>
         <a className={`btn block${text ? '' : ' disabled'}`} href={text ? smsUrl(text) : undefined} aria-disabled={!text} onClick={(e) => { if (!text) e.preventDefault(); else sent(); }}>Text message</a>
+        <button type="button" className="btn ghost block" disabled={!text} onClick={other}>{typeof navigator !== 'undefined' && navigator.share ? 'Other apps' : 'Copy the message'}</button>
       </div>
-      <button type="button" className="btn ghost block" style={{ marginTop: 8 }} disabled={!text} onClick={other}>{typeof navigator !== 'undefined' && navigator.share ? 'Other apps' : 'Copy the message'}</button>
     </Sheet>
   );
 }
