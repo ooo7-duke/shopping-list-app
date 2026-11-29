@@ -52,7 +52,7 @@ export default function HeadsUpSheet({ items, onClose, showToast }) {
     const name = form.name.trim().slice(0, 30);
     const digits = phoneDigits(form.phone);
     if (!name) { setFormErr('Add a name.'); return; }
-    if (!digits) { setFormErr('Check the number. For a number outside the US, start with + and the country code.'); return; }
+    if (!digits) { setFormErr('Check the number. For a number outside the US, add + and the country code, like +234 802 555 0123.'); return; }
     if (form.remember) {
       const p = { id: `p${Date.now().toString(36)}`, name, phone: digits };
       update({ ...prefs, people: [...prefs.people, p], last: p.id });

@@ -1028,6 +1028,19 @@ describe('saved phone numbers', () => {
     expect(phoneDigits('+234 803 123 4567')).toBe('2348031234567');
     expect(phoneDigits('00234 803 123 4567')).toBe('2348031234567');
   });
+  it('takes long international numbers and drops a kept local 0', () => {
+    expect(phoneDigits('+234 802 555 0123')).toBe('2348025550123');
+    expect(phoneDigits('+234 0802 555 0123')).toBe('2348025550123');
+    expect(phoneDigits('+234 (0) 802 555 0123')).toBe('2348025550123');
+    expect(phoneDigits('+44 7700 900123')).toBe('447700900123');
+    expect(phoneDigits('+44 (0)7700 900123')).toBe('447700900123');
+    expect(phoneDigits('+233 24 555 0123')).toBe('233245550123');
+    expect(phoneDigits('+86 138 0013 8000')).toBe('8613800138000');
+    expect(phoneDigits('+123 4567 8901 2345')).toBe('123456789012345');
+    expect(phoneDigits('+123 4567 8901 23456')).toBe('');
+    expect(whatsAppUrl('x', phoneDigits('+234 802 555 0123'))).toBe('https://wa.me/2348025550123?text=x');
+    expect(smsUrl('x', phoneDigits('+44 7700 900123'))).toBe('sms:+447700900123?&body=x');
+  });
   it('refuses numbers it cannot place', () => {
     expect(phoneDigits('0803 123 4567')).toBe('');
     expect(phoneDigits('555-0123')).toBe('');
@@ -1036,7 +1049,9 @@ describe('saved phone numbers', () => {
   });
   it('shows numbers in a familiar form', () => {
     expect(fmtPhone('13015550123')).toBe('+1 301-555-0123');
-    expect(fmtPhone('2348031234567')).toBe('+2348031234567');
+    expect(fmtPhone('2348031234567')).toBe('+234 803 123 4567');
+    expect(fmtPhone('447700900123')).toBe('+44 7700 900123');
+    expect(fmtPhone('233245550123')).toBe('+233 245 550 123');
   });
   it('starts empty when nothing is saved', () => {
     expect(loadSendPrefs()).toEqual({ people: [], app: 'wa', last: '' });
