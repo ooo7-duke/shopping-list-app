@@ -705,3 +705,10 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
   .people-card .member-row > .role-select { min-height: var(--tap); margin-top: -10px; margin-bottom: -4px; }
   .people-card .member-row > span.row-meta { line-height: var(--tap); }
 }
+
+/* List header: count and total on the left, one overflow menu on the right, grouping on its own line
+   beneath. Clear all and Fold all live in the menu, not as buttons above the list. */
+.list-head { align-items: center; flex-wrap: wrap; }
+.list-head .list-more { margin: -6px -8px -6px 0; color: var(--muted); }
+.list-group-by { flex-basis: 100%; }
+.item .history .best-price { color: var(--bb); font-weight: 600; }

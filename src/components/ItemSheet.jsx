@@ -131,73 +131,6 @@ export default function ItemSheet({ item, focus, onClose }) {
                 <p className="tiny muted" style={{ marginTop: 6 }}>Changed your mind? This takes it off the list without logging a purchase.</p>
               </div>
             )}
-            <label className="field"><span>Name</span>
-              <input className="input" defaultValue={item.name} onBlur={(e) => e.target.value.trim() && e.target.value !== item.name && save({ name: e.target.value.trim(), pricesCheckedAt: null })} />
-            </label>
-            <div className="grid2">
-              <div className="field">
-                <span className="small muted" style={{ display: 'block', marginBottom: 4 }}>Quantity</span>
-                <div className="stepper">
-                  <button type="button" aria-label="Less" onClick={() => { const v = Math.max(1, (Number(qty) || 1) - 1); setQty(v); save({ qty: v }); }}>−</button>
-                  <input aria-label="Quantity" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} onBlur={() => save({ qty: num(qty) || 1 })} />
-                  <button type="button" aria-label="More" onClick={() => { const v = (Number(qty) || 1) + 1; setQty(v); save({ qty: v }); }}>+</button>
-                </div>
-              </div>
-              <label className="field"><span>Unit</span>
-                <input className="input" defaultValue={item.unit || ''} onBlur={(e) => save({ unit: e.target.value.trim() })} />
-              </label>
-            </div>
-            {/* Type and Note get the full width: category names and notes are too long for half a phone screen. */}
-            <div className="grid2">
-              <label className="field"><span>Where to buy</span>
-                <input className="input" list="stores" defaultValue={item.store || ''} onBlur={(e) => save({ store: e.target.value.trim() })} />
-                <datalist id="stores">{stores.map((s) => <option key={s} value={s} />)}</datalist>
-              </label>
-              <label className="field"><span>Last price paid (each)</span>
-                <input className="input" inputMode="decimal" defaultValue={item.lastPrice ?? ''} placeholder="0.00" onBlur={(e) => save({ lastPrice: num(e.target.value) })} />
-              </label>
-            </div>
-            <label className="field"><span>Type</span>
-              <select className="input" value={item.category || 'Other'} onChange={(e) => save({ category: e.target.value, categoryByHand: true })}>
-                {[...new Set([...cats, item.category || 'Other'])].map((c) => <option key={c}>{c}</option>)}
-              </select>
-            </label>
-            <label className="field"><span>Note</span>
-              <input className="input" defaultValue={item.note || ''} onBlur={(e) => e.target.value.trim() !== (item.note || '') && save({ note: e.target.value.trim(), pricesCheckedAt: null })} />
-            </label>
-            <div className="field photo-field">
-              {item.photo && <div className="photo-box"><img src={item.photo} alt={`The ${item.name} to buy`} /></div>}
-              {photoBusy && <p className="small muted" style={{ margin: '0 0 6px' }}>Saving the photo…</p>}
-              {/* Two inputs: "capture" opens the camera straight away on phones but hides saved photos. */}
-              <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{item.photo ? 'Retake photo' : 'Take photo'}
-                  <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="sr-only" disabled={photoBusy} onChange={(e) => addPhoto(e.target.files?.[0])} />
-                </label>
-                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{item.photo ? 'Choose another' : 'Choose photo'}
-                  <input ref={photoInput} type="file" accept="image/*,.heic,.heif" className="sr-only" disabled={photoBusy} onChange={(e) => addPhoto(e.target.files?.[0])} />
-                </label>
-                {item.photo && <button type="button" className="btn ghost" onClick={removePhoto}>Remove photo</button>}
-              </div>
-            </div>
-            <label className="row small" style={{ minHeight: 44 }}>
-              <input type="checkbox" checked={!!item.urgent} onChange={(e) => save({ urgent: e.target.checked, needBy: e.target.checked ? Date.now() : null })} style={{ width: 22, height: 22 }} />
-              Needed now (can't wait for the next combined trip)
-            </label>
-
-            {(['needed', 'requested', 'snoozed'].includes(item.status)) && (
-              <details className="card snooze-card" style={{ background: '#fff' }} open={item.status === 'snoozed' && (item.snoozeUntil || 0) > Date.now()}>
-                <summary><h3 style={{ display: 'inline' }}>Snooze</h3> <span className="small muted">take it off the list for a while</span></summary>
-                <div style={{ marginTop: 10 }}>
-                  <SnoozePicker current={item.status === 'snoozed' && (item.snoozeUntil || 0) > Date.now() ? item.snoozeUntil : null}
-                    onPick={async (until) => {
-                      const undo = await snoozeUntil(ctx, item, until);
-                      showToast(`Snoozed ${item.name} until ${new Date(until).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`, undo);
-                      onClose();
-                    }} />
-                </div>
-              </details>
-            )}
-
             <div className="card" style={{ background: '#fff' }}>
               <h3 style={{ marginBottom: 6 }}>Last time</h3>
               {last ? (
@@ -274,6 +207,73 @@ export default function ItemSheet({ item, focus, onClose }) {
               )}
               <a className="small" href={links.find((l) => l.id === 'any').href} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: 8, minHeight: 44, lineHeight: '44px' }}>Compare more stores on Google Shopping ↗</a>
             </div>
+
+            <label className="field"><span>Name</span>
+              <input className="input" defaultValue={item.name} onBlur={(e) => e.target.value.trim() && e.target.value !== item.name && save({ name: e.target.value.trim(), pricesCheckedAt: null })} />
+            </label>
+            <div className="grid2">
+              <div className="field">
+                <span className="small muted" style={{ display: 'block', marginBottom: 4 }}>Quantity</span>
+                <div className="stepper">
+                  <button type="button" aria-label="Less" onClick={() => { const v = Math.max(1, (Number(qty) || 1) - 1); setQty(v); save({ qty: v }); }}>−</button>
+                  <input aria-label="Quantity" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} onBlur={() => save({ qty: num(qty) || 1 })} />
+                  <button type="button" aria-label="More" onClick={() => { const v = (Number(qty) || 1) + 1; setQty(v); save({ qty: v }); }}>+</button>
+                </div>
+              </div>
+              <label className="field"><span>Unit</span>
+                <input className="input" defaultValue={item.unit || ''} onBlur={(e) => save({ unit: e.target.value.trim() })} />
+              </label>
+            </div>
+            {/* Type and Note get the full width: category names and notes are too long for half a phone screen. */}
+            <div className="grid2">
+              <label className="field"><span>Where to buy</span>
+                <input className="input" list="stores" defaultValue={item.store || ''} onBlur={(e) => save({ store: e.target.value.trim() })} />
+                <datalist id="stores">{stores.map((s) => <option key={s} value={s} />)}</datalist>
+              </label>
+              <label className="field"><span>Last price paid (each)</span>
+                <input className="input" inputMode="decimal" defaultValue={item.lastPrice ?? ''} placeholder="0.00" onBlur={(e) => save({ lastPrice: num(e.target.value) })} />
+              </label>
+            </div>
+            <label className="field"><span>Type</span>
+              <select className="input" value={item.category || 'Other'} onChange={(e) => save({ category: e.target.value, categoryByHand: true })}>
+                {[...new Set([...cats, item.category || 'Other'])].map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </label>
+            <label className="field"><span>Note</span>
+              <input className="input" defaultValue={item.note || ''} onBlur={(e) => e.target.value.trim() !== (item.note || '') && save({ note: e.target.value.trim(), pricesCheckedAt: null })} />
+            </label>
+            <div className="field photo-field">
+              {item.photo && <div className="photo-box"><img src={item.photo} alt={`The ${item.name} to buy`} /></div>}
+              {photoBusy && <p className="small muted" style={{ margin: '0 0 6px' }}>Saving the photo…</p>}
+              {/* Two inputs: "capture" opens the camera straight away on phones but hides saved photos. */}
+              <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{item.photo ? 'Retake photo' : 'Take photo'}
+                  <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="sr-only" disabled={photoBusy} onChange={(e) => addPhoto(e.target.files?.[0])} />
+                </label>
+                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{item.photo ? 'Choose another' : 'Choose photo'}
+                  <input ref={photoInput} type="file" accept="image/*,.heic,.heif" className="sr-only" disabled={photoBusy} onChange={(e) => addPhoto(e.target.files?.[0])} />
+                </label>
+                {item.photo && <button type="button" className="btn ghost" onClick={removePhoto}>Remove photo</button>}
+              </div>
+            </div>
+            <label className="row small" style={{ minHeight: 44 }}>
+              <input type="checkbox" checked={!!item.urgent} onChange={(e) => save({ urgent: e.target.checked, needBy: e.target.checked ? Date.now() : null })} style={{ width: 22, height: 22 }} />
+              Needed now (can't wait for the next combined trip)
+            </label>
+
+            {(['needed', 'requested', 'snoozed'].includes(item.status)) && (
+              <details className="card snooze-card" style={{ background: '#fff' }} open={item.status === 'snoozed' && (item.snoozeUntil || 0) > Date.now()}>
+                <summary><h3 style={{ display: 'inline' }}>Snooze</h3> <span className="small muted">take it off the list for a while</span></summary>
+                <div style={{ marginTop: 10 }}>
+                  <SnoozePicker current={item.status === 'snoozed' && (item.snoozeUntil || 0) > Date.now() ? item.snoozeUntil : null}
+                    onPick={async (until) => {
+                      const undo = await snoozeUntil(ctx, item, until);
+                      showToast(`Snoozed ${item.name} until ${new Date(until).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`, undo);
+                      onClose();
+                    }} />
+                </div>
+              </details>
+            )}
 
             <div className="card" style={{ background: '#fff' }}>
               <h3 style={{ marginBottom: 6 }}>When will we need it?</h3>

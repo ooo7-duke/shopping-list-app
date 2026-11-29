@@ -63,9 +63,7 @@ export default function ItemRow({ item, pred, done, last, showHistory = false, o
         {showHistory && (
           <div className="history">
             {last ? <span>Last bought {lastParts.join(' · ')}</span> : <span className="muted">Not bought yet</span>}
-            {onPrices && (
-              <button type="button" className="chip blue" onClick={(e) => { e.stopPropagation(); onPrices(); }} aria-label={`See prices for ${item.name}`}>{best ? 'All prices' : 'Find prices'}</button>
-            )}
+            {best && !done && <span className="best-price">Lowest seen {fmtMoney(best.price)} at {best.store}</span>}
           </div>
         )}
       </div>
