@@ -689,4 +689,7 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
   }
   .people-card .member-row > span.row-meta { min-height: 0; line-height: 1.6; }
   .people-card .role-select { text-align: left; text-align-last: left; padding-left: 0; }
+  .people-card .member-row > .member-actions { gap: 4px 14px; flex-wrap: wrap; }
+  .people-card .member-actions .role-select,
+  .people-card .member-actions .row-meta { min-width: 0; }
 }
