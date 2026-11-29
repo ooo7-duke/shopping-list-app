@@ -17,13 +17,20 @@ export default defineConfig({
         background_color: '#fdf1c9',
         display: 'standalone',
         start_url: '/',
+        // Lists the installed app in Android's Share menu for photos and PDFs of receipts.
+        share_target: {
+          action: '/share-receipt',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { title: 'title', text: 'text', files: [{ name: 'receipt', accept: ['image/*', 'application/pdf', '.pdf'] }] },
+        },
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/qa/, /^\/\.netlify\//, /^\/\.well-known\//, /^\/privacy/, /^\/delete-account/, /^\/contact/], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, globIgnores: ['**/qa/**', '**/node_modules/**/*', '**/heic2any-*.js', '**/pdf-*.js', '**/pdf.worker*'] },
+      workbox: { importScripts: ['/share-target-sw.js'], navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/qa/, /^\/\.netlify\//, /^\/\.well-known\//, /^\/privacy/, /^\/delete-account/, /^\/contact/, /^\/share-receipt/], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, globIgnores: ['**/qa/**', '**/node_modules/**/*', '**/heic2any-*.js', '**/pdf-*.js', '**/pdf.worker*'] },
     }),
   ],
   build: {

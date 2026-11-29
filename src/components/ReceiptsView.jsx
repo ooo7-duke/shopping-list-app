@@ -19,9 +19,14 @@ import { emailTrip, notTravelIds } from '../lib/expenses.js';
 import FitText from './FitText.jsx';
 import useStackPrice from './useStackPrice.js';
 import AiNote from './AiNote.jsx';
+import { isPdfFile } from '../lib/pdfPages.js';
+import { takeSharedFile } from '../lib/shareTarget.js';
+
+// Android phones with the app installed list it in their Share menu.
+const CAN_SHARE_IN = typeof window !== 'undefined' && /Android/i.test(navigator.userAgent || '') && window.matchMedia?.('(display-mode: standalone)').matches;
 
 export default function ReceiptsView() {
-  const { ctx, items, receipts, purchases, backend, showToast } = useApp();
+  const { ctx, account, items, receipts, purchases, backend, showToast } = useApp();
   // Press and hold a receipt to pick several, then delete them together, with Undo.
   const rPick = usePick(receipts.map((r) => r.id));
   const [delAsk, setDelAsk] = useState(false);
@@ -54,10 +59,19 @@ export default function ReceiptsView() {
     return () => window.removeEventListener('paste', onPaste);
   });
 
+  // A receipt shared to the app from another app (Gmail, Files, a store's app) on Android
+  // arrives here once, then is read like a chosen file.
+  useEffect(() => {
+    let live = true;
+    takeSharedFile().then((f) => { if (live && f) handle(f); });
+    return () => { live = false; };
+  }, []);
+
   async function handle(file) {
     if (!file) return;
+    if (isPdfFile(file)) return handlePdf(file);
     if (!isImageFile(file)) {
-      showToast('Use a photo or screenshot of the receipt (JPG, PNG or HEIC).');
+      showToast('Use a photo, a screenshot or a PDF of the receipt.');
       return;
     }
     try {
@@ -105,6 +119,41 @@ export default function ReceiptsView() {
     }
   }
 
+  // A PDF receipt (an emailed order, a store's e-receipt): the reader gets the PDF itself, and
+  // its first page is kept as the receipt's picture.
+  async function handlePdf(file) {
+    let pdf;
+    try {
+      setBusy('Opening the PDF…');
+      const { readPdf } = await import('../lib/pdfPages.js');
+      pdf = await readPdf(file, { maxPages: 1, maxSide: 1600 });
+    } catch (e) {
+      console.error(e);
+      showToast(e?.message || "Couldn't open that PDF.");
+      setBusy(''); clearInputs(); return;
+    }
+    try {
+      setBusy('Reading the receipt…');
+      const names = items.map((i) => i.name);
+      const cats = isHouseholdList(account) ? householdCategories(account?.categories) : account?.categories || HOUSEHOLD_CATEGORIES;
+      const res = DEMO_MODE
+        ? { ...(await extractReceipt(pdf.images[0], names, backend.getApp())), isReceipt: true }
+        : await extractReceiptText({ subject: file.name || '', pdfs: [{ name: file.name, type: 'application/pdf', data: pdf.data }] }, names, backend.getApp(), cats);
+      if (!res.isReceipt) showToast("That PDF doesn't look like a receipt. Check the lines before you save.", null, 7000);
+      const lines = (res.items || []).map((ln) => {
+        const m = bestMatch(ln, items);
+        return { ...ln, itemId: m.item?.id || '', newName: ln.name, skip: false };
+      });
+      setReview({ store: res.store || '', date: res.date || Date.now(), total: res.total ?? null, tax: res.tax ?? null, image: pdf.images[0] || '', lines, qr: null, orderId: res.orderId || '' });
+    } catch (e) {
+      console.error(e);
+      showToast(aiErrorMessage(e, 'Receipt reading'));
+    } finally {
+      setBusy('');
+      clearInputs();
+    }
+  }
+
   function clearInputs() {
     if (cameraRef.current) cameraRef.current.value = '';
     if (pickRef.current) pickRef.current.value = '';
@@ -128,7 +177,7 @@ export default function ReceiptsView() {
       >
         <CameraIcon />
         <strong style={{ color: 'var(--bb)', fontSize: '1.1rem' }}>{busy || 'Add a receipt'}</strong>
-        <span className="small muted">{busy ? 'This takes a few seconds.' : 'Take a photo, choose one you already have, drop a file here, or paste a screenshot. A QR code on the receipt is read too.'}</span>
+        <span className="small muted">{busy ? 'This takes a few seconds.' : `Take a photo, or choose a photo or PDF you already have.${CAN_SHARE_IN ? ' In Gmail or Files, you can also tap Share and pick Shopping List.' : ''} A QR code on the receipt is read too.`}</span>
         <div className="drop-actions">
           {/* Two inputs: "capture" opens the camera straight away on phones but hides the photo library, so choosing a saved photo needs its own input without it. */}
           <label className={`btn primary${busy ? ' is-disabled' : ''}`}>
@@ -136,11 +185,11 @@ export default function ReceiptsView() {
             <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} />
           </label>
           <label className={`btn${busy ? ' is-disabled' : ''}`}>
-            Choose photo
-            <input ref={pickRef} type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} />
+            Choose photo/file
+            <input ref={pickRef} type="file" accept="image/*,.heic,.heif,application/pdf,.pdf" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} />
           </label>
         </div>
-        <AiNote />
+        <AiNote what="photo or PDF" />
       </div>
       {DEMO_MODE && <p className="tiny muted" style={{ marginTop: 6 }}>Demo mode returns a sample Giant receipt so you can try the review step.</p>}
 
