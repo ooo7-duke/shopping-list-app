@@ -356,7 +356,7 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
         <div className="drop-actions">
           <label className={`btn primary${busy ? ' is-disabled' : ''}`}>Take photo<input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} /></label>
           <label className={`btn${busy ? ' is-disabled' : ''}`}>Choose photo<input ref={pickRef} type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} /></label>
-          <button type="button" className="btn ghost" disabled={!!busy} onClick={() => setEditing({ tripId: trip.id, paidWith: 'personal', source: 'manual', category: 'other', date: Math.min(Date.now(), trip.endDate) })}>Type it in</button>
+          <button type="button" className="btn" disabled={!!busy} onClick={() => setEditing({ tripId: trip.id, paidWith: 'personal', source: 'manual', category: 'other', date: Math.min(Date.now(), trip.endDate) })}>Manual Entry</button>
         </div>
       </div>
       {DEMO_MODE && <p className="tiny muted" style={{ marginTop: 6 }}>Demo mode fills in a sample dinner receipt so you can try the check step.</p>}
