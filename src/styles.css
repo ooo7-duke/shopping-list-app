@@ -20,6 +20,10 @@
 
 * { box-sizing: border-box; }
 html { font-size: 17px; -webkit-text-size-adjust: 100%; }
+/* A word is never split across two lines anywhere in the app; whole words wrap. Text too long for
+   its box is shortened with an ellipsis instead, and nothing pushes the page sideways. */
+*, *::before, *::after { overflow-wrap: normal; word-break: normal; hyphens: none; }
+html, body { overflow-x: clip; }
 body {
   margin: 0; font-family: var(--font); font-size: 1rem; line-height: 1.5;
   color: var(--bb-ink); background: var(--cream);
@@ -173,15 +177,27 @@ label.field > span { display: block; font-size: 0.85rem; color: var(--muted); ma
 /* The name column always keeps room to read, and long words wrap instead of running under the price.
    A price never splits inside the number: when a big one can't fit beside the name, it moves to
    its own line under it, on the right. */
-.item { flex-wrap: wrap; row-gap: 4px; }
-.item > .grow { flex: 1 1 0%; min-width: min(35%, 120px); overflow-wrap: anywhere; }
+.item { flex-wrap: nowrap; }
+.item > .grow { flex: 1 1 0%; min-width: 0; }
+/* When the amount would squeeze the name, it moves to its own line under the trash can. */
+.item.stack { flex-wrap: wrap; row-gap: 2px; }
+.item.stack > .grow { flex: 1 0 calc(100% - var(--row-fixed, 0px)); }
+.item.stack > .price { order: 1; margin-left: auto; }
+/* Each line of a row stays on one line at the largest size that fits (see FitText.jsx). */
+.fit { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
+.fit-lines { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; }
+.count-note { display: block; margin-top: 4px; font-size: 0.8rem; color: var(--muted); }
+.count-note.over { color: var(--danger); font-weight: 600; }
+.item .meta-line { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+.item .meta-line + .meta { margin-top: 4px; }
 @media (max-width: 480px) { .item { gap: 8px; } }
 .item > .price { flex: none; margin-left: auto; white-space: nowrap; }
 .item .price small { display: block; font-weight: 400; color: var(--muted); font-size: 0.75rem; }
 .item.done .name { text-decoration: line-through; color: var(--muted); font-weight: 500; }
 .item .hover-actions { display: none; gap: 2px; }
-.item .row-del { margin-right: -6px; color: var(--muted); }
-.item .row-del:hover { color: var(--danger); background: #fdecea; }
+.row-del { color: var(--muted); }
+.item .row-del { margin-right: -6px; }
+.row-del:hover { color: var(--danger); background: #fdecea; }
 .clear-row { display: flex; justify-content: flex-end; margin: 6px 2px 2px; }
 .clear-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 14px; font-size: 0.92rem; }
 .clear-btn svg { width: 20px; height: 20px; }
@@ -300,7 +316,6 @@ table.data td.num, table.data th.num { text-align: right; }
   /* Text cells wrap at spaces. Only the later text columns (item, store) may also break inside a
      long word; letting the first column do that squeezed dates to one letter a line. */
   table.data th:first-child, table.data td:not(.num), table.data td.num { white-space: normal; }
-  table.data td:not(.num):not(:first-child) { overflow-wrap: anywhere; }
 }
 
 /* ---------- sign in ---------- */
@@ -364,7 +379,7 @@ table.data td.num, table.data th.num { text-align: right; }
 .photo-view { position: fixed; inset: 0; z-index: 1000; background: rgba(12, 18, 40, 0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; cursor: zoom-out; }
 .photo-view img { max-width: 100%; max-height: 78vh; border-radius: 12px; background: #fff; }
 /* Receipt sheet: names wrap so every price stays in view; the photo sits below, small, and opens full screen. */
-.receipt-lines td:first-child { white-space: normal; overflow-wrap: anywhere; }
+.receipt-lines td:first-child { white-space: normal; }
 .receipt-thumb { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; padding: 0; border: 0; background: none; color: var(--bb); font: inherit; cursor: zoom-in; text-decoration: underline; }
 .receipt-thumb img { display: block; max-width: min(100%, 220px); max-height: 240px; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
 .photo-cap { color: #fffbee; text-align: center; font-weight: 600; }
@@ -379,7 +394,7 @@ table.data td.num, table.data th.num { text-align: right; }
 .link { font-weight: 600; }
 .inbox-msg { background: #fff; }
 .inbox-msg.handled { opacity: 0.7; }
-.inbox-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 10px; }
+.inbox-text { white-space: pre-wrap; overflow: hidden; text-overflow: ellipsis; margin: 0 0 10px; }
 .delete-plan { margin: 0; padding-left: 20px; }
 .delete-plan li { margin-bottom: 4px; }
 
@@ -391,7 +406,11 @@ table.data td.num, table.data th.num { text-align: right; }
 }
 
 /* ---------- color looks ---------- */
-.look-picker { margin: 36px 0 6px; padding-top: 18px; border-top: 1px solid var(--line); }
+.look-picker { margin: max(160px, 45vh) 0 6px; padding-top: 18px; border-top: 1px solid var(--line); }
+.top-link-wrap { display: flex; justify-content: center; margin-top: 28px; }
+.top-link-wrap:empty { margin-top: 0; }
+.top-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 999px; border: 2px solid var(--bb); background: var(--card); color: var(--bb-ink); font-weight: 700; font-size: 1rem; cursor: pointer; max-width: 100%; }
+.top-link:hover, .top-link:focus-visible { background: var(--bb); color: var(--cream); }
 .look-picker h2 { font-size: 1rem; margin-bottom: 10px; }
 .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .look { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border: 2px solid; border-radius: var(--radius); cursor: pointer; text-align: left; min-height: 76px; font-weight: 600; font-size: 0.9rem; }
@@ -416,7 +435,12 @@ table.data td.num, table.data th.num { text-align: right; }
 
 /* Emailed receipts and the bought-items inventory on the Receipts tab */
 .email-card { display: grid; gap: 8px; }
-.email-row { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.email-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.email-row > .grow { flex: 1 1 100%; }
+.email-acts { display: flex; gap: 8px; margin-left: auto; }
+.email-item { flex-wrap: wrap; row-gap: 6px; }
+.email-item > .grow { flex: 1 1 100%; }
+.email-item > .row { margin-left: auto; }
 .email-row:first-of-type { border-top: 0; }
 .email-row .meta { color: var(--muted); font-size: 0.85rem; }
 .email-how summary { cursor: pointer; color: var(--bb); font-weight: 600; min-height: var(--tap); display: flex; align-items: center; }
@@ -443,17 +467,31 @@ table.data td.num, table.data th.num { text-align: right; }
 .xfolder { display: flex; gap: 12px; align-items: flex-start; text-align: left; cursor: pointer; width: 100%; font: inherit; color: inherit; min-height: var(--tap); }
 .xfolder:hover { border-color: var(--bb); }
 .xfolder-name { font-weight: 700; color: var(--bb); font-size: 1.05rem; }
-.xfolder .price { font-weight: 700; color: var(--bb); white-space: nowrap; }
+.xfolder .price { font-weight: 700; color: var(--bb); white-space: nowrap; text-align: right; }
+.xfolder-owed { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; min-width: 0; }
+.xfolder-owed .price { flex: none; font-size: 1.05rem; }
+/* Expense rows and trip folders: the name and its trash can share the top line; the amount sits on
+   the line under it, so the name keeps the most room. */
+.row-top, .row-sub { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.row-top > .fit, .row-sub > .fit { flex: 1 1 auto; }
+.row-top > .row-del { margin: -10px -6px -10px 0; }
+.row-sub { align-items: flex-start; }
+.row-sub > .meta-line { margin-top: 3px; }
+.row-sub > .price { flex: none; margin-left: auto; }
 .xfolder .price small { display: block; font-weight: 400; color: var(--muted); font-size: 0.75rem; }
 .xchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .xday { margin-top: 10px; }
 .xday-h { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 700; color: var(--muted); padding: 4px 4px; }
 .item .meta .chip { font-size: 0.75rem; padding: 0 8px; }
-.xtable td { white-space: normal; }
-/* Trip tables have three columns of money; on a phone they pack tighter so they fit without scrolling sideways, even with large text. */
+.item .meta .trip-chip { display: block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Trip tables keep every cell on one line and shrink their text to fit the card (FitTable), so
+   they never scroll sideways. Only if the smallest size is still too wide does the first column wrap. */
+.fit-table { padding: 0; overflow: hidden; }
+table.data.xtable th, table.data.xtable td { white-space: nowrap; }
+.fit-table.fit-wrap table.data.xtable th:first-child, .fit-table.fit-wrap table.data.xtable td:first-child { white-space: normal; }
 @media (max-width: 480px) {
-  table.data.xtable { font-size: 0.8rem; }
-  table.data.xtable th, table.data.xtable td { padding: 8px 4px; }
+  table.data.xtable th, table.data.xtable td { padding: 8px 4px; white-space: nowrap; }
+  .fit-table.fit-wrap table.data.xtable th:first-child, .fit-table.fit-wrap table.data.xtable td:first-child { white-space: normal; }
   table.data.xtable th:first-child, table.data.xtable td:first-child { padding-left: 8px; }
   table.data.xtable th:last-child, table.data.xtable td:last-child { padding-right: 8px; }
 }
@@ -520,7 +558,7 @@ table.data td.num, table.data th.num { text-align: right; }
   table.data.purchases-table th { position: static; border: 0; padding: 6px 8px; }
   .purchases-table th:nth-child(3), .purchases-table td:nth-child(3) { display: none; }
   .purchases-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; padding: 9px 4px; border-bottom: 1px solid var(--line-soft); }
-  table.data.purchases-table td { border: 0; padding: 0; white-space: normal; overflow-wrap: anywhere; }
+  table.data.purchases-table td { border: 0; padding: 0; white-space: normal; overflow: hidden; text-overflow: ellipsis; }
   .purchases-table td:nth-child(2) { grid-area: 1 / 1; font-weight: 600; }
   .purchases-table td:nth-child(6) { grid-area: 1 / 2; }
   .purchases-table td:nth-child(1) { grid-area: 2 / 1; color: var(--muted); font-size: 0.85rem; }
@@ -545,10 +583,14 @@ body:has(.pick-bar) .to-top { display: none; }
 /* A long item name gets two lines before it's cut, so "Everyday item..." shows enough to tell items apart. */
 .item .name.ellipsis, .clamp2 {
   white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
-  overflow: hidden; overflow-wrap: anywhere;
+  overflow: hidden; text-overflow: ellipsis;
 }
 /* Trip cards with large text: "Shop now" and "Ordered" keep their full words and drop onto two lines when
    both don't fit, and a "Due soon" chip wraps inside the card instead of running past its edge. */
 .trip > .row { flex-wrap: wrap; gap: 8px; }
 .trip > .row > .btn { flex: 1 1 auto; min-width: max-content; padding: 0 12px; }
 .trip .chip { max-width: 100%; white-space: normal; text-align: left; }
+
+/* The inbox address in the how-to steps: bold, on its own line, shrunk to fit a narrow phone. */
+.inbox-addr { font-weight: 700; }
+span.inbox-addr { display: block; }

@@ -9,6 +9,7 @@ import { fmtMoney, fmtDate, fmtQty, firstName } from '../lib/format.js';
 import { can } from '../lib/config.js';
 import { CartIcon, TruckIcon } from './Icons.jsx';
 import { planTrips, carries, storeLabel, storeType, rememberStoreKinds, guessStoreType, COMMON_STORES } from '../lib/tripPlan.js';
+import FitText from './FitText.jsx';
 
 export default function TripsView() {
   const { ctx, items, batches, predictions, account, role, showToast } = useApp();
@@ -217,7 +218,7 @@ export default function TripsView() {
           <div className="list">
             {done.map((b) => (
               <div key={b.id} className="item" style={{ cursor: 'default' }}>
-                <div className="grow"><div className="name">{b.name}</div><div className="meta">{b.itemIds?.length || 0} items · arrived {fmtDate(b.arrivedAt, { withYear: true })}</div></div>
+                <div className="grow" style={{ minWidth: 0 }}><FitText className="name" lines={2}>{b.name}</FitText><FitText className="meta-line">{b.itemIds?.length || 0} items · arrived {fmtDate(b.arrivedAt, { withYear: true })}</FitText></div>
                 {b.estTotal ? <div className="price">{fmtMoney(b.estTotal)}</div> : null}
               </div>
             ))}
@@ -348,7 +349,7 @@ function MoveSheet({ item, stores, saved, onPick, onAddStore, onClose }) {
       <div className="stack">
         {!saved && (
           <form className="stack" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) onPick(typed.trim()); }}>
-            <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="A new store, like H-Mart" aria-label="A new store" />
+            <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="New store name" aria-label="A new store" />
             <button type="submit" className="btn primary block" disabled={!typed.trim()}>Add and move</button>
           </form>
         )}
@@ -511,7 +512,7 @@ function StoresSheet({ forItem, onAdded, onClose }) {
             {pickOf(r) && (
               <div className="grid2" style={{ marginTop: 8 }}>
                 <label className="field"><span>Where</span><input className="input" value={r.place || ''} placeholder="Town or street" onChange={(e) => set(i, { place: e.target.value })} /></label>
-                <label className="field"><span>Miles from home</span><input className="input" inputMode="decimal" value={r.miles ?? ''} placeholder="5" onChange={(e) => set(i, { miles: e.target.value.replace(/[^0-9.]/g, '') })} /></label>
+                <label className="field"><span>Miles from home</span><input className="input" inputMode="decimal" value={r.miles ?? ''} onChange={(e) => set(i, { miles: e.target.value.replace(/[^0-9.]/g, '') })} /></label>
               </div>
             )}
             <button type="button" className="chip" style={{ marginTop: 8 }} onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>Remove</button>

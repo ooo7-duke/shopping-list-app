@@ -5,22 +5,28 @@ import { CameraIcon, PlusIcon, DownloadIcon, TrashIcon } from './Icons.jsx';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
 import {
   EXPENSE_CATEGORIES, categoryLabel, isMeal, tripDays, perDiemDays, businessAmount, expenseFlags, tripTotals,
-  sortExpenses, dayKey, fromDayKey, extractExpense, extractExpenseText, emailTrip, notTravelIds, markNotTravel,
+  sortExpenses, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, notTravelIds, markNotTravel,
   GSA_MIE, hasReceipt, tripPhotos, autoCaption, expenseWorkbook, expensesCSV,
   PAID_WITH, paidWithId, paidWithLabel,
 } from '../lib/expenses.js';
 import { xlsxBytes } from '../lib/xlsx.js';
 import { buildReportPdf } from '../lib/reportPdf.js';
-import { fetchInbox, ackInbox } from '../lib/emailReceipts.js';
+import { fetchInbox, withAttachments, ackInbox } from '../lib/emailReceipts.js';
 import {
-  saveExpenseTrip, updateExpenseTrip, deleteExpenseTrip, deleteExpenseTrips, saveExpense, deleteExpense, deleteExpenses, getExpenseImage, setPhotoCaption,
+  saveExpenseTrip, updateExpenseTrip, deleteExpenseTrips, saveExpense, deleteExpense, deleteExpenses, getExpenseImage, setPhotoCaption,
 } from '../data/actions.js';
 import { fmtMoney, fmtDate, toInputDate, fromInputDate } from '../lib/format.js';
 import { aiErrorMessage, saveErrorMessage } from '../lib/errors.js';
 import { useHold, usePick, PickHeader, PickBar, PickBox, ConfirmDelete, plural } from './Pick.jsx';
 import { DEMO_MODE } from '../lib/config.js';
+import FitText, { FitTable } from './FitText.jsx';
 
 const OPEN_KEY = 'sla-open-trip';
+// The longest trip name you can type. At this length a name still fits in two lines of its folder
+// on a 360px phone with large text, without splitting a word. Older, longer names are kept as
+// they are and shortened with "…" on screen; the limit applies when a name is edited.
+export const TRIP_NAME_MAX = 40;
+export const MERCHANT_MAX = 40;
 const dayName = (ms) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
 export function fmtRange(a, b) {
@@ -53,6 +59,7 @@ export default function ExpenseView() {
   // Press and hold a folder to pick several, then delete them with every expense in them, with Undo.
   const tPick = usePick(open ? [] : sorted.map((t) => t.id));
   const [delAsk, setDelAsk] = useState(false);
+  const [delTrip, setDelTrip] = useState(null);
   const pickedTrips = sorted.filter((t) => tPick.has(t.id));
   const pickedCount = expenses.filter((e) => tPick.has(e.tripId)).length;
   async function deletePicked() {
@@ -65,6 +72,18 @@ export default function ExpenseView() {
       showToast(`Deleted ${plural(list.length, 'trip folder')}`, undo, 12000);
     } catch (e) {
       showToast(saveErrorMessage(e, 'delete those folders'));
+    }
+  }
+  // The trash can on one folder asks first, since the folder's expenses and photos go with it.
+  async function deleteOneTrip() {
+    const trip = delTrip;
+    setDelTrip(null);
+    if (!trip) return;
+    try {
+      const undo = await deleteExpenseTrips(ctx, [trip], expenses);
+      showToast(`Deleted ${trip.name}`, undo, 12000);
+    } catch (e) {
+      showToast(saveErrorMessage(e, 'delete that folder'));
     }
   }
 
@@ -91,7 +110,7 @@ export default function ExpenseView() {
           {sorted.length === 0 ? (
             <div className="card empty" style={{ marginTop: 14 }}>
               <h2>No trips yet</h2>
-              <p>Start a folder for your next trip, like CES in Las Vegas. Then add receipts as you go: a photo, a saved picture, or a forwarded email.</p>
+              <p>Start a folder for your next trip. Then add receipts as you go: a photo, a saved picture, or a forwarded email.</p>
             </div>
           ) : (
             <>
@@ -102,7 +121,7 @@ export default function ExpenseView() {
               <div className="xfolders">
                 {sorted.map((t) => (
                   <TripCard key={t.id} trip={t} expenses={expenses.filter((e) => e.tripId === t.id)} picking={tPick.on} picked={tPick.has(t.id)}
-                    onHold={() => tPick.start(t.id)} onOpen={() => (tPick.on ? tPick.toggle(t.id) : go(t.id))} />
+                    onHold={() => tPick.start(t.id)} onOpen={() => (tPick.on ? tPick.toggle(t.id) : go(t.id))} onDelete={() => setDelTrip(t)} />
                 ))}
               </div>
               <PickBar pick={tPick} label="Selected trip folders" onDelete={() => setDelAsk(true)} />
@@ -114,6 +133,15 @@ export default function ExpenseView() {
               <p className="small muted">You can tap Undo for a few seconds after.</p>
             </ConfirmDelete>
           )}
+          {delTrip && (() => {
+            const n = expenses.filter((e) => e.tripId === delTrip.id).length;
+            return (
+              <ConfirmDelete title="Delete this trip folder?" count="folder" onCancel={() => setDelTrip(null)} onConfirm={deleteOneTrip}>
+                <p>This deletes <strong>{delTrip.name}</strong> and the {plural(n, 'expense')} and receipt photos in it.</p>
+                <p className="small muted">You can tap Undo for a few seconds after.</p>
+              </ConfirmDelete>
+            );
+          })()}
         </>
       )}
       {tripForm && <TripForm trip={tripForm} onClose={() => setTripForm(null)} onSaved={(id) => { setTripForm(null); go(id); }} />}
@@ -121,26 +149,39 @@ export default function ExpenseView() {
   );
 }
 
-function TripCard({ trip, expenses, onOpen, onHold, picking, picked }) {
+function TripCard({ trip, expenses, onOpen, onHold, onDelete, picking, picked }) {
   const t = tripTotals(trip, expenses);
   const warn = expenses.reduce((n, e) => n + expenseFlags(e, expenses, trip).filter((f) => f.level === 'warn').length, 0);
   const hold = useHold(onHold);
   return (
-    <button type="button" className={`card xfolder holdable${picked ? ' selected' : ''}`} onClick={onOpen} {...hold} aria-pressed={picking ? picked : undefined}>
+    <div className={`card xfolder holdable${picked ? ' selected' : ''}`} role="group" tabIndex={0} onClick={onOpen} {...hold}
+      onKeyDown={(ev) => { if (ev.target === ev.currentTarget && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); onOpen(); } }}
+      aria-label={`${trip.name}${picking && picked ? ', selected' : ''}`}>
       {picking && <span className={`check pick${picked ? ' on' : ''}`} aria-hidden="true"><span /></span>}
       <div className="grow" style={{ minWidth: 0 }}>
-        <div className="xfolder-name">{trip.name}</div>
-        <div className="small muted">{trip.location} · {fmtRange(trip.startDate, trip.endDate)}</div>
+        <div className="row-top">
+          <FitText className="xfolder-name" lines={2} fitLines min={0.7} spill={3} title={trip.name}>{trip.name}</FitText>
+          {!picking && onDelete && <RowTrash label={`Delete ${trip.name}`} onDelete={onDelete} />}
+        </div>
+        <FitText className="small muted">{trip.location} · {fmtRange(trip.startDate, trip.endDate)}</FitText>
+        <div className="xfolder-owed"><span className="price">{fmtMoney(t.owedToYou)}</span><FitText as="span" className="small muted">owed to you</FitText></div>
         <div className="xchips">
           <span className="chip blue">{expenses.length} expense{expenses.length === 1 ? '' : 's'}</span>
           {warn > 0 && <span className="chip warn">{warn} to check</span>}
           {trip.status === 'submitted' && <span className="chip">Submitted</span>}
         </div>
       </div>
-      <div className="price" style={{ textAlign: 'right' }}>
-        {fmtMoney(t.owedToYou)}
-        <small>owed to you</small>
-      </div>
+    </div>
+  );
+}
+
+// The trash can on a row. Pressing it never opens the row or starts picking.
+function RowTrash({ label, onDelete }) {
+  const stop = (e) => e.stopPropagation();
+  return (
+    <button type="button" className="icon-btn row-del" title="Delete" aria-label={label}
+      onPointerDown={stop} onContextMenu={stop} onKeyDown={stop} onClick={(e) => { e.stopPropagation(); onDelete(); }}>
+      <TrashIcon />
     </button>
   );
 }
@@ -150,7 +191,9 @@ function TripForm({ trip, onClose, onSaved }) {
   const [f, setF] = useState(() => ({ mealsMode: 'actual', ...trip }));
   const [saving, setSaving] = useState(false);
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
-  const ok = f.name?.trim() && f.location?.trim() && f.startDate && f.endDate && f.endDate >= f.startDate;
+  const nameLen = (f.name || '').trim().length;
+  const nameTooLong = nameLen > TRIP_NAME_MAX && (f.name || '') !== (trip.name || '');
+  const ok = f.name?.trim() && !nameTooLong && f.location?.trim() && f.startDate && f.endDate && f.endDate >= f.startDate;
 
   async function save() {
     setSaving(true);
@@ -167,13 +210,20 @@ function TripForm({ trip, onClose, onSaved }) {
   return (
     <Sheet title={trip.id ? 'Trip details' : 'New trip folder'} onClose={onClose} wide>
       <div className="stack">
-        <label className="field"><span>Event or trip name</span><input className="input" value={f.name || ''} onChange={(e) => set({ name: e.target.value })} placeholder="CES 2027" autoFocus /></label>
-        <label className="field"><span>Location</span><input className="input" value={f.location || ''} onChange={(e) => set({ location: e.target.value })} placeholder="Las Vegas, NV" /></label>
+        <label className="field">
+          <span>Event or trip name</span>
+          <input className="input" value={f.name || ''} onChange={(e) => set({ name: e.target.value })} autoFocus
+            maxLength={Math.max(TRIP_NAME_MAX, (trip.name || '').length)} aria-describedby="trip-name-count" />
+          <span id="trip-name-count" className={`count-note${nameTooLong ? ' over' : ''}`} aria-live="polite">
+            {nameTooLong ? `${nameLen} of ${TRIP_NAME_MAX} letters. Shorten the name to save.` : `${nameLen} of ${TRIP_NAME_MAX} letters`}
+          </span>
+        </label>
+        <label className="field"><span>Location</span><input className="input" value={f.location || ''} onChange={(e) => set({ location: e.target.value })} /></label>
         <div className="grid2">
           <label className="field"><span>First day of travel</span><input type="date" className="input" value={f.startDate ? toInputDate(f.startDate) : ''} onChange={(e) => { const s = fromInputDate(e.target.value); set({ startDate: s, endDate: f.endDate && f.endDate >= s ? f.endDate : s }); }} /></label>
           <label className="field"><span>Last day of travel</span><input type="date" className="input" value={f.endDate ? toInputDate(f.endDate) : ''} min={f.startDate ? toInputDate(f.startDate) : undefined} onChange={(e) => set({ endDate: fromInputDate(e.target.value) })} /></label>
         </div>
-        <label className="field"><span>Business purpose</span><textarea className="input" rows={2} value={f.purpose || ''} onChange={(e) => set({ purpose: e.target.value })} placeholder="Staff the booth and meet customers at the show" /></label>
+        <label className="field"><span>Business purpose</span><textarea className="input" rows={2} value={f.purpose || ''} onChange={(e) => set({ purpose: e.target.value })} /></label>
         <div className="grid2">
           <label className="field"><span>Employer or client (optional)</span><input className="input" value={f.employer || ''} onChange={(e) => set({ employer: e.target.value })} /></label>
           <label className="field"><span>Project (optional)</span><input className="input" value={f.project || ''} onChange={(e) => set({ project: e.target.value })} /></label>
@@ -187,7 +237,7 @@ function TripForm({ trip, onClose, onSaved }) {
           </div>
           {f.mealsMode === 'perDiem' && (
             <div className="grid2" style={{ marginTop: 10 }}>
-              <label className="field"><span>Daily meals and incidentals rate ($)</span><input className="input" inputMode="decimal" value={f.mieRate ?? ''} onChange={(e) => set({ mieRate: e.target.value })} placeholder="92" /></label>
+              <label className="field"><span>Daily meals and incidentals rate ($)</span><input className="input" inputMode="decimal" value={f.mieRate ?? ''} onChange={(e) => set({ mieRate: e.target.value })} /></label>
               <p className="tiny muted" style={{ alignSelf: 'end' }}>Look up the rate for the city on <a href="https://www.gsa.gov/travel/plan-book/per-diem-rates" target="_blank" rel="noopener noreferrer">GSA's per diem page ↗</a>, or use your employer's. The first and last day get 75%.</p>
             </div>
           )}
@@ -223,6 +273,14 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
       showToast(`Deleted ${plural(picked.length, 'expense')}`, undo, 12000);
     } catch (e) {
       showToast(saveErrorMessage(e, 'delete those expenses'));
+    }
+  }
+  async function deleteOne(e) {
+    try {
+      const undo = await deleteExpenses(ctx, [e]);
+      showToast(`Deleted ${e.merchant || categoryLabel(e.category)}`, undo, 12000);
+    } catch (err) {
+      showToast(saveErrorMessage(err, 'delete that expense'));
     }
   }
 
@@ -273,7 +331,7 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
       <div className="card" style={{ marginTop: 4 }}>
         <div className="row" style={{ alignItems: 'flex-start' }}>
           <div className="grow" style={{ minWidth: 0 }}>
-            <h1>{trip.name}</h1>
+            <FitText as="h1" lines={4}>{trip.name}</FitText>
             <p className="small muted">{trip.location} · {fmtRange(trip.startDate, trip.endDate)} · {tripDays(trip).length} days</p>
             {trip.purpose && <p className="small" style={{ marginTop: 4 }}>{trip.purpose}</p>}
             {(trip.employer || trip.project || trip.chargeCode) && <p className="tiny muted" style={{ marginTop: 4 }}>{[trip.employer, trip.project, trip.chargeCode && `Code ${trip.chargeCode}`].filter(Boolean).join(' · ')}</p>}
@@ -322,7 +380,7 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
           <div className="list">
             {g.items.map((e) => (
               <ExpenseRow key={e.id} e={e} all={expenses} trip={trip} picking={ePick.on} picked={ePick.has(e.id)}
-                onHold={() => ePick.start(e.id)} onToggle={() => ePick.toggle(e.id)} onOpen={() => (ePick.on ? ePick.toggle(e.id) : setEditing(e))} />
+                onHold={() => ePick.start(e.id)} onToggle={() => ePick.toggle(e.id)} onOpen={() => (ePick.on ? ePick.toggle(e.id) : setEditing(e))} onDelete={() => deleteOne(e)} />
             ))}
           </div>
         </div>
@@ -340,7 +398,7 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
       {totals.byCategory.length > 0 && (
         <>
           <div className="section-h"><h2>By category</h2></div>
-          <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+          <FitTable>
             <table className="data xtable">
               <thead><tr><th>Category</th><th className="num">Spent</th><th className="num">Claimed</th></tr></thead>
               <tbody>
@@ -349,7 +407,7 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
                 <tr><td><strong>Total</strong></td><td className="num"><strong>{fmtMoney(totals.spent)}</strong></td><td className="num"><strong>{fmtMoney(totals.business + totals.perDiem)}</strong></td></tr>
               </tbody>
             </table>
-          </div>
+          </FitTable>
         </>
       )}
 
@@ -358,7 +416,14 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
       <SendReport trip={trip} expenses={list} totals={totals} />
 
       <button type="button" className="btn danger block" style={{ marginTop: 20 }}
-        onClick={async () => { if (!confirmDel) { setConfirmDel(true); return; } await deleteExpenseTrip(ctx, trip, expenses); showToast(`Deleted ${trip.name} and its ${expenses.length} expense${expenses.length === 1 ? '' : 's'}`); onDeleted(); }}>
+        onClick={async () => {
+          if (!confirmDel) { setConfirmDel(true); return; }
+          try {
+            const undo = await deleteExpenseTrips(ctx, [trip], expenses);
+            showToast(`Deleted ${trip.name} and its ${plural(expenses.length, 'expense')}`, undo, 12000);
+            onDeleted();
+          } catch (e) { showToast(saveErrorMessage(e, 'delete that folder')); }
+        }}>
         <TrashIcon width="20" height="20" /> {confirmDel ? `Tap again to delete the folder and its ${expenses.length} expense${expenses.length === 1 ? '' : 's'}` : 'Delete this trip folder'}
       </button>
 
@@ -367,29 +432,37 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
   );
 }
 
-function ExpenseRow({ e, all, trip, onOpen, onHold, onToggle, picking, picked }) {
+function ExpenseRow({ e, all, trip, onOpen, onHold, onToggle, onDelete, picking, picked }) {
   const flags = expenseFlags(e, all, trip);
   const biz = trip.mealsMode === 'perDiem' && isMeal(e.category) ? 0 : businessAmount(e);
   const partial = Math.abs(biz - (Number(e.amount) || 0)) > 0.004;
   const hold = useHold(onHold);
+  const name = e.merchant || categoryLabel(e.category);
+  const meta = [
+    categoryLabel(e.category),
+    e.time && fmtTime(e.time),
+    paidWithId(e.paidWith) !== 'personal' && paidWithLabel(e.paidWith),
+    hasReceipt(e) && (e.emailId ? 'Emailed receipt' : `${e.imageIds.length} photo${e.imageIds.length === 1 ? '' : 's'}`),
+  ].filter(Boolean).join(' · ');
   return (
-    <div className={`item xrow holdable${picked ? ' selected' : ''}`} role="button" tabIndex={0} onClick={onOpen} {...hold}
-      aria-pressed={picking ? picked : undefined} onKeyDown={(ev) => ev.key === 'Enter' && onOpen()}>
-      {picking && <PickBox on={picked} name={e.merchant || categoryLabel(e.category)} onToggle={onToggle} />}
+    <div className={`item xrow holdable${picked ? ' selected' : ''}`} role="group" tabIndex={0} onClick={onOpen} {...hold}
+      aria-label={`${name}, ${fmtMoney(e.amount)}${picking && picked ? ', selected' : ''}`}
+      onKeyDown={(ev) => { if (ev.target === ev.currentTarget && ev.key === 'Enter') onOpen(); }}>
+      {picking && <PickBox on={picked} name={name} onToggle={onToggle} />}
       <div className="grow" style={{ minWidth: 0 }}>
-        <div className="name ellipsis">{e.merchant || categoryLabel(e.category)}</div>
-        <div className="meta">
-          <span>{categoryLabel(e.category)}</span>
-          {e.time && <span>{fmtTime(e.time)}</span>}
-          {paidWithId(e.paidWith) !== 'personal' && <span>{paidWithLabel(e.paidWith)}</span>}
-          {hasReceipt(e) && <span>{e.emailId ? 'Emailed receipt' : `${e.imageIds.length} photo${e.imageIds.length === 1 ? '' : 's'}`}</span>}
-          {flags.map((f) => <span key={f.code} className={`chip ${f.level === 'warn' ? 'warn' : ''}`}>{f.label}</span>)}
+        <div className="row-top">
+          <FitText className="name" lines={2} title={name}>{name}</FitText>
+          {!picking && onDelete && <RowTrash label={`Delete ${name}, ${fmtMoney(e.amount)}`} onDelete={onDelete} />}
         </div>
-        {e.notes && <div className="tiny muted ellipsis" style={{ marginTop: 2 }}>{e.notes}</div>}
-      </div>
-      <div className="price">
-        {fmtMoney(e.amount)}
-        {partial && <small>{fmtMoney(biz)} claimed</small>}
+        <div className="row-sub">
+          <FitText className="meta-line">{meta}</FitText>
+          <div className="price">
+            {fmtMoney(e.amount)}
+            {partial && <small>{fmtMoney(biz)} claimed</small>}
+          </div>
+        </div>
+        {flags.length > 0 && <div className="meta">{flags.map((f) => <span key={f.code} className={`chip ${f.level === 'warn' ? 'warn' : ''}`}>{f.label}</span>)}</div>}
+        {e.notes && <FitText className="tiny muted" lines={2} style={{ marginTop: 2 }}>{e.notes}</FitText>}
       </div>
     </div>
   );
@@ -413,7 +486,7 @@ function PerDiem({ trip, days }) {
   return (
     <>
       <div className="section-h"><h2>Meals per diem</h2><span className="small muted">${Number(trip.mieRate)} a day</span></div>
-      <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <FitTable>
         <table className="data xtable">
           <thead><tr><th>Day</th>{parts && <th>Meal provided</th>}<th className="num">Amount</th></tr></thead>
           <tbody>
@@ -432,7 +505,7 @@ function PerDiem({ trip, days }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </FitTable>
       <p className="tiny muted" style={{ marginTop: 6 }}>{parts ? 'Tap a meal the event or hotel provided, and its GSA share comes off that day.' : 'Meals provided by the event come off only for the standard GSA rates ($68 to $92).'}</p>
     </>
   );
@@ -510,7 +583,7 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
               {EXPENSE_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
           </label>
-          <label className="field"><span>Merchant</span><input className="input" value={f.merchant || ''} onChange={(e) => set({ merchant: e.target.value })} placeholder="Delta, Marriott, Staples" /></label>
+          <label className="field"><span>Merchant</span><input className="input" value={f.merchant || ''} onChange={(e) => set({ merchant: e.target.value })} maxLength={Math.max(MERCHANT_MAX, (initial.merchant || '').length)} /></label>
           <label className="field"><span>Date</span><input type="date" className="input" value={f.date ? toInputDate(f.date) : ''} onChange={(e) => set({ date: fromInputDate(e.target.value) })} /></label>
           <label className="field"><span>Time (optional)</span><input type="time" className="input" value={f.time || ''} onChange={(e) => set({ time: e.target.value })} /></label>
           <label className="field"><span>Amount in US dollars</span><input className="input" inputMode="decimal" value={f.amount ?? ''} onChange={(e) => set({ amount: e.target.value })} placeholder="0.00" /></label>
@@ -563,7 +636,7 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
         )}
 
         <label className="field"><span>Notes for the report</span>
-          <textarea className="input" rows={3} value={f.notes || ''} onChange={(e) => set({ notes: e.target.value })} placeholder="Stayed an extra night for personal business, so 4 of 5 nights are claimed." />
+          <textarea className="input" rows={3} value={f.notes || ''} onChange={(e) => set({ notes: e.target.value })} />
         </label>
 
         <div>
@@ -611,14 +684,14 @@ function TravelInbox({ tripId, onReview }) {
 
   const matches = (mail || [])
     .filter((m) => !hidden.includes(m.id))
-    .map((m) => ({ m, trip: emailTrip(m, expenseTrips, expenses) }))
+    .map((m) => ({ m, ...matchTrip(m, expenseTrips, expenses) }))
     .filter((x) => x.trip && (!tripId || x.trip.id === tripId) && !expenses.some((e) => e.emailId === x.m.id));
   if (!matches.length) return null;
 
   async function review({ m, trip }) {
     setReading(m.id);
     try {
-      const read = await extractExpenseText(m, backend.getApp());
+      const read = await extractExpenseText(await withAttachments(m), backend.getApp());
       const draft = { ...read, tripId: trip.id, paidWith: 'personal', source: 'email', emailId: m.id, date: read.date || m.date || Date.now(), _trip: trip };
       if (onReview && trip.id === tripId) onReview({ ...draft, _trip: undefined }); else setSheet(draft);
     } catch (e) {
@@ -631,14 +704,15 @@ function TravelInbox({ tripId, onReview }) {
     <>
       <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><span className="small muted">{matches.length}</span></div>
       <div className="list">
-        {matches.map(({ m, trip }) => (
-          <div key={m.id} className="item">
+        {matches.map(({ m, trip, why }) => (
+          <div key={m.id} className="item email-item">
             <div className="grow" style={{ minWidth: 0 }}>
-              <div className="name ellipsis">{m.subject || '(no subject)'}</div>
-              <div className="meta"><span>{String(m.from || '').replace(/<.*>/, '').trim()}</span>{m.date && <span>{fmtDate(m.date, { withYear: true })}</span>}{!tripId && <span className="chip blue">{trip.name}</span>}</div>
+              <FitText className="name" lines={2}>{m.subject || '(no subject)'}</FitText>
+              <div className="meta"><span>{String(m.from || '').replace(/<.*>/, '').trim()}</span>{m.date && <span>{fmtDate(m.date, { withYear: true })}</span>}{!tripId && <span className="chip blue trip-chip" title={trip.name}>{trip.name}</span>}</div>
+              {why && <div className="meta">{why}</div>}
             </div>
             <div className="row" style={{ gap: 6, flex: 'none' }}>
-              <button type="button" className="btn primary" disabled={!!reading} onClick={() => review({ m, trip })}>{reading === m.id ? 'Reading…' : 'Check'}</button>
+              <button type="button" className="btn primary" disabled={!!reading} onClick={() => review({ m, trip })}>{reading === m.id ? 'Reading…' : 'Include'}</button>
               <button type="button" className="btn ghost" onClick={() => { markNotTravel(m.id); setHidden(notTravelIds()); showToast('Moved back to Receipts', () => { try { localStorage.setItem('sla-not-travel', JSON.stringify(notTravelIds().filter((x) => x !== m.id))); } catch { /* storage blocked */ } setHidden(notTravelIds()); }); }}>Not travel</button>
             </div>
           </div>

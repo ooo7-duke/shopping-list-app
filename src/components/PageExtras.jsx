@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { currentQuota, onQuota, hasPriceProvider } from '../lib/prices.js';
 import { DEMO_MODE } from '../lib/config.js';
 import { useApp } from '../AppContext.jsx';
@@ -19,25 +19,59 @@ export function LookupMeter() {
   );
 }
 
-// A see-through caret at the bottom center that floats in once a long page has been scrolled, and returns to the top.
+function toTop() {
+  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
+}
+
+// A plain "Back to top" button that sits in the page itself: one where the page's own content ends
+// (only when that content runs past one screen) and one at the very bottom, under the look picker.
+export function TopLink({ onlyIfLong = false }) {
+  const ref = useRef(null);
+  const [long, setLong] = useState(!onlyIfLong);
+  useEffect(() => {
+    if (!onlyIfLong) return undefined;
+    const check = () => {
+      const el = ref.current;
+      if (!el) return;
+      setLong(el.getBoundingClientRect().top + window.scrollY > window.innerHeight);
+    };
+    check();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
+    ro?.observe(document.body);
+    window.addEventListener('resize', check);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', check); };
+  }, [onlyIfLong]);
+  return (
+    <div ref={ref} className="top-link-wrap">
+      {long && (
+        <button type="button" className="top-link" onClick={toTop}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 15l7-7 7 7" /></svg>
+          Back to top
+        </button>
+      )}
+    </div>
+  );
+}
+
+// A see-through caret at the bottom center that floats in once a page has been scrolled, and returns to the top.
 export function BackToTop() {
   const [show, setShow] = useState(false);
   useEffect(() => {
-    const on = () => setShow(window.scrollY > Math.max(600, window.innerHeight * 1.2));
+    const on = () => setShow(window.scrollY > Math.max(300, window.innerHeight * 0.5));
     on();
     window.addEventListener('scroll', on, { passive: true });
     return () => window.removeEventListener('scroll', on);
   }, []);
   if (!show) return null;
-  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   return (
-    <button type="button" className="to-top" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' })}>
+    <button type="button" className="to-top" aria-label="Back to top" onClick={toTop}>
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 15l7-7 7 7" /></svg>
     </button>
   );
 }
 
-// Five color looks at the bottom of every page. The pick is saved for this person only.
+// Five color looks at the very bottom of every page, well below the page's own content. The pick is saved for this person only.
 export function LookPicker() {
   const { look, setLook, showToast } = useApp();
   return (

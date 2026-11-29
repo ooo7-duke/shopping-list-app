@@ -12,10 +12,12 @@ import { DEMO_MODE } from '../lib/config.js';
 import { aiErrorMessage } from '../lib/errors.js';
 import { CameraIcon } from './Icons.jsx';
 import { extractReceiptText } from '../lib/receipts.js';
-import { fetchInbox, ackInbox, cachedRead, cacheRead, dropRead } from '../lib/emailReceipts.js';
-import { planLines, alreadySaved, INBOX_ADDRESS } from '../lib/inbox.js';
+import { fetchInbox, withAttachments, ackInbox, cachedRead, cacheRead, dropRead, keptIds, keepId, dropKept } from '../lib/emailReceipts.js';
+import { planLines, alreadySaved, looksLikeReceipt, INBOX_ADDRESS } from '../lib/inbox.js';
 import { HOUSEHOLD_CATEGORIES, householdCategories, isHouseholdList, foldCategory } from '../lib/categories.js';
 import { emailTrip, notTravelIds } from '../lib/expenses.js';
+import FitText from './FitText.jsx';
+import useStackPrice from './useStackPrice.js';
 
 export default function ReceiptsView() {
   const { ctx, items, receipts, purchases, backend, showToast } = useApp();
@@ -221,7 +223,7 @@ function ReceiptReview({ data, onClose, onSaved }) {
             {!ln.skip && (
               <div className="controls">
                 <select className="input" value={ln.itemId} onChange={(e) => set(i, { itemId: e.target.value })} aria-label={`Match for ${ln.rawText}`}>
-                  <option value="">New item: {ln.newName}</option>
+                  <option value="">Add as a new item</option>
                   {sorted.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
                 </select>
                 <label className="ctl"><span className="ctl-label">Qty</span><input className="input" inputMode="decimal" aria-label="Quantity" value={ln.quantity} onChange={(e) => set(i, { quantity: e.target.value })} /></label>
@@ -235,7 +237,7 @@ function ReceiptReview({ data, onClose, onSaved }) {
       <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
         <span className="small">Tracked lines: <strong>{fmtMoney(sum)}</strong>{head.total != null && Math.abs(sum - head.total) > 0.05 ? <span className="muted"> (receipt says {fmtMoney(head.total)}, tax and skipped lines account for the gap)</span> : null}</span>
       </div>
-      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || (!kept.length && !data.qr)}>{saving ? 'Saving…' : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
+      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || (!kept.length && !data.qr && !(data.source === 'email' && head.total != null))}>{saving ? 'Saving…' : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
     </Sheet>
   );
 }
@@ -303,6 +305,7 @@ function EmailedReceipts() {
   const [inbox, setInbox] = useState({ loading: true, items: [] });
   const [state, setState] = useState({});
   const [done, setDone] = useState(null);
+  const [skipped, setSkipped] = useState([]);
   const [review, setReview] = useState(null);
   const ran = useRef(false);
   const account = ctx?.account;
@@ -320,44 +323,57 @@ function EmailedReceipts() {
     let data;
     try { data = await fetchInbox(); } catch (e) { setInbox({ loading: false, error: e.message, items: [] }); return; }
     setInbox({ loading: false, ...data });
-    const out = { receipts: 0, checked: [], skipped: 0, waiting: 0, travel: 0 };
+    const out = { found: 0, travel: 0 };
     const notTravel = notTravelIds();
+    const kept = keptIds();
+    const aside = [];
     for (const m of data.items || []) {
-      if (!notTravel.includes(m.id) && emailTrip(m, latest.current.expenseTrips, latest.current.expenses)) { out.travel++; continue; }
-      setOne(m.id, { status: 'reading', m });
-      try {
-        let res = cachedRead(m.id);
-        if (!res) {
-          res = await extractReceiptText(m, latest.current.items.map((i) => i.name), backend.getApp(), cats);
-          cacheRead(m.id, res);
-        }
-        if (!res.isReceipt || alreadySaved(latest.current.receipts, { emailId: m.id, orderId: res.orderId, store: res.store })) {
-          await ackInbox(m.id);
-          dropRead(m.id);
-          out.skipped++;
-          setOne(m.id, { status: 'skipped', m });
-          continue;
-        }
-        const plan = planLines(res, latest.current.items, cats);
-        if (plan.weak) {
-          out.waiting++;
-          setOne(m.id, { status: 'review', m, res, plan });
-          continue;
-        }
-        const onList = plan.lines.filter((l) => l.itemId).map((l) => latest.current.items.find((i) => i.id === l.itemId)).filter((it) => it && isOnList(it));
-        await saveReceipt(latest.current.ctx, receiptOf(res, m), plan.lines);
-        await ackInbox(m.id);
-        dropRead(m.id);
-        out.receipts++;
-        out.checked.push(...onList.map((it) => it.name));
-        setOne(m.id, { status: 'saved', m, res });
-      } catch (e) {
-        console.error(e);
-        setOne(m.id, { status: 'error', m, error: aiErrorMessage(e, 'Receipt reading') });
-      }
+      const keep = kept.includes(m.id);
+      // Mail that isn't a receipt waits in a skipped list, out of the way, where the person can
+      // pull one back. Words alone rule most of it out without an AI read.
+      if (!keep && !looksLikeReceipt(m)) { aside.push({ m, by: 'words' }); continue; }
+      if (!keep && !notTravel.includes(m.id) && emailTrip(m, latest.current.expenseTrips, latest.current.expenses)) { out.travel++; continue; }
+      const r = await readOne(m, keep);
+      if (r === 'other') aside.push({ m, by: 'ai' });
+      else if (r === 'found') out.found++;
     }
-    if (out.receipts || out.skipped || out.waiting || out.travel) setDone(out);
-    if (out.receipts) showToast(`Added ${out.receipts} emailed receipt${out.receipts === 1 ? '' : 's'}`);
+    setSkipped(aside);
+    if (out.found || out.travel || aside.length) setDone(out);
+  }
+
+  // Reads one email and puts it in the list to include or exclude. A pulled-back email stays in
+  // the list even when the AI reader says it isn't a receipt.
+  async function readOne(m, keep) {
+    setOne(m.id, { status: 'reading', m });
+    try {
+      let res = cachedRead(m.id);
+      if (!res) {
+        res = await extractReceiptText(await withAttachments(m), latest.current.items.map((i) => i.name), backend.getApp(), cats);
+        cacheRead(m.id, res);
+      }
+      if (!keep && !res.isReceipt) { setOne(m.id, { status: 'skipped', m }); return 'other'; }
+      const plan = planLines(res, latest.current.items, cats);
+      // Nothing from email is saved on its own. Every receipt waits here for the person to
+      // include or exclude it, with a note when it looks already saved.
+      const dup = res.isReceipt && alreadySaved(latest.current.receipts, { emailId: m.id, orderId: res.orderId, store: res.store });
+      setOne(m.id, { status: 'review', why: dup ? 'dup' : '', pulled: keep, m, res, plan });
+      return 'found';
+    } catch (e) {
+      console.error(e);
+      setOne(m.id, { status: 'error', m, error: aiErrorMessage(e, 'Receipt reading') });
+      return 'error';
+    }
+  }
+
+  async function pullBack(m) {
+    keepId(m.id);
+    setSkipped((list) => list.filter((x) => x.m.id !== m.id));
+    await readOne(m, true);
+  }
+  async function clearSkipped() {
+    const list = skipped;
+    setSkipped([]);
+    for (const { m } of list) { dropRead(m.id); await ackInbox(m.id).catch(() => {}); }
   }
 
   function openReview(id) {
@@ -367,12 +383,14 @@ function EmailedReceipts() {
   async function finish(id, saved) {
     await ackInbox(id);
     dropRead(id);
+    dropKept(id);
     setOne(id, { status: saved ? 'saved' : 'dismissed', m: state[id]?.m });
     setReview(null);
   }
 
   const waiting = Object.entries(state).filter(([, v]) => ['review', 'reading', 'error'].includes(v.status));
-  const nothingYet = !inbox.loading && !waiting.length && !done;
+  const nothingYet = !inbox.loading && !waiting.length && !done?.found && !done?.travel;
+  const sender = (from) => String(from || '').replace(/<[^>]*>/, '').replace(/"/g, '').trim() || String(from || '');
 
   return (
     <>
@@ -380,37 +398,65 @@ function EmailedReceipts() {
       <div className="card email-card">
         {inbox.loading && <p className="small">Checking for emailed receipts…</p>}
         {inbox.error && <p className="small">{inbox.error}</p>}
-        {done && (
+        {done && (done.found || done.travel) ? (
           <p className="small" style={{ marginBottom: waiting.length ? 10 : 0 }}>
             {[
-              done.receipts ? `Added ${done.receipts} receipt${done.receipts === 1 ? '' : 's'}${done.checked.length ? ` and checked off ${listNames(done.checked)}` : ''}.` : '',
-              done.waiting ? `${done.waiting} ${done.waiting === 1 ? 'needs' : 'need'} your OK below.` : '',
+              done.found ? `Found ${plural(done.found, 'email')}. Include the ones you want on the record and exclude the rest.` : '',
               done.travel ? `${done.travel} look${done.travel === 1 ? 's' : ''} like travel and ${done.travel === 1 ? 'is' : 'are'} waiting on the Expense Report page.` : '',
-              done.skipped ? `Skipped ${done.skipped} email${done.skipped === 1 ? '' : 's'} that ${done.skipped === 1 ? 'wasn\'t a receipt or was' : 'weren\'t receipts or were'} already saved.` : '',
             ].filter(Boolean).join(' ')}
           </p>
-        )}
+        ) : null}
         {waiting.map(([id, v]) => (
           <div key={id} className="email-row">
-            <div className="grow">
-              <div className="name">{v.res?.store || storeFromSubject(v.m?.subject) || 'Emailed receipt'}</div>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <FitText className="name" lines={2}>{v.res?.store || storeFromSubject(v.m?.subject) || v.m?.subject || 'Emailed receipt'}</FitText>
               <div className="meta">
-                {v.status === 'reading' ? 'Reading…' : v.status === 'error' ? `Couldn't read it. ${v.error}` : `${plural(v.plan.lines.length, 'item')} · ${v.plan.weak} best guess${v.plan.weak === 1 ? '' : 'es'} to check`}
+                {v.status === 'reading' ? 'Reading…'
+                  : v.status === 'error' ? `Couldn't read it. ${v.error}`
+                  : v.why === 'dup' ? 'Looks already saved'
+                  : v.pulled && !v.res?.isReceipt ? `Pulled back${v.plan.lines.length ? ` · ${plural(v.plan.lines.length, 'item')}` : ' · no items found'}`
+                  : `${plural(v.plan.lines.length, 'item')}${v.plan.weak ? ` · ${v.plan.weak} best guess${v.plan.weak === 1 ? '' : 'es'} to check` : ''}`}
+                {v.m?.date ? ` · emailed\u00a0${fmtDate(v.m.date).replace(/ /g, '\u00a0')}` : ''}
               </div>
             </div>
-            {v.status === 'review' && <button type="button" className="btn primary" onClick={() => openReview(id)}>Check</button>}
-            {(v.status === 'review' || v.status === 'error') && <button type="button" className="btn" onClick={() => finish(id, false)}>Dismiss</button>}
+            {['review', 'error'].includes(v.status) && (
+              <div className="email-acts">
+                {v.status === 'review' && <button type="button" className={`btn${v.why ? '' : ' primary'}`} onClick={() => openReview(id)}>Include</button>}
+                <button type="button" className="btn" onClick={() => finish(id, false)}>Exclude</button>
+              </div>
+            )}
           </div>
         ))}
         {nothingYet && <p className="small">No emailed receipts waiting.</p>}
+        {skipped.length > 0 && (
+          <details className="email-how email-skipped">
+            <summary>Skipped {plural(skipped.length, 'email')} that {skipped.length === 1 ? "isn't a receipt" : "aren't receipts"}</summary>
+            <p className="tiny muted">Tap Pull back on any that is a receipt.</p>
+            {skipped.map(({ m, by }) => (
+              <div key={m.id} className="email-row">
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <FitText className="name" lines={2}>{m.subject || 'No subject'}</FitText>
+                  <div className="meta">{sender(m.from)}{m.date ? ` · emailed\u00a0${fmtDate(m.date).replace(/ /g, '\u00a0')}` : ''}{m.tooBig?.length ? ' · photo too large to send, add it with Add a receipt' : by === 'ai' ? ' · read, no receipt found' : ''}</div>
+                </div>
+                <div className="email-acts">
+                  <button type="button" className="btn" onClick={() => pullBack(m)}>Pull back</button>
+                </div>
+              </div>
+            ))}
+            <button type="button" className="btn block" style={{ marginTop: 8 }} onClick={clearSkipped}>Clear skipped emails</button>
+          </details>
+        )}
         <details className="email-how">
           <summary>How to send receipts here</summary>
           <ol className="small">
-            <li>Forward a receipt or order email to <strong>{INBOX_ADDRESS}</strong>{inbox.email ? <> from <strong>{inbox.email}</strong>, the address you sign in with</> : ' from the address you sign in with'}.</li>
+            <li>Forward a receipt or order email to:
+              {/* Each address sits on its own line at the largest size that fits, never split or cut. */}
+              <FitText className="inbox-addr" lines={1} min={0.6}>{INBOX_ADDRESS}</FitText>
+              {inbox.email ? <>Send it from the address you sign in with:<FitText as="span" className="inbox-addr" lines={1} min={0.6}>{inbox.email}</FitText></> : 'Send it from the address you sign in with.'}</li>
             <li>To skip forwarding by hand, set up a Gmail filter that forwards order emails there.</li>
-            <li>Within about 15 minutes, open this tab. Items that clearly match your list are checked off for you. Anything the app isn't sure about waits here for your OK.</li>
+            <li>A photo of a paper receipt can be attached to the email too.</li>
+            <li>Within about 5 minutes, open this tab. Each email it finds waits here: tap Include to check it and add it to the record, or Exclude to drop it. Nothing is added without you.</li>
           </ol>
-          <p className="tiny muted">Paper receipts from the store don't come by email, so snap those above.</p>
           {!inbox.loading && inbox.configured === false && <p className="tiny muted">The inbox isn't switched on yet.</p>}
         </details>
       </div>
@@ -472,14 +518,15 @@ function Inventory({ purchases }) {
 
 function ReceiptRow({ r, picking, picked, onHold, onOpen, onToggle }) {
   const hold = useHold(onHold);
+  const rowRef = useStackPrice();
   return (
-    <div className={`item holdable${picked ? ' selected' : ''}`} onClick={onOpen} {...hold} tabIndex={0}
+    <div ref={rowRef} className={`item holdable${picked ? ' selected' : ''}`} onClick={onOpen} {...hold} tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); else if (e.key === ' ' && picking) { e.preventDefault(); onToggle(); } }}
       aria-label={`${r.store || 'Receipt'}${picked ? ', selected' : ''}`}>
       {picking && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
-      <div className="grow">
-        <div className="name">{r.store || 'Receipt'}</div>
-        <div className="meta">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')} · {r.matched} matched to your list · {r.source === 'email' ? 'emailed' : r.uploadedByName}</div>
+      <div className="grow" style={{ minWidth: 0 }}>
+        <FitText className="name" lines={2}>{r.store || 'Receipt'}</FitText>
+        <FitText className="meta-line">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')} · {r.matched} matched to your list · {r.source === 'email' ? 'emailed' : r.uploadedByName}</FitText>
       </div>
       <div className="price">{fmtMoney(r.total)}</div>
     </div>

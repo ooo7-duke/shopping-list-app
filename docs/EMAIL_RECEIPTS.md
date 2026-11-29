@@ -7,7 +7,7 @@ list, and asks before it counts a weaker guess as bought.
 ## How it works
 
 1. A Google Apps Script inside loye10shopping@gmail.com (`docs/apps-script/receipts-forwarder.gs`)
-   runs every 15 minutes. It sends each new inbox message to the app and labels it
+   runs every 5 minutes. It sends each new inbox message to the app and labels it
    `sent-to-app`. It never deletes mail and never changes read or unread.
 2. The Netlify function `receipts-inbox` keeps each message under the address of the person who
    forwarded it. Only a signed-in member with that Google address can see it. Mail from anyone
