@@ -730,3 +730,22 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .hist-list li:first-child { border-top: 0; padding-top: 2px; }
 .hist-list .hist-main { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
 .hist-list .hist-main strong { margin-left: auto; }
+
+/* Starting a list: two large choices anyone can read and tap, then one button. */
+.start-list h2 { margin-bottom: 2px; }
+.choice-tiles { display: grid; gap: 10px; }
+.choice-tile {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 12px 14px;
+  text-align: left; background: var(--card); border: 2px solid var(--line); border-radius: var(--radius);
+  color: var(--bb-ink); cursor: pointer;
+}
+.choice-tile svg { flex: none; color: var(--bb); }
+.choice-tile[aria-checked='true'] { border-color: var(--bb); background: var(--bb-soft); box-shadow: inset 0 0 0 1px var(--bb); }
+.choice-tile:focus-visible { outline: 3px solid var(--bb); outline-offset: 2px; }
+.choice-text { display: block; min-width: 0; }
+.choice-label { display: block; font-weight: 700; font-size: 1.05rem; color: var(--bb); }
+.choice-note { display: block; font-size: 0.9rem; color: var(--muted); }
+.start-btn { min-height: 52px; font-size: 1.05rem; }
+.join-hint { text-align: center; padding: 0 8px; }
+.signin .card.start-list { text-align: left; padding: 18px 16px; }
+@media (max-width: 400px) { .signin { padding: 16px; } .signin .card { padding: 22px 16px; } }
