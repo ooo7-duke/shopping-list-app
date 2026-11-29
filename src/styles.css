@@ -753,3 +753,16 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 /* "Google Gemini AI reads the photo." under each place that sends something to the AI. */
 .ai-note { margin: 8px 0 0; text-align: center; }
 .ai-note a { color: inherit; text-decoration: underline; white-space: nowrap; }
+
+/* Heads-up message */
+.headsup-bar { align-items: center; gap: 8px; margin: 4px 0; }
+.small-btn { min-height: 36px; padding: 0 10px; font-size: 0.9rem; }
+.headsup-list { max-height: 36vh; overflow-y: auto; margin: 0 -10px; }
+.headsup-opt { align-items: center; }
+.headsup-name { min-width: 0; overflow-wrap: break-word; word-break: normal; hyphens: none; }
+.headsup-age { flex: none; white-space: nowrap; }
+.headsup-preview { margin: 12px 0 0; padding: 10px 12px; max-height: 22vh; overflow: auto; white-space: pre-wrap; overflow-wrap: break-word; font: inherit; font-size: 0.9rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.headsup-actions { gap: 10px; margin-top: 12px; }
+.headsup-actions .btn { justify-content: center; text-decoration: none; }
+.btn.disabled { opacity: 0.55; pointer-events: none; }
+.item .meta .added { white-space: nowrap; }

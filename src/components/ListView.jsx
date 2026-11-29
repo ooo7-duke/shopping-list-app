@@ -7,6 +7,7 @@ import ItemSheet from './ItemSheet.jsx';
 import { isOnList, isRecentlyBought, takeBackOps, markBought, snoozeUntil, takeOffList, putOnList, estimate } from '../data/actions.js';
 import Sheet from './Sheet.jsx';
 import SnoozePicker from './SnoozePicker.jsx';
+import HeadsUpSheet from './HeadsUpSheet.jsx';
 import { lastPurchaseMap, lastBuy } from '../lib/history.js';
 import { describePrediction, DAY } from '../lib/predict.js';
 import { can, DEMO_MODE } from '../lib/config.js';
@@ -25,7 +26,8 @@ const LOW_LIMIT = 6; // chips shown before "Show all"
 const SORT_PASS = 2; // 2: Electronics became its own type, and Other became a last resort
 
 export default function ListView() {
-  const { ctx, items, purchases, predictions, role, account, showToast, backend } = useApp();
+  const { ctx, items, purchases, predictions, role, account, showToast, backend, user } = useApp();
+  const [headsUp, setHeadsUp] = useState(false);
   const [groupBy, setGroupBy] = useState(() => localStorage.getItem(GROUP_KEY) || 'category');
   const [openId, setOpenId] = useState(null);
   const [openFocus, setOpenFocus] = useState(null);
@@ -245,7 +247,7 @@ export default function ListView() {
   // screen shows items, not a row of buttons.
   const [menuOpen, setMenuOpen] = useState(false);
   const allFolded = groups.length > 0 && groups.every(([n]) => folded.has(foldId(n)));
-  const hasListMenu = groups.length > 2 || (editor && shown.length > 0);
+  const hasListMenu = onList.length > 0 || groups.length > 2;
   async function clearAll() {
     const list = shown.filter((it) => it.status !== 'ordered');
     setClearAsk(false);
@@ -339,6 +341,11 @@ export default function ListView() {
       {menuOpen && (
         <Sheet title="List options" onClose={() => setMenuOpen(false)}>
           <div className="settings-list">
+            {onList.length > 0 && (
+              <button type="button" className="settings-row" onClick={() => { setMenuOpen(false); setHeadsUp(true); }}>
+                <span className="grow"><span className="settings-label">Send a heads-up</span><span className="small muted">Text or WhatsApp someone what's needed</span></span>
+              </button>
+            )}
             {groups.length > 2 && (allFolded
               ? <button type="button" className="settings-row" onClick={() => { saveFolded(new Set([...folded].filter((f) => !groups.some(([n]) => f === foldId(n))))); setMenuOpen(false); }}><span className="settings-label">Open all groups</span></button>
               : <button type="button" className="settings-row" onClick={() => { saveFolded(new Set([...folded, ...groups.map(([n]) => foldId(n))])); setMenuOpen(false); }}><span className="settings-label">Fold all groups</span></button>)}
@@ -350,6 +357,8 @@ export default function ListView() {
           </div>
         </Sheet>
       )}
+
+      {headsUp && <HeadsUpSheet items={onList} user={user} accountId={ctx.accountId} showToast={showToast} onClose={() => setHeadsUp(false)} />}
 
       {clearAsk && (
         <Sheet title={activeFilter.size ? `Clear these ${shown.length} items?` : 'Clear the whole list?'} onClose={() => setClearAsk(false)}>

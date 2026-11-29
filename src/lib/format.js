@@ -11,6 +11,20 @@ export function fmtDate(ms, { withYear = false } = {}) {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(withYear || !sameYear ? { year: 'numeric' } : {}) });
 }
 
+// How long ago an item went on the list: "Added today", "Added 3 days ago", "Added Nov 20".
+// Counts calendar days in the viewer's time zone. Returns '' when the date is missing.
+export function fmtAdded(at, now = Date.now()) {
+  if (!at) return '';
+  const day = (ms) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const days = Math.round((day(now) - day(at)) / 86400000);
+  if (days <= 0) return 'Added today';
+  if (days === 1) return 'Added yesterday';
+  if (days < 7) return `Added ${days} days ago`;
+  const d = new Date(at);
+  const sameYear = d.getFullYear() === new Date(now).getFullYear();
+  return `Added ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })}`;
+}
+
 export function fmtDateLong(ms) {
   return ms ? new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
 }

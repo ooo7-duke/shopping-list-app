@@ -977,3 +977,46 @@ describe('daily AI read limit', () => {
     expect(aiCapMessage(new Date(2026, 10, 30, 8, 5).getTime(), morning)).toBe("You've reached today's limit of 30 AI reads. More are available after 8:05 AM tomorrow.");
   });
 });
+
+import { fmtAdded } from './format.js';
+import { headsUpText, newSince, whatsAppUrl, smsUrl, HEADS_UP_MAX_LINES } from './headsUp.js';
+describe('item added date', () => {
+  const now = new Date(2026, 10, 29, 15, 0).getTime();
+  it('counts calendar days', () => {
+    expect(fmtAdded(now - 3600e3, now)).toBe('Added today');
+    expect(fmtAdded(new Date(2026, 10, 28, 23, 30).getTime(), now)).toBe('Added yesterday');
+    expect(fmtAdded(new Date(2026, 10, 26, 9).getTime(), now)).toBe('Added 3 days ago');
+    expect(fmtAdded(new Date(2026, 10, 20, 9).getTime(), now)).toBe('Added Nov 20');
+    expect(fmtAdded(new Date(2025, 11, 20, 9).getTime(), now)).toBe('Added Dec 20, 2025');
+  });
+  it('shows nothing without a date', () => {
+    expect(fmtAdded(undefined, now)).toBe('');
+    expect(fmtAdded(0, now)).toBe('');
+  });
+});
+describe('heads-up message', () => {
+  const now = 1_800_000_000_000;
+  const it1 = { id: 'a', name: 'Milk', qty: 1, unit: 'gal', store: 'Giant', addedAt: now - 3600e3, addedBy: 'me' };
+  const it2 = { id: 'b', name: 'Bread', qty: 1, addedAt: now - 7200e3, addedBy: 'wife' };
+  const it3 = { id: 'c', name: 'Eggs', qty: 2, addedAt: now - 3 * 86400000, addedBy: 'me' };
+  it('lists the items with quantity and store', () => {
+    const t = headsUpText([it1, it2], 'https://x.test');
+    expect(t).toBe('Heads-up: we need 2 things from the store. Could you grab them on your way home?\n- Milk (1 gal, Giant)\n- Bread\nThe full list: https://x.test');
+    expect(headsUpText([it3], '')).toBe('Heads-up: we need 1 thing from the store. Could you grab it on your way home?\n- Eggs (×2)');
+  });
+  it('caps a long list', () => {
+    const many = Array.from({ length: HEADS_UP_MAX_LINES + 4 }, (_, k) => ({ id: String(k), name: `Item ${k}`, qty: 1 }));
+    const t = headsUpText(many, '');
+    expect(t.split('\n').length).toBe(HEADS_UP_MAX_LINES + 2);
+    expect(t).toMatch(/- and 4 more$/);
+  });
+  it('picks what this person added since the last heads-up, within a day', () => {
+    expect(newSince([it1, it2, it3], 'me', 0, now).map((i) => i.id)).toEqual(['a']);
+    expect(newSince([it1, it2, it3], 'me', now - 1800e3, now)).toEqual([]);
+    expect(newSince([it1, it2, it3], 'wife', 0, now).map((i) => i.id)).toEqual(['b']);
+  });
+  it('builds links that open the apps with the message filled in', () => {
+    expect(whatsAppUrl('a & b\nc')).toBe('https://wa.me/?text=a%20%26%20b%0Ac');
+    expect(smsUrl('a & b')).toBe('sms:?&body=a%20%26%20b');
+  });
+});

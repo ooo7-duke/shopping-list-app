@@ -34,9 +34,9 @@ function buildSeed() {
   for (let k = 1; k < 6; k++) buy(a, now - k * 9 * DAY);
   items[a].lastPurchasedAt = now - 9 * DAY;
   mk('Supercalifragilisticexpialidociousproductnamewithoutspaces', { store: STORE, lastPrice: 9999.99, category: 'Pantry' });
-  mk('Milk', { category: 'Meat, dairy & eggs', lastPrice: 3.69, unit: 'gal' });
-  mk('Bread', { category: 'Pantry' });
-  for (let k = 0; k < 6; k++) mk(`Everyday item number ${k + 1} with a fairly long name`, { category: ['Produce', 'Pantry', 'Frozen'][k % 3], store: ['Walmart', 'Target', 'Amazon'][k % 3] });
+  mk('Milk', { category: 'Meat, dairy & eggs', lastPrice: 3.69, unit: 'gal', addedAt: now - 600e3 });
+  mk('Bread', { category: 'Pantry', addedAt: now - DAY, addedByName: 'A family member with a long name' });
+  for (let k = 0; k < 6; k++) mk(`Everyday item number ${k + 1} with a fairly long name`, { category: ['Produce', 'Pantry', 'Frozen'][k % 3], store: ['Walmart', 'Target', 'Amazon'][k % 3], addedAt: now - (k + 2) * DAY - 3600e3, ...(k === 5 ? { addedAt: undefined } : {}) });
   const g1 = mk('Organic free-range brown eggs, extra large, two dozen pack', { status: 'stocked', lastPrice: 1234.5, photo: photo(1200, 800, 'EGGS') });
   buy(g1, now - 3600e3); items[g1].lastPurchasedAt = now - 3600e3;
   const g2 = mk('Bananas', { status: 'stocked' }); buy(g2, now - 1800e3); items[g2].lastPurchasedAt = now - 1800e3;
