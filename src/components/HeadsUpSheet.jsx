@@ -98,7 +98,7 @@ export default function HeadsUpSheet({ items, onClose, showToast }) {
         </div>
         {person && (
           <div className="row sendto-who">
-            <span className="small muted grow">{fmtPhone(person.phone)}{to === ONCE ? ' · this time only' : ''}</span>
+            <span className="small muted grow"><span className="sendto-num">{fmtPhone(person.phone)}</span>{to === ONCE ? ' · this time only' : ''}</span>
             {to !== ONCE && <button type="button" className="link-btn" onClick={() => removePerson(person)}>Remove</button>}
           </div>
         )}
