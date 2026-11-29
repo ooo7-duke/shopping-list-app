@@ -13,6 +13,7 @@ export default function AccountSheet({ onClose }) {
   const [email, setEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('editor');
   const [creating, setCreating] = useState(false);
+  const [removing, setRemoving] = useState(null);
   const [inviting, setInviting] = useState(false);
   const owner = can(role, 'members');
 
@@ -56,17 +57,25 @@ export default function AccountSheet({ onClose }) {
         <div className="card people-card" style={{ background: '#fff' }}>
           <h3 style={{ marginBottom: 4 }}>People</h3>
           {members.map(([uid, m]) => (
-            <div key={uid} className="row member-row" style={{ minHeight: 48 }}>
+            <div key={uid} className={`row member-row${removing === uid ? ' confirming' : ''}`} style={{ minHeight: 48 }}>
               <div className="avatar">{initials(m.name)}</div>
               <div className="grow"><div className="ellipsis">{m.name}{uid === user.uid ? ' (you)' : ''}</div><div className="small muted ellipsis">{m.email}</div></div>
               {owner && uid !== user.uid ? (
-                <div className="row member-actions">
-                  <select className="role-select" value={m.role} onChange={(e) => backend.updateAccount(account.id, { [`members.${uid}`]: { ...m, role: e.target.value } })} aria-label={`Role for ${m.name}`}>
-                    {Object.entries(ROLES).filter(([k, r]) => !r.legacy || k === m.role).map(([k, r]) => <option key={k} value={k}>{r.label}</option>)}
-                  </select>
-                  <button type="button" className="row-meta action danger" onClick={() => backend.removeMember(account, uid)}>Remove</button>
-                </div>
+                <select className="role-select" value={m.role} onChange={(e) => {
+                  if (e.target.value === '__remove') { setRemoving(uid); return; }
+                  backend.updateAccount(account.id, { [`members.${uid}`]: { ...m, role: e.target.value } });
+                }} aria-label={`Role for ${m.name}`}>
+                  {Object.entries(ROLES).filter(([k, r]) => !r.legacy || k === m.role).map(([k, r]) => <option key={k} value={k}>{r.label}</option>)}
+                  <option value="__remove">Remove from list</option>
+                </select>
               ) : <span className="row-meta">{ROLES[m.role]?.label}</span>}
+              {removing === uid && (
+                <div className="member-confirm" role="group" aria-label={`Remove ${m.name}`}>
+                  <div className="small muted">They will lose access to this list.</div>
+                  <button type="button" className="row-meta action" onClick={() => setRemoving(null)}>Keep</button>
+                  <button type="button" className="row-meta action danger" onClick={async () => { setRemoving(null); await backend.removeMember(account, uid); }}>Remove</button>
+                </div>
+              )}
             </div>
           ))}
           {invites.map((iv) => (
