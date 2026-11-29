@@ -333,12 +333,14 @@ table.data td.num, table.data th.num { text-align: right; }
 .item .history button.chip { font-size: 0.85rem; }
 .item .history .chip { font-size: 0.8rem; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.price-list { display: grid; grid-template-columns: auto minmax(4rem, 1fr); grid-auto-flow: row dense; align-items: center; gap: 8px; }
-.price-line { display: contents; }
-.price-line > :first-child { grid-column: 1; justify-self: start; }
-.price-line > .grow { grid-column: 1 / -1; margin-top: -4px; }
+.price-list { display: flex; flex-direction: column; gap: 8px; container-type: inline-size; }
+.price-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; }
+.price-line > :first-child { flex: 0 0 auto; width: max-content; max-width: 100%; }
+.price-line > .grow { flex: 1 0 100%; order: 2; }
 .price-line > .grow:empty { display: none; }
-.price-line > .price-input { grid-column: 2; width: 100%; min-width: 0; }
+.price-line > .price-input { flex: 1 1 4.5rem; min-width: 4.5rem; width: auto; order: 1; }
+/* When the card is too narrow for the longest store name and a price box side by side, every price box goes under its store, so the rows stay alike. */
+@container (max-width: 13rem) { .price-line > .price-input { flex-basis: 100%; } }
 .price-line a.chip { min-height: 44px; display: inline-flex; align-items: center; padding: 4px 12px; text-decoration: none; font-weight: 600; white-space: normal; border-radius: 14px; line-height: 1.25; }
 .price-input { width: 104px; text-align: right; }
 
