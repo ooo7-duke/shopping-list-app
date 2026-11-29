@@ -3,6 +3,7 @@
 // so the page stays thin and the tests can check the arithmetic.
 import { DEMO_MODE } from './config.js';
 import { generateJSON } from './ai.js';
+import { takeAiRead } from './aiCap.js';
 import { fmtMoney } from './format.js';
 
 export const EXPENSE_CATEGORIES = [
@@ -337,12 +338,14 @@ async function schema() {
 }
 
 export async function extractExpense(dataUrl, app) {
+  await takeAiRead(app);
   if (DEMO_MODE) return demoRead('photo');
   const parsed = await generateJSON(app, { schema: await schema(), temperature: 0.1 }, [PROMPT, { inlineData: { mimeType: 'image/jpeg', data: dataUrl.split(',')[1] } }]);
   return normalizeRead(parsed);
 }
 
 export async function extractExpenseText({ subject = '', text = '', pdfs = [], id = '' }, app) {
+  await takeAiRead(app);
   if (DEMO_MODE) return demoRead(id);
   const parts = [PROMPT, `EMAIL SUBJECT: ${subject}\n\nEMAIL TEXT:\n${String(text).slice(0, 40000)}`];
   for (const p of pdfs.slice(0, 2)) parts.push({ inlineData: { mimeType: p.type || 'application/pdf', data: p.data } });

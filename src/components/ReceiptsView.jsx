@@ -109,7 +109,7 @@ export default function ReceiptsView() {
         tax: res?.tax ?? null,
         image, lines, qr,
       });
-      if (readError) showToast("Couldn't read the printed lines, but the QR code was read.");
+      if (readError) showToast(readError.code === 'ai-cap' ? `${aiErrorMessage(readError)} The QR code was read.` : "Couldn't read the printed lines, but the QR code was read.");
     } catch (e) {
       console.error(e);
       showToast(aiErrorMessage(e, 'Receipt reading'));
@@ -386,6 +386,7 @@ function EmailedReceipts() {
       if (!keep && !looksLikeReceipt(m)) { aside.push({ m, by: 'words' }); continue; }
       if (!keep && !notTravel.includes(m.id) && emailTrip(m, latest.current.expenseTrips, latest.current.expenses)) { out.travel++; continue; }
       const r = await readOne(m, keep);
+      if (r === 'cap') break; // the rest wait in the inbox until more reads are available
       if (r === 'other') aside.push({ m, by: 'ai' });
       else if (r === 'found') out.found++;
     }
@@ -413,7 +414,7 @@ function EmailedReceipts() {
     } catch (e) {
       console.error(e);
       setOne(m.id, { status: 'error', m, error: aiErrorMessage(e, 'Receipt reading') });
-      return 'error';
+      return e?.code === 'ai-cap' ? 'cap' : 'error';
     }
   }
 

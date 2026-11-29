@@ -1,3 +1,4 @@
+import { aiCapMessage } from './aiCap.js';
 // Plain-words message for a failed read or write, so problems never fail silently.
 export function saveErrorMessage(e, action = 'save that') {
   const code = String(e?.code || '').replace(/^firestore\//, '');
@@ -30,6 +31,7 @@ export function aiErrorDetail(e) {
 // `what` names the feature, like "Receipt reading" or "Photo reading". It goes by the error
 // code and the HTTP status, not by the request address, which every AI error contains.
 export function aiErrorMessage(e, what = 'Receipt reading') {
+  if (e?.code === 'ai-cap') return aiCapMessage(e.resetAt);
   const code = String(e?.code || '').replace(/^(ai|vertexAI)\//, '');
   const status = Number(e?.customErrorData?.status) || Number((String(e?.message || '').match(/\[(\d{3})\b/) || [])[1]) || 0;
   const text = String(e?.message || '').toLowerCase();

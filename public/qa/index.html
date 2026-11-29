@@ -245,13 +245,15 @@ if (q.get('seed') === '1') { localStorage.setItem('sla-demo-v3', JSON.stringify(
 // First run: signed in with no list yet, as a new person sees it. ?start=organization is passed to the app.
 if (q.get('fresh') === '1') { localStorage.setItem('sla-demo-v3', JSON.stringify({ signedIn: true, accounts: {}, data: {}, invites: {} })); q.delete('fresh'); history.replaceState(null, '', '?' + q); }
 if (q.get('signedout') === '1') { const s = JSON.parse(localStorage.getItem('sla-demo-v3') || '{}'); if (s.accounts) { s.signedIn = false; localStorage.setItem('sla-demo-v3', JSON.stringify(s)); } q.delete('signedout'); history.replaceState(null, '', '?' + q); }
-if (q.get('clear') === '1') { ['sla-demo-v3', 'sla-demo-inbox', 'sla-email-reads', 'sla-email-reads-2', 'sla-not-travel', 'sla-email-kept'].forEach((k) => localStorage.removeItem(k)); q.delete('clear'); history.replaceState(null, '', '?' + q); }
+// Today's AI limit already reached, so the message can be checked without 20 real reads.
+if (q.get('aicap') === 'full') { localStorage.setItem('sla-ai-reads', JSON.stringify({ start: Date.now(), count: 20 })); q.delete('aicap'); history.replaceState(null, '', '?' + q); }
+if (q.get('clear') === '1') { ['sla-demo-v3', 'sla-demo-inbox', 'sla-email-reads', 'sla-email-reads-2', 'sla-not-travel', 'sla-email-kept', 'sla-ai-reads'].forEach((k) => localStorage.removeItem(k)); q.delete('clear'); history.replaceState(null, '', '?' + q); }
 const link = (label, patch, on) => { const p = new URLSearchParams(q); for (const [k, v] of Object.entries(patch)) p.set(k, v); return `<a href="?${p}" class="${on ? 'on' : ''}">${label}</a>`; };
 const tabs = ['list', 'trips', 'receipts', 'insights', 'expenses'];
 document.getElementById('bar').innerHTML =
   [320, 360, 390, 412].map((x) => link(String(x), { w: x }, w === x)).join('') + link('normal text', { big: 0 }, !big) + link('large text', { big: 1 }, big) +
   tabs.map((t) => link(t, { hash: t }, t === hash)).join('') +
-  link('first run', { fresh: 1 }) + link('load test data', { seed: 1 }) + link('clear test data', { clear: 1 }) + '<button id="chk" type="button">Check this screen</button><button id="sweep" type="button">Sweep all fields</button>';
+  link('first run', { fresh: 1 }) + link('load test data', { seed: 1 }) + link('AI limit reached', { aicap: 'full' }) + link('clear test data', { clear: 1 }) + '<button id="chk" type="button">Check this screen</button><button id="sweep" type="button">Sweep all fields</button>';
 const f = document.getElementById('f');
 f.width = w; f.height = h; f.style.width = w + 'px'; f.style.height = h + 'px';
 const errs = [];

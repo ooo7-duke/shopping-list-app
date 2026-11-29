@@ -949,3 +949,31 @@ describe('emailed receipts: only mail Gmail proves came from the household', () 
     expect(gs.canonicalEmail('Jo.Lee+shop@GoogleMail.com')).toBe('jolee@gmail.com');
   });
 });
+
+import { decideAiRead, flipped, aiCapMessage, AI_DAILY_LIMIT, AI_WINDOW_MS } from './aiCap.js';
+describe('daily AI read limit', () => {
+  const now = Date.UTC(2026, 10, 29, 15, 0);
+  it('starts a new 24 hours when there is no record or the last one ended', () => {
+    expect(decideAiRead(null, now).action).toBe('reset');
+    expect(decideAiRead({ start: now - AI_WINDOW_MS, count: 20 }, now).action).toBe('reset');
+  });
+  it('counts one more read inside the 24 hours', () => {
+    expect(decideAiRead({ start: now - 3600e3, count: 5 }, now)).toEqual({ action: 'add', count: 6 });
+    expect(decideAiRead({ start: now - 3600e3, count: 19 }, now)).toEqual({ action: 'add', count: 20 });
+  });
+  it('stops at 20 and says when more reads open up', () => {
+    const d = decideAiRead({ start: now - 3600e3, count: AI_DAILY_LIMIT }, now);
+    expect(d).toEqual({ action: 'full', resetAt: now - 3600e3 + AI_WINDOW_MS });
+  });
+  it('tries the other choice when the clocks disagree', () => {
+    expect(flipped({ action: 'add', count: 3 }, { start: now, count: 2 })).toEqual({ action: 'reset' });
+    expect(flipped({ action: 'reset' }, { start: now, count: 2 })).toEqual({ action: 'add', count: 3 });
+    expect(flipped({ action: 'reset' }, { start: now, count: 20 }).action).toBe('full');
+  });
+  it('words the limit plainly', () => {
+    const later = new Date(2026, 10, 29, 15, 30).getTime();
+    const morning = new Date(2026, 10, 29, 9, 0).getTime();
+    expect(aiCapMessage(later, morning)).toBe("You've reached today's limit of 20 AI reads. More are available after 3:30 PM.");
+    expect(aiCapMessage(new Date(2026, 10, 30, 8, 5).getTime(), morning)).toBe("You've reached today's limit of 20 AI reads. More are available after 8:05 AM tomorrow.");
+  });
+});
