@@ -1,4 +1,4 @@
-// Daily limit on AI reads: each signed-in person may have Gemini read up to 20 receipts, PDFs,
+// Daily limit on AI reads: each signed-in person may have Gemini read up to 30 receipts, PDFs,
 // trip receipts, emailed receipts or product photos in any 24 hours. Gemini's free tier is
 // shared by everyone using the app, so one busy person (or a shared link) can't use it all up.
 // The count lives in Firestore at aiUsage/{uid}, and the Firestore rules refuse any write that
@@ -6,7 +6,7 @@
 // only names, in small batches, and the list must keep working when the limit is reached.
 import { DEMO_MODE } from './config.js';
 
-export const AI_DAILY_LIMIT = 20;
+export const AI_DAILY_LIMIT = 30;
 export const AI_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DEMO_KEY = 'sla-ai-reads';
 

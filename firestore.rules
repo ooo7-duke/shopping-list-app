@@ -99,7 +99,7 @@ service cloud.firestore {
         && coll in ['expenseTrips', 'expenses', 'expenseImages'];
     }
 
-    // AI reads: each person may have Gemini read up to 20 receipts, PDFs or product photos in any
+    // AI reads: each person may have Gemini read up to 30 receipts, PDFs or product photos in any
     // 24 hours (see src/lib/aiCap.js). Only the person can see their count. A new 24 hours can
     // start only after the last one has ended, the count can only go up by one, never past 20,
     // and the record can't be deleted, so the limit can't be reset early.
@@ -117,7 +117,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['start', 'count'])
           && request.resource.data.start == resource.data.start
           && request.resource.data.count == resource.data.count + 1
-          && request.resource.data.count <= 20));
+          && request.resource.data.count <= 30));
     }
 
     match /invites/{inviteId} {
