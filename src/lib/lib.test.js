@@ -979,7 +979,7 @@ describe('daily AI read limit', () => {
 });
 
 import { fmtAdded } from './format.js';
-import { headsUpText, newSince, whatsAppUrl, smsUrl, HEADS_UP_MAX_LINES } from './headsUp.js';
+import { headsUpText, whatsAppUrl, smsUrl, HEADS_UP_MAX_LINES } from './headsUp.js';
 describe('item added date', () => {
   const now = new Date(2026, 10, 29, 15, 0).getTime();
   it('counts calendar days', () => {
@@ -1009,11 +1009,6 @@ describe('heads-up message', () => {
     const t = headsUpText(many, '');
     expect(t.split('\n').length).toBe(HEADS_UP_MAX_LINES + 2);
     expect(t).toMatch(/- and 4 more$/);
-  });
-  it('picks what this person added since the last heads-up, within a day', () => {
-    expect(newSince([it1, it2, it3], 'me', 0, now).map((i) => i.id)).toEqual(['a']);
-    expect(newSince([it1, it2, it3], 'me', now - 1800e3, now)).toEqual([]);
-    expect(newSince([it1, it2, it3], 'wife', 0, now).map((i) => i.id)).toEqual(['b']);
   });
   it('builds links that open the apps with the message filled in', () => {
     expect(whatsAppUrl('a & b\nc')).toBe('https://wa.me/?text=a%20%26%20b%0Ac');

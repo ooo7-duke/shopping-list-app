@@ -14,7 +14,7 @@ import { can, DEMO_MODE } from '../lib/config.js';
 import { classifyNames } from '../lib/classify.js';
 import { fmtMoney } from '../lib/format.js';
 import { saveErrorMessage } from '../lib/errors.js';
-import { TrashIcon, MoreIcon } from './Icons.jsx';
+import { TrashIcon, MoreIcon, SendIcon } from './Icons.jsx';
 import { usePick, PickHeader, PickBar, ConfirmDelete, plural } from './Pick.jsx';
 import { sharedThemes } from '../lib/themes.js';
 import { guessCategory, HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
@@ -26,7 +26,7 @@ const LOW_LIMIT = 6; // chips shown before "Show all"
 const SORT_PASS = 2; // 2: Electronics became its own type, and Other became a last resort
 
 export default function ListView() {
-  const { ctx, items, purchases, predictions, role, account, showToast, backend, user } = useApp();
+  const { ctx, items, purchases, predictions, role, account, showToast, backend } = useApp();
   const [headsUp, setHeadsUp] = useState(false);
   const [groupBy, setGroupBy] = useState(() => localStorage.getItem(GROUP_KEY) || 'category');
   const [openId, setOpenId] = useState(null);
@@ -247,7 +247,7 @@ export default function ListView() {
   // screen shows items, not a row of buttons.
   const [menuOpen, setMenuOpen] = useState(false);
   const allFolded = groups.length > 0 && groups.every(([n]) => folded.has(foldId(n)));
-  const hasListMenu = onList.length > 0 || groups.length > 2;
+  const hasListMenu = groups.length > 2 || (editor && shown.length > 0);
   async function clearAll() {
     const list = shown.filter((it) => it.status !== 'ordered');
     setClearAsk(false);
@@ -295,6 +295,9 @@ export default function ListView() {
             <h2>{activeFilter.size ? `${shown.length} of ${onList.length} items` : `${onList.length} item${onList.length === 1 ? '' : 's'} to get`}</h2>
             {total > 0 && editor && <div className="small muted">About {fmtMoney(total)} at last prices</div>}
           </div>
+          {!listPick.on && (
+            <button type="button" className="icon-btn list-send" aria-label="Send the list by WhatsApp or text" title="Send the list" aria-haspopup="dialog" onClick={() => setHeadsUp(true)}><SendIcon /></button>
+          )}
           {hasListMenu && !listPick.on && (
             <button type="button" className="icon-btn list-more" aria-label="List options" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}><MoreIcon /></button>
           )}
@@ -341,11 +344,6 @@ export default function ListView() {
       {menuOpen && (
         <Sheet title="List options" onClose={() => setMenuOpen(false)}>
           <div className="settings-list">
-            {onList.length > 0 && (
-              <button type="button" className="settings-row" onClick={() => { setMenuOpen(false); setHeadsUp(true); }}>
-                <span className="grow"><span className="settings-label">Send a heads-up</span><span className="small muted">Text or WhatsApp someone what's needed</span></span>
-              </button>
-            )}
             {groups.length > 2 && (allFolded
               ? <button type="button" className="settings-row" onClick={() => { saveFolded(new Set([...folded].filter((f) => !groups.some(([n]) => f === foldId(n))))); setMenuOpen(false); }}><span className="settings-label">Open all groups</span></button>
               : <button type="button" className="settings-row" onClick={() => { saveFolded(new Set([...folded, ...groups.map(([n]) => foldId(n))])); setMenuOpen(false); }}><span className="settings-label">Fold all groups</span></button>)}
@@ -358,7 +356,7 @@ export default function ListView() {
         </Sheet>
       )}
 
-      {headsUp && <HeadsUpSheet items={onList} user={user} accountId={ctx.accountId} showToast={showToast} onClose={() => setHeadsUp(false)} />}
+      {headsUp && <HeadsUpSheet items={onList} showToast={showToast} onClose={() => setHeadsUp(false)} />}
 
       {clearAsk && (
         <Sheet title={activeFilter.size ? `Clear these ${shown.length} items?` : 'Clear the whole list?'} onClose={() => setClearAsk(false)}>

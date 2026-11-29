@@ -1,22 +1,21 @@
 import { useMemo, useState } from 'react';
 import Sheet from './Sheet.jsx';
 import { fmtQty, fmtAdded } from '../lib/format.js';
-import { headsUpText, whatsAppUrl, smsUrl, lastHeadsUp, rememberHeadsUp, newSince } from '../lib/headsUp.js';
+import { headsUpText, whatsAppUrl, smsUrl } from '../lib/headsUp.js';
 import { APP_NAME } from '../lib/config.js';
 
-// Writes a short message that lists what's needed and opens WhatsApp or the text app with it.
-// The person picks who gets it and taps Send there. No phone numbers are stored.
-export default function HeadsUpSheet({ items, user, accountId, onClose, showToast }) {
-  const since = lastHeadsUp(accountId, user?.uid);
-  const fresh = useMemo(() => new Set(newSince(items, user?.uid, since).map((i) => i.id)), [items, user?.uid, since]);
-  const sorted = useMemo(() => [...items].sort((a, b) => (fresh.has(b.id) - fresh.has(a.id)) || ((b.addedAt || 0) - (a.addedAt || 0))), [items, fresh]);
-  const [picked, setPicked] = useState(() => new Set(fresh.size ? fresh : items.map((i) => i.id)));
+// Writes a short message that lists what's on the list and opens WhatsApp or the text app with it.
+// Every open item starts picked; untick any to leave out. The person picks who gets it and taps
+// Send there. Nothing is sent automatically and no phone numbers are stored.
+export default function HeadsUpSheet({ items, onClose, showToast }) {
+  const sorted = useMemo(() => [...items].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)), [items]);
+  const [picked, setPicked] = useState(() => new Set(items.map((i) => i.id)));
   const chosen = sorted.filter((i) => picked.has(i.id));
   const text = chosen.length ? headsUpText(chosen, location.origin) : '';
   const allOn = picked.size === items.length;
 
   const toggle = (id) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const sent = () => { rememberHeadsUp(accountId, user?.uid); setTimeout(onClose, 300); };
+  const sent = () => setTimeout(onClose, 300);
   async function other() {
     try {
       if (navigator.share) { await navigator.share({ title: APP_NAME, text }); sent(); return; }
@@ -29,8 +28,8 @@ export default function HeadsUpSheet({ items, user, accountId, onClose, showToas
   }
 
   return (
-    <Sheet title="Send a heads-up" onClose={onClose}>
-      <p className="small muted" style={{ marginTop: 0 }}>Pick the items, then choose who gets the message in WhatsApp or your text app. Nothing is sent until you tap Send there.</p>
+    <Sheet title="Send the list" onClose={onClose}>
+      <p className="small muted" style={{ marginTop: 0 }}>Untick anything to leave out, then choose who gets it in WhatsApp or your text app. Nothing is sent until you tap Send there.</p>
       <div className="row headsup-bar">
         <span className="small muted grow">{chosen.length} of {items.length} picked</span>
         <button type="button" className="btn ghost small-btn" onClick={() => setPicked(new Set(allOn ? [] : items.map((i) => i.id)))}>{allOn ? 'Clear all' : 'Pick all'}</button>

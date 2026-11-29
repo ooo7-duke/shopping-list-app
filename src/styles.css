@@ -718,6 +718,7 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
    beneath. Clear all and Fold all live in the menu, not as buttons above the list. */
 .list-head { align-items: center; flex-wrap: wrap; }
 .list-head .list-more { margin: -6px -8px -6px 0; color: var(--muted); }
+.list-head .list-send { margin: -6px 0; color: var(--bb); }
 .list-group-by { flex-basis: 100%; }
 .item .history .best-price { color: var(--bb); font-weight: 600; }
 .facts { margin: 0; }

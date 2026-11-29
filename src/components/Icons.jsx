@@ -21,6 +21,7 @@ export const HomeIcon = I(<><path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" /
 export const BuildingIcon = I(<><rect x="4" y="3" width="16" height="18" rx="1" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>);
 export const BriefcaseIcon = I(<><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 13h18" /></>);
 export const MoreIcon = I(<><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none" /></>);
+export const SendIcon = I(<><path d="M21 3L10 14" /><path d="M21 3l-7 18-4-7-7-4z" /></>);
 export const DownloadIcon = I(<><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></>);
 export const LogoMark = (props) => (
   <svg viewBox="0 0 48 48" aria-hidden="true" {...props}>
