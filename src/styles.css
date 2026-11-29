@@ -673,4 +673,4 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .member-row:not(:has(.member-actions)) { flex-wrap: nowrap; }
 .member-row:not(:has(.member-actions)) > .grow { flex: 1 1 0; }
 .row-meta { min-width: 3.5rem; }
-.role-select { flex: none; width: auto; min-width: 5.25rem; }
+.role-select { flex: none; width: auto; min-width: 5.25rem; text-align: right; text-align-last: right; }
