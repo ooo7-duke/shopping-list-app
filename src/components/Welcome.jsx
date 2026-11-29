@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { CreateAccount } from './AccountSheet.jsx';
 import { LogoMark } from './Icons.jsx';
+import { SiteFooter } from './PageExtras.jsx';
 import { APP_NAME, DEMO_MODE, ROLES } from '../lib/config.js';
 
 function GoogleG() {
@@ -31,6 +32,7 @@ export function SignIn() {
         {err && <p className="small" style={{ color: 'var(--danger)' }}>{err}</p>}
         <p className="small"><a className="link" href="/privacy/" target="_blank" rel="noopener">Privacy policy</a></p>
       </div>
+      <SiteFooter />
     </div>
   );
 }
