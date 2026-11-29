@@ -296,7 +296,7 @@ export default function ListView() {
             {total > 0 && editor && <div className="small muted">About {fmtMoney(total)} at last prices</div>}
           </div>
           {!listPick.on && (
-            <button type="button" className="icon-btn list-send" aria-label="Send the list by WhatsApp or text" title="Send the list" aria-haspopup="dialog" onClick={() => setHeadsUp(true)}><SendIcon /></button>
+            <button type="button" className="list-send" aria-label="Send the list by WhatsApp or text" title="Send the list" aria-haspopup="dialog" onClick={() => setHeadsUp(true)}><SendIcon /><span>Send</span></button>
           )}
           {hasListMenu && !listPick.on && (
             <button type="button" className="icon-btn list-more" aria-label="List options" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}><MoreIcon /></button>

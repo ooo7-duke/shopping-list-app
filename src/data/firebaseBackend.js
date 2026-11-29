@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { firebaseConfig, RECAPTCHA_SITE_KEY } from '../lib/config.js';
+import { forgetSendPrefs } from '../lib/headsUp.js';
 
 let app;
 let auth;
@@ -53,7 +54,7 @@ export async function signIn() {
   }
 }
 
-export const signOut = () => fbSignOut(auth);
+export const signOut = () => { forgetSendPrefs(); return fbSignOut(auth); };
 export const idToken = async () => { init(); return auth.currentUser ? auth.currentUser.getIdToken() : null; };
 
 const snapList = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));

@@ -1,5 +1,6 @@
 // Demo backend: same interface as firebaseBackend, stored in this browser only.
 import { HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
+import { forgetSendPrefs } from '../lib/headsUp.js';
 
 const KEY = 'sla-demo-v3';
 // Older demo data (with sample items and trips) is dropped, so the demo starts empty.
@@ -50,7 +51,7 @@ export function onAuth(cb) {
   return () => listeners.delete(fire);
 }
 export async function signIn() { state.signedIn = true; save(); }
-export async function signOut() { state.signedIn = false; save(); }
+export async function signOut() { forgetSendPrefs(); state.signedIn = false; save(); }
 // Demo version of account deletion: lists the demo user owns alone are deleted, others are
 // left, and the demo user is signed out. "Try the demo" then starts over with an empty list.
 export async function deleteMyAccount(user, accounts) {

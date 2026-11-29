@@ -979,7 +979,7 @@ describe('daily AI read limit', () => {
 });
 
 import { fmtAdded } from './format.js';
-import { headsUpText, whatsAppUrl, smsUrl, HEADS_UP_MAX_LINES } from './headsUp.js';
+import { headsUpText, whatsAppUrl, smsUrl, HEADS_UP_MAX_LINES, phoneDigits, fmtPhone, loadSendPrefs } from './headsUp.js';
 describe('item added date', () => {
   const now = new Date(2026, 10, 29, 15, 0).getTime();
   it('counts calendar days', () => {
@@ -1013,5 +1013,32 @@ describe('heads-up message', () => {
   it('builds links that open the apps with the message filled in', () => {
     expect(whatsAppUrl('a & b\nc')).toBe('https://wa.me/?text=a%20%26%20b%0Ac');
     expect(smsUrl('a & b')).toBe('sms:?&body=a%20%26%20b');
+  });
+  it('opens the chat with a saved person when there is a number', () => {
+    expect(whatsAppUrl('hi', '13015550123')).toBe('https://wa.me/13015550123?text=hi');
+    expect(smsUrl('hi', '13015550123')).toBe('sms:+13015550123?&body=hi');
+  });
+});
+
+describe('saved phone numbers', () => {
+  it('reads numbers the way people type them', () => {
+    expect(phoneDigits('(301) 555-0123')).toBe('13015550123');
+    expect(phoneDigits('1 301 555 0123')).toBe('13015550123');
+    expect(phoneDigits('+1 301-555-0123')).toBe('13015550123');
+    expect(phoneDigits('+234 803 123 4567')).toBe('2348031234567');
+    expect(phoneDigits('00234 803 123 4567')).toBe('2348031234567');
+  });
+  it('refuses numbers it cannot place', () => {
+    expect(phoneDigits('0803 123 4567')).toBe('');
+    expect(phoneDigits('555-0123')).toBe('');
+    expect(phoneDigits('')).toBe('');
+    expect(phoneDigits('+12')).toBe('');
+  });
+  it('shows numbers in a familiar form', () => {
+    expect(fmtPhone('13015550123')).toBe('+1 301-555-0123');
+    expect(fmtPhone('2348031234567')).toBe('+2348031234567');
+  });
+  it('starts empty when nothing is saved', () => {
+    expect(loadSendPrefs()).toEqual({ people: [], app: 'wa', last: '' });
   });
 });

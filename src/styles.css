@@ -718,7 +718,9 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
    beneath. Clear all and Fold all live in the menu, not as buttons above the list. */
 .list-head { align-items: center; flex-wrap: wrap; }
 .list-head .list-more { margin: -6px -8px -6px 0; color: var(--muted); }
-.list-head .list-send { margin: -6px 0; color: var(--bb); }
+.list-head .list-send { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: var(--tap); margin: -6px 0; padding: 0 12px 0 10px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--bb); font: inherit; font-size: 0.9rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.list-head .list-send:hover { background: var(--bb-soft); }
+.list-head .list-send svg { width: 18px; height: 18px; }
 .list-group-by { flex-basis: 100%; }
 .item .history .best-price { color: var(--bb); font-weight: 600; }
 .facts { margin: 0; }
@@ -767,3 +769,14 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .headsup-actions .btn { justify-content: center; text-decoration: none; }
 .btn.disabled { opacity: 0.55; pointer-events: none; }
 .item .meta .added { white-space: nowrap; }
+
+/* Send the list: who it goes to */
+.sendto { margin: 4px 0 8px; }
+.sendto-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.sendto-chips .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sendto-chips .chip[aria-pressed='true'] { background: var(--bb); border-color: var(--bb); color: var(--cream); font-weight: 600; }
+.sendto-who { align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.sendto-form { display: grid; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--line-soft); border-radius: 12px; }
+.sendto-form input[type='text'], .sendto-form input[type='tel'] { width: 100%; min-width: 0; }
+.sendto-form .type-opt { padding: 0; }
+.link-btn { border: 0; background: none; padding: 6px 4px; min-height: 36px; color: var(--bb); font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
