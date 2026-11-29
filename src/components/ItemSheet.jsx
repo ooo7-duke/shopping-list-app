@@ -278,7 +278,7 @@ export default function ItemSheet({ item, focus, onClose }) {
             <div className="card" style={{ background: '#fff' }}>
               <h3 style={{ marginBottom: 6 }}>When will we need it?</h3>
               <p className="small" style={{ marginBottom: 10 }}>{predLine}</p>
-              <div className="seg" role="group" aria-label="Prediction mode">
+              <div className="seg seg-fill" role="group" aria-label="Prediction mode">
                 <button type="button" aria-pressed={cadence.mode === 'auto'} onClick={() => save({ cadence: { mode: 'auto' } })}>Learn it</button>
                 <button type="button" aria-pressed={cadence.mode === 'manual'} onClick={() => save({ cadence: { mode: 'manual', days } })}>Set schedule</button>
                 <button type="button" aria-pressed={cadence.mode === 'off'} onClick={() => save({ cadence: { mode: 'off' } })}>Off</button>

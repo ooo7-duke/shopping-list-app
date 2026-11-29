@@ -214,6 +214,8 @@ label.field > span { display: block; font-size: 0.85rem; color: var(--muted); ma
 .seg { flex: none; }
 .seg button { white-space: nowrap; border: 0; background: none; padding: 6px 12px; border-radius: 8px; min-height: 36px; cursor: pointer; color: var(--muted); font-size: 0.9rem; }
 .seg button[aria-pressed='true'] { background: var(--bb); color: var(--cream); font-weight: 600; }
+.seg.seg-fill { display: flex; width: 100%; }
+.seg.seg-fill button { flex: 1 1 auto; min-width: 0; white-space: normal; padding: 6px 8px; line-height: 1.2; }
 
 /* ---------- sheet / dialog ---------- */
 .scrim { position: fixed; inset: 0; background: rgba(20, 28, 64, 0.45); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade 0.15s; }
