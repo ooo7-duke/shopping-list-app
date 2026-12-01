@@ -22,6 +22,7 @@ import { aiErrorMessage, saveErrorMessage } from '../lib/errors.js';
 import { DEMO_MODE } from '../lib/config.js';
 import FitText, { FitTable } from './FitText.jsx';
 import AiNote from './AiNote.jsx';
+import ExpenseCharts from './ExpenseCharts.jsx';
 
 const OPEN_KEY = 'sla-open-trip';
 // The longest trip name you can type. At this length a name still fits in two lines of its folder
@@ -96,6 +97,7 @@ export default function ExpenseView() {
             groupBy={analysisGroup} setGroupBy={setAnalysisGroup} onOpenTrip={go} />
           <TripSection title="Active trips" trips={active} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="No active trips. Create a trip or reopen a past trip." />
           <TripSection title="Past trips" trips={past} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="Archived trips appear here with their expenses and receipt photos intact." />
+          <ExpenseCharts trips={expenseTrips} expenses={expenses} filters={analysisFilters} setFilters={setAnalysisFilters} />
         </>
       )}
       {tripForm && <TripForm trip={tripForm} onClose={() => setTripForm(null)} onSaved={(id) => { setTripForm(null); go(id); }} />}
@@ -132,7 +134,7 @@ function ExpenseAnalysis({ trips, expenses, filters, setFilters, groupBy, setGro
     </label>
   );
   return (
-    <section aria-label="Expense analysis">
+    <section id="expense-analysis" aria-label="Expense analysis">
       <div className="section-h"><h2>Expense analysis</h2><span className="small muted">All trips</span></div>
       <div className="card expense-analysis">
         <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
