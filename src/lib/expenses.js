@@ -95,6 +95,42 @@ export function businessAmount(e) {
 
 export const hasReceipt = (e) => (e?.imageIds?.length || 0) > 0 || !!e?.emailId;
 
+// Matching is advisory; two transactions can have the same merchant, date and amount.
+export function possibleExpenseDuplicates(e, all = []) {
+  const validAmount = (v) => v != null && v !== '' && Number.isFinite(Number(v));
+  const amount = e.originalCurrency ? e.originalAmount : e.amount;
+  const currency = e.originalCurrency || 'USD';
+  return all.filter((o) => {
+    if (e.id && e.id === o.id) return false;
+    if (e.emailId && e.emailId === o.emailId) return true;
+    if (!norm(e.merchant) || norm(e.merchant) !== norm(o.merchant)) return false;
+    if (norm(e.receiptNumber) && norm(e.receiptNumber) === norm(o.receiptNumber)) return true;
+    const otherAmount = o.originalCurrency ? o.originalAmount : o.amount;
+    return !!e.date && !!o.date && dayKey(e.date) === dayKey(o.date)
+      && currency === (o.originalCurrency || 'USD') && validAmount(amount) && validAmount(otherAmount)
+      && Math.abs(Number(amount) - Number(otherAmount)) < 0.01;
+  });
+}
+
+// Show a possible match before opening the email when its text has enough information.
+// Attachment-only receipts can be compared after the receipt reader extracts their details.
+export function possibleEmailDuplicates(m, all = []) {
+  const head = norm((m.from || '') + ' ' + (m.subject || ''));
+  const body = String(m.subject || '') + ' ' + String(m.text || '').slice(0, 40000);
+  const amounts = [...body.matchAll(/(?:USD\s*\$?|\$)\s*([\d,]+\.\d{2})(?!\d)/gi)].map((x) => Number(x[1].replace(/,/g, '')));
+  const at = m.date || m.receivedAt;
+  const days = at ? new Set([dayKey(at), ...datesIn(body, at).map(dayKey)]) : new Set();
+  const numbers = [...body.matchAll(/\b(?:receipt|invoice|transaction|order)\s*(?:number|no\.?|#|id)\s*[:#]?\s*([a-z0-9-]{3,})\b/gi)].map((x) => norm(x[1]));
+  return all.filter((e) => {
+    if (m.id && e.emailId === m.id) return true;
+    const merchant = norm(e.merchant);
+    if (merchant.length < 3 || !head.includes(merchant)) return false;
+    if (norm(e.receiptNumber) && numbers.includes(norm(e.receiptNumber))) return true;
+    return !e.originalCurrency && e.date && days.has(dayKey(e.date)) && e.amount != null && e.amount !== ''
+      && amounts.some((a) => Math.abs(a - Number(e.amount)) < 0.01);
+  });
+}
+
 export function expenseFlags(e, all = [], trip = null) {
   const flags = [];
   const perDiemMeal = trip?.mealsMode === 'perDiem' && isMeal(e.category);
@@ -104,8 +140,7 @@ export function expenseFlags(e, all = [], trip = null) {
       ? { code: 'receipt', level: 'warn', label: 'Needs a receipt' }
       : { code: 'receipt', level: 'info', label: 'No receipt' });
   }
-  if (e.amount != null && all.some((o) => o.id !== e.id && o.date && e.date && dayKey(o.date) === dayKey(e.date)
-    && Math.abs((Number(o.amount) || 0) - (Number(e.amount) || 0)) < 0.01 && norm(o.merchant) && norm(o.merchant) === norm(e.merchant))) {
+  if (possibleExpenseDuplicates(e, all).length) {
     flags.push({ code: 'duplicate', level: 'warn', label: 'Possible duplicate' });
   }
   if (trip?.startDate && trip?.endDate && e.date) {
@@ -322,6 +357,7 @@ Return:
 - currency: ISO code such as USD
 - tip: the tip, if shown
 - last4: the last 4 digits of the card, if shown
+- receiptNumber: the printed receipt, invoice or transaction identifier, if shown (not the card number)
 - nights: for a hotel folio only, one entry per night with date (YYYY-MM-DD) and amount (room rate plus that night's taxes and fees)
 - summary: a few words on what was bought`;
 
@@ -330,10 +366,10 @@ async function schema() {
   return Schema.object({
     properties: {
       isReceipt: Schema.boolean(), merchant: Schema.string(), category: Schema.string(), date: Schema.string(), time: Schema.string(),
-      total: Schema.number(), currency: Schema.string(), tip: Schema.number(), last4: Schema.string(), summary: Schema.string(),
+      total: Schema.number(), currency: Schema.string(), tip: Schema.number(), last4: Schema.string(), receiptNumber: Schema.string(), summary: Schema.string(),
       nights: Schema.array({ items: Schema.object({ properties: { date: Schema.string(), amount: Schema.number() } }) }),
     },
-    optionalProperties: ['merchant', 'category', 'date', 'time', 'total', 'currency', 'tip', 'last4', 'summary', 'nights'],
+    optionalProperties: ['merchant', 'category', 'date', 'time', 'total', 'currency', 'tip', 'last4', 'receiptNumber', 'summary', 'nights'],
   });
 }
 
@@ -367,6 +403,7 @@ export function normalizeRead(r = {}) {
     category: BY_ID[r.category] ? r.category : 'other',
     date: isoDay(r.date),
     time,
+    receiptNumber: String(r.receiptNumber || '').trim().slice(0, 120),
     amount: foreign || r.total == null ? null : round2(r.total),
     originalAmount: foreign && r.total != null ? round2(r.total) : null,
     originalCurrency: foreign ? currency : '',

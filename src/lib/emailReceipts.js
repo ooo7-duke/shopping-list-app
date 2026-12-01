@@ -7,7 +7,7 @@ import { DEMO_MODE } from './config.js';
 const URL_ = '/.netlify/functions/receipts-inbox';
 export async function fetchInbox() {
   // The demo has no real inbox. The layout check page may leave sample emails on this device.
-  if (DEMO_MODE) return { configured: true, eligible: true, email: 'demo@example.com', items: demoInbox() };
+  if (DEMO_MODE) return { configured: true, eligible: true, email: 'demo@example.com', items: demoInbox().filter((m) => !m.dismissedReason) };
   const token = await backend.idToken?.();
   if (!token) return { configured: false, items: [] };
   const r = await fetch(URL_, { headers: { authorization: `Bearer ${token}` } });
@@ -52,6 +52,26 @@ export async function withAttachments(m) {
 const DEMO_INBOX = 'sla-demo-inbox';
 function demoInbox() {
   try { return JSON.parse(localStorage.getItem(DEMO_INBOX) || '[]'); } catch { return []; }
+}
+
+// Only changes the app's forwarded-receipt queue, never the original Gmail message.
+export async function reviewInbox(id, action, reason) {
+  if (DEMO_MODE) {
+    localStorage.setItem(DEMO_INBOX, JSON.stringify(demoInbox().map((m) => m.id !== id ? m
+      : action === 'restore' ? { ...m, dismissedReason: '', routing: '' }
+      : reason === 'not-travel' ? { ...m, routing: 'not-travel' }
+      : { ...m, dismissedReason: reason })));
+    return;
+  }
+  const token = await backend.idToken?.();
+  const r = await fetch(`${URL_}?id=${encodeURIComponent(id)}`, {
+    method: 'PATCH', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ action, reason }),
+  });
+  if (!r.ok) {
+    const data = await r.json().catch(() => ({}));
+    throw new Error(data.error || 'Could not update the emailed receipt. Try again.');
+  }
 }
 
 export async function ackInbox(id) {
