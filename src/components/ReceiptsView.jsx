@@ -384,7 +384,7 @@ function EmailedReceipts() {
       // Mail that isn't a receipt waits in a skipped list, out of the way, where the person can
       // pull one back. Words alone rule most of it out without an AI read.
       if (!keep && !looksLikeReceipt(m)) { aside.push({ m, by: 'words' }); continue; }
-      if (!keep && !notTravel.includes(m.id) && emailTrip(m, latest.current.expenseTrips, latest.current.expenses)) { out.travel++; continue; }
+      if (!keep && m.routing !== 'not-travel' && !notTravel.includes(m.id) && emailTrip(m, latest.current.expenseTrips, latest.current.expenses)) { out.travel++; continue; }
       const r = await readOne(m, keep);
       if (r === 'cap') break; // the rest wait in the inbox until more reads are available
       if (r === 'other') aside.push({ m, by: 'ai' });

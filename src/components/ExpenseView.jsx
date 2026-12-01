@@ -6,13 +6,13 @@ import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js'
 import { isPdfFile, readPdf } from '../lib/pdfPages.js';
 import {
   EXPENSE_CATEGORIES, categoryLabel, isMeal, tripDays, perDiemDays, businessAmount, expenseFlags, tripTotals,
-  sortExpenses, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, notTravelIds, markNotTravel,
+  sortExpenses, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, notTravelIds, possibleExpenseDuplicates, possibleEmailDuplicates,
   GSA_MIE, hasReceipt, tripPhotos, autoCaption, expenseWorkbook, expensesCSV,
   PAID_WITH, paidWithId, paidWithLabel,
 } from '../lib/expenses.js';
 import { xlsxBytes } from '../lib/xlsx.js';
 import { buildReportPdf } from '../lib/reportPdf.js';
-import { fetchInbox, withAttachments, ackInbox } from '../lib/emailReceipts.js';
+import { fetchInbox, withAttachments, ackInbox, reviewInbox } from '../lib/emailReceipts.js';
 import {
   saveExpenseTrip, updateExpenseTrip, deleteExpenseTrips, saveExpense, deleteExpense, deleteExpenses, getExpenseImage, setPhotoCaption,
 } from '../data/actions.js';
@@ -189,7 +189,7 @@ function RowTrash({ label, onDelete }) {
 }
 
 function TripForm({ trip, onClose, onSaved }) {
-  const { ctx, showToast } = useApp();
+  const { ctx, showToast, expenses: allExpenses, expenseTrips } = useApp();
   const [f, setF] = useState(() => ({ mealsMode: 'actual', ...trip }));
   const [saving, setSaving] = useState(false);
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
@@ -559,6 +559,7 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
   const business = claim === 'all' ? null : claim === 'none' ? 0 : claim === 'part' ? f.business : null;
   const draft = { ...f, business: claim === 'nights' ? null : business, nights: claim === 'nights' ? f.nights : [], imageIds: (f.imageIds || []).filter((x) => !removed.includes(x)), ...(newImages.length ? { imageIds: ['new'] } : {}) };
   const flags = expenseFlags({ ...draft, amount: f.amount === '' ? null : f.amount }, all, trip).filter((x) => x.code !== 'amount');
+  const duplicateMatches = possibleExpenseDuplicates(draft, allExpenses);
   const claimed = businessAmount({ ...draft, amount: Number(f.amount) || 0 });
   const ok = f.amount !== '' && f.amount != null && !Number.isNaN(Number(f.amount)) && f.date && f.category;
 
@@ -603,6 +604,11 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
   return (
     <Sheet title={initial.id ? 'Expense' : 'Check the expense'} onClose={onClose} wide>
       {!initial.id && initial.source !== 'manual' && <p className="small muted" style={{ marginBottom: 10 }}>I filled this in from the {initial.source === 'email' ? 'email' : 'receipt'}. Fix anything that's wrong, then save.</p>}
+      {duplicateMatches.length > 0 && <div className="card" role="status" style={{ marginBottom: 10 }}>
+        <strong>Possible duplicate</strong>
+        {duplicateMatches.map((e) => <p key={e.id} className="small">{e.merchant} · {e.date && fmtDate(e.date, { withYear: true })} · {fmtMoney(e.amount)} · {expenseTrips.find((t) => t.id === e.tripId)?.name || 'Existing expense'}</p>)}
+        <p className="tiny muted">Compare the existing expense before saving. Separate transactions may have the same amount.</p>
+      </div>}
       <div className="stack">
         <div className="grid2">
           <label className="field"><span>Category</span>
@@ -611,6 +617,7 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
             </select>
           </label>
           <label className="field"><span>Merchant</span><input className="input" value={f.merchant || ''} onChange={(e) => set({ merchant: e.target.value })} maxLength={Math.max(MERCHANT_MAX, (initial.merchant || '').length)} /></label>
+          <label className="field"><span>Receipt number (optional)</span><input className="input" value={f.receiptNumber || ''} onChange={(e) => set({ receiptNumber: e.target.value })} maxLength={120} /></label>
           <label className="field"><span>Date</span><input type="date" className="input" value={f.date ? toInputDate(f.date) : ''} onChange={(e) => set({ date: fromInputDate(e.target.value) })} /></label>
           <label className="field"><span>Time (optional)</span><input type="time" className="input" value={f.time || ''} onChange={(e) => set({ time: e.target.value })} /></label>
           <label className="field"><span>Amount in US dollars</span><input className="input" inputMode="decimal" value={f.amount ?? ''} onChange={(e) => set({ amount: e.target.value })} placeholder="0.00" /></label>
@@ -713,7 +720,9 @@ function TravelInbox({ tripId, onReview }) {
   const [mail, setMail] = useState(null);
   const [reading, setReading] = useState('');
   const [sheet, setSheet] = useState(null);
-  const [hidden, setHidden] = useState(() => notTravelIds());
+  const [hidden] = useState(() => notTravelIds());
+  const [dismissOpen, setDismissOpen] = useState('');
+  const [dismissing, setDismissing] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -725,10 +734,27 @@ function TravelInbox({ tripId, onReview }) {
   }, []);
 
   const matches = (mail || [])
-    .filter((m) => !hidden.includes(m.id))
-    .map((m) => ({ m, ...matchTrip(m, expenseTrips, expenses) }))
+    .filter((m) => m.routing !== 'not-travel' && !hidden.includes(m.id))
+    .map((m) => ({ m, ...matchTrip(m, expenseTrips, expenses), duplicates: possibleEmailDuplicates(m, expenses) }))
     .filter((x) => x.trip && (!tripId || x.trip.id === tripId) && !expenses.some((e) => e.emailId === x.m.id));
   if (!matches.length) return null;
+
+  async function dismiss(m, reason) {
+    setDismissing(m.id);
+    try {
+      await reviewInbox(m.id, 'dismiss', reason);
+      setMail((list) => (list || []).filter((x) => x.id !== m.id));
+      setDismissOpen('');
+      showToast(reason === 'not-travel' ? 'Moved back to Receipts' : reason === 'duplicate' ? 'Duplicate receipt dismissed' : 'Receipt dismissed', async () => {
+        try {
+          await reviewInbox(m.id, 'restore');
+          setMail((list) => [...(list || []).filter((x) => x.id !== m.id), m]);
+          showToast('Receipt restored');
+        } catch (e) { showToast(e.message || 'Could not restore the receipt.'); }
+      }, 12000);
+    } catch (e) { showToast(e.message || 'Could not dismiss the receipt.'); }
+    finally { setDismissing(''); }
+  }
 
   async function review({ m, trip }) {
     setReading(m.id);
@@ -748,21 +774,31 @@ function TravelInbox({ tripId, onReview }) {
     <>
       <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><span className="small muted">{matches.length}</span></div>
       <div className="list">
-        {matches.map(({ m, trip, why }) => (
+        {matches.map(({ m, trip, why, duplicates }) => (
           <div key={m.id} className="item email-item">
             <div className="grow" style={{ minWidth: 0 }}>
               <FitText className="name" lines={2}>{m.subject || '(no subject)'}</FitText>
               <div className="meta"><span>{String(m.from || '').replace(/<.*>/, '').trim()}</span>{m.date && <span>{fmtDate(m.date, { withYear: true })}</span>}{!tripId && <span className="chip blue trip-chip" title={trip.name}>{trip.name}</span>}</div>
               {why && <div className="meta">{why}</div>}
+              {duplicates.length > 0 && <div className="small" style={{ marginTop: 4 }}>
+                <span className="chip warn">Possible duplicate</span>
+                {duplicates.map((e) => <div key={e.id} className="tiny muted">{e.merchant} · {e.date && fmtDate(e.date, { withYear: true })} · {fmtMoney(e.amount)} · {expenseTrips.find((t) => t.id === e.tripId)?.name || 'Existing expense'}</div>)}
+              </div>}
             </div>
             <div className="row" style={{ gap: 6, flex: 'none' }}>
-              <button type="button" className="btn primary" disabled={!!reading} onClick={() => review({ m, trip })}>{reading === m.id ? 'Reading…' : 'Include'}</button>
-              <button type="button" className="btn ghost" onClick={() => { markNotTravel(m.id); setHidden(notTravelIds()); showToast('Moved back to Receipts', () => { try { localStorage.setItem('sla-not-travel', JSON.stringify(notTravelIds().filter((x) => x !== m.id))); } catch { /* storage blocked */ } setHidden(notTravelIds()); }); }}>Not travel</button>
+              <button type="button" className="btn primary" disabled={!!reading || !!dismissing} onClick={() => review({ m, trip })}>{reading === m.id ? 'Reading…' : 'Include'}</button>
+              <button type="button" className="btn ghost" disabled={!!reading || !!dismissing} aria-expanded={dismissOpen === m.id} onClick={() => setDismissOpen((id) => id === m.id ? '' : m.id)}>Dismiss ▾</button>
             </div>
+            {dismissOpen === m.id && <div className="stack" role="group" aria-label="Dismissal reason" style={{ flex: '1 1 100%', gap: 6 }}>
+              <button type="button" className="btn block" disabled={!!dismissing || !!reading} onClick={() => dismiss(m, 'duplicate')}>Duplicate receipt</button>
+              <button type="button" className="btn block" disabled={!!dismissing || !!reading} onClick={() => dismiss(m, 'not-travel')}>Not a travel expense</button>
+              <button type="button" className="btn block" disabled={!!dismissing || !!reading} onClick={() => dismiss(m, 'other')}>Other reason</button>
+              <p className="tiny muted">Duplicate and other dismissals remove this email from the app's receipt queue. Your original email and saved expenses stay unchanged.</p>
+            </div>}
           </div>
         ))}
       </div>
-      <p className="tiny muted" style={{ marginTop: 6 }}>These are left out of the Receipts page. Tap Not travel to send one back there.</p>
+      <p className="tiny muted" style={{ marginTop: 6 }}>Include to review and save. Dismiss a duplicate or other unwanted receipt, or choose Not a travel expense to send it to Receipts.</p>
       {sheet && <ExpenseSheet initial={sheet} trip={sheet._trip} all={expenses.filter((e) => e.tripId === sheet._trip.id)} onClose={() => setSheet(null)} onSaved={() => { setMail((x) => (x || []).filter((m) => m.id !== sheet.emailId)); setSheet(null); }} />}
     </>
   );

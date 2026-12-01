@@ -14,6 +14,8 @@
 // GET (from the app, signed in): the waiting receipts for the signed-in Google address only,
 //   without attachment data (a few phone photos would pass the size limit for one answer);
 //   GET ?id= returns one waiting receipt with its attachments.
+// PATCH ?id= (signed in): route a non-travel receipt to Receipts, or dismiss a duplicate
+// or other receipt with a reason. Restore reverses a dismissal while the archived copy exists.
 // DELETE ?id= (from the app, signed in): the app saved or dismissed that receipt. A marker is
 //   kept so the same email is never handed over twice.
 //
@@ -46,10 +48,12 @@ function secretOk(req) {
 
 async function prune(store) {
   const cutoff = Date.now() - KEEP_DAYS * 864e5;
-  const { blobs } = await store.list({ prefix: 'pending/' });
-  for (const b of blobs) {
-    const m = await store.get(b.key, { type: 'json' }).catch(() => null);
-    if (!m || (m.receivedAt || 0) < cutoff) await store.delete(b.key);
+  for (const prefix of ['pending/', 'dismissed/']) {
+    const { blobs } = await store.list({ prefix });
+    for (const b of blobs) {
+      const m = await store.get(b.key, { type: 'json' }).catch(() => null);
+      if (!m || (m.dismissedAt || m.receivedAt || 0) < cutoff) await store.delete(b.key);
+    }
   }
 }
 
@@ -93,7 +97,7 @@ export default async (req) => {
       if (m.auth !== 'pass' || !who || !members.has(fingerprint(who))) { notHousehold++; continue; }
       // Mail that can't be a receipt (when all mail is forwarded, most of it) is never stored.
       if (!looksLikeReceipt(m)) { notReceipts++; continue; }
-      if (await store.get(`done/${id}`)) { skipped++; continue; }
+      if (await store.get(`done/${id}`) || await store.get(`pending/${keyPart(who)}/${id}`)) { skipped++; continue; }
       const { blobs } = await store.list({ prefix: `pending/${keyPart(who)}/` });
       if (blobs.length >= MAX_PER_PERSON) { full++; continue; }
       const pdfs = cleanFiles(m.pdfs);
@@ -118,11 +122,15 @@ export default async (req) => {
   if (req.method === 'GET') {
     const one = keyPart(new URL(req.url).searchParams.get('id'));
     if (one) {
-      const m = await store.get(`${mine}${one}`, { type: 'json' }).catch(() => null);
+      const m = await store.get(`done/${one}`) ? null : await store.get(`${mine}${one}`, { type: 'json' }).catch(() => null);
       return m ? json({ item: m }) : json({ error: 'That email is no longer waiting.' }, 404);
     }
     const { blobs } = await store.list({ prefix: mine });
-    const items = (await Promise.all(blobs.map((b) => store.get(b.key, { type: 'json' }).catch(() => null)))).filter(Boolean)
+    const items = (await Promise.all(blobs.map(async (b) => {
+      const id = b.key.slice(mine.length);
+      if (await store.get(`done/${id}`)) return null;
+      return store.get(b.key, { type: 'json' }).catch(() => null);
+    }))).filter(Boolean)
       .sort((a, b) => (a.date || a.receivedAt) - (b.date || b.receivedAt));
     // eligible: this person is in the household the inbox serves. The app shows the
     // forwarding steps only to them; everyone else adds receipts by photo or file.
@@ -130,12 +138,54 @@ export default async (req) => {
     return json({ configured: !!process.env.RECEIPTS_INBOX_SECRET, eligible, email: user.email, items: items.map(listed) });
   }
 
+  if (req.method === 'PATCH') {
+    const id = keyPart(new URL(req.url).searchParams.get('id'));
+    const { action, reason } = await req.json().catch(() => ({}));
+    if (!id || !['dismiss', 'restore'].includes(action)) return json({ error: 'Invalid receipt action' }, 400);
+    const key = mine + id;
+    const archive = `dismissed/${keyPart(canonicalEmail(user.email))}/${id}`;
+    const done = `done/${id}`;
+    const owner = fingerprint(user.email);
+    if (action === 'restore') {
+      const marker = await store.get(done, { type: 'json' });
+      const saved = await store.get(archive, { type: 'json' });
+      if (marker?.owner === owner && saved && ['duplicate', 'other'].includes(marker.reason)) {
+        const { dismissedAt, dismissedReason, ...original } = saved;
+        await store.setJSON(key, original);
+        await store.delete(done);
+        await store.delete(archive);
+        return json({ ok: true });
+      }
+      const pending = await store.get(key, { type: 'json' });
+      if (!marker && pending?.routing === 'not-travel') {
+        const { routing, routedAt, ...original } = pending;
+        await store.setJSON(key, original);
+        return json({ ok: true });
+      }
+      return json({ error: 'This receipt is no longer available to restore.' }, 409);
+    }
+    if (!['duplicate', 'not-travel', 'other'].includes(reason)) return json({ error: 'Choose a dismissal reason.' }, 400);
+    const pending = await store.get(key, { type: 'json' });
+    if (!pending || await store.get(done)) return json({ error: 'This receipt is no longer waiting.' }, 409);
+    if (reason === 'not-travel') {
+      await store.setJSON(key, { ...pending, routing: reason, routedAt: Date.now() });
+    } else {
+      const at = Date.now();
+      await store.setJSON(archive, { ...pending, dismissedAt: at, dismissedReason: reason });
+      await store.setJSON(done, { at, owner, reason });
+      await store.delete(key);
+    }
+    return json({ ok: true });
+  }
+
   if (req.method === 'DELETE') {
     // ?all=1: the person is deleting their account, so every email waiting for them goes too.
     if (new URL(req.url).searchParams.get('all') === '1') {
       const { blobs } = await store.list({ prefix: mine });
       for (const b of blobs) await store.delete(b.key);
-      return json({ ok: true, removed: blobs.length });
+      const { blobs: archived } = await store.list({ prefix: `dismissed/${keyPart(canonicalEmail(user.email))}/` });
+      for (const b of archived) await store.delete(b.key);
+      return json({ ok: true, removed: blobs.length + archived.length });
     }
     const id = keyPart(new URL(req.url).searchParams.get('id'));
     if (!id) return json({ error: 'Which receipt?' }, 400);

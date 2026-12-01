@@ -647,7 +647,7 @@ describe('AI retries', async () => {
   });
 });
 
-import { tripDays, perDiemDays, businessAmount, expenseFlags, tripTotals, expensesCSV, emailTrip, matchTrip, datesIn, normalizeRead, fromDayKey, autoCaption, captionFor, expenseWorkbook, paidWithLabel, paidWithId } from './expenses.js';
+import { tripDays, perDiemDays, businessAmount, expenseFlags, possibleExpenseDuplicates, possibleEmailDuplicates, tripTotals, expensesCSV, emailTrip, matchTrip, datesIn, normalizeRead, fromDayKey, autoCaption, captionFor, expenseWorkbook, paidWithLabel, paidWithId } from './expenses.js';
 import { xlsxBytes, colName } from './xlsx.js';
 describe('expense reports', () => {
   const d = (s) => fromDayKey(s);
@@ -679,6 +679,18 @@ describe('expense reports', () => {
     expect(codes(late)).toEqual(['dates']);
     expect(codes(early)).toEqual([]); // airfare is booked ahead
     expect(expenseFlags({ ...b, amount: 12, merchant: 'Cafe' }, [], trip)[0]).toMatchObject({ code: 'receipt', level: 'info' });
+  });
+
+  it('flags possible paper and email duplicates without automatically excluding anything', () => {
+    const saved = { id: 'paper', merchant: 'Cafe Roma', amount: 48.75, date: d('2027-01-06'), receiptNumber: 'ABC-123', imageIds: ['paper-photo'] };
+    expect(possibleEmailDuplicates({ id: 'email', from: 'Cafe Roma', subject: 'Your receipt', date: d('2027-01-06'), text: 'Total $48.75' }, [saved])).toEqual([saved]);
+    expect(possibleEmailDuplicates({ id: 'email', from: 'Cafe Roma', subject: 'Receipt number ABC-123', date: d('2027-01-08') }, [saved])).toEqual([saved]);
+    expect(possibleEmailDuplicates({ id: 'email', from: 'Cafe Roma', subject: 'Receipt', date: d('2027-01-06'), text: 'Total $49.75' }, [saved])).toEqual([]);
+    expect(possibleExpenseDuplicates({ merchant: 'Cafe Roma', date: d('2027-01-06'), amount: 48.75 }, [saved])).toEqual([saved]);
+    expect(possibleExpenseDuplicates({ merchant: 'Cafe Roma', date: d('2027-01-06'), amount: null }, [saved])).toEqual([]);
+    expect(possibleExpenseDuplicates({ ...saved }, [saved])).toEqual([]);
+    expect(possibleExpenseDuplicates({ merchant: 'Different Cafe', receiptNumber: 'ABC-123' }, [saved])).toEqual([]);
+    expect(normalizeRead({ receiptNumber: ' ABC-123 ' }).receiptNumber).toBe('ABC-123');
   });
 
   it('works out what is owed: every business dollar, however it was paid', () => {
