@@ -36,13 +36,14 @@ function phone(page) {
   for (const [label,n] of page.rows) {
     if(label==='CHART'){
       rect(x+13,top,w-26,65,6,'#F2F7F6');
-      [35,87,58,114].forEach((v,i)=>{doc.setFillColor(i===3?teal:'#83B6AE');doc.rect(x+26+i*43,top+53-v*0.37,25,v*0.37,'F');});
-      top+=72;continue;
+      [35,87,58,114].forEach((v,i)=>{doc.setFillColor(i===3?teal:'#83B6AE');doc.rect(x+35+i*39,top+53-v*0.37,25,v*0.37,'F');});
+      number(x+26,top+12,n);
+      top+=70;continue;
     }
     const fill=n?gold:'#F5F7F6';
     doc.setFont('helvetica',n?'bold':'normal');doc.setFontSize(12);
     const lines=doc.splitTextToSize(label,w-(n?59:36));
-    const rh=Math.max(36,lines.length*14+14);
+    const rh=Math.max(32,lines.length*14+10);
     rect(x+13,top,w-26,rh,6,fill,n?'#CDA95A':line);
     if(n)number(x+26,top+rh/2,n);
     lines.forEach((s,i)=>text(x+(n?43:22),top+rh/2-(lines.length-1)*7+4+i*14,s,12,!!n));
