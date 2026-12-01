@@ -785,3 +785,68 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .sendto-form input[type='text'], .sendto-form input[type='tel'] { width: 100%; min-width: 0; }
 .sendto-form .type-opt { padding: 0; }
 .link-btn { border: 0; background: none; padding: 6px 4px; min-height: 36px; color: var(--bb); font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+
+/* Trip lookup: one combined search and dropdown, with a scrollable result list. */
+.trip-search { position: relative; margin: 10px 0; z-index: 3; }
+.trip-search-field { gap: 4px; }
+.trip-search-field .input { width: 100%; min-width: 0; }
+.trip-search-field .icon-btn { flex: none; }
+.trip-search-options { margin-top: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); max-height: 18rem; overflow-y: auto; }
+.trip-search-option { display: flex; flex-direction: column; gap: 3px; text-align: left; width: 100%; padding: 10px 12px; color: inherit; font: inherit; background: transparent; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.trip-search-option:last-child { border-bottom: 0; }
+.trip-search-option:hover, .trip-search-option[aria-selected="true"] { background: color-mix(in srgb, var(--bb) 10%, var(--card)); }
+.trip-search-option strong { overflow-wrap: anywhere; }
+.trip-search-options > p { padding: 12px; }
+
+/* Landing page expense analysis; all controls work without changing the trip folders. */
+.expense-analysis { display: flex; flex-direction: column; gap: 10px; }
+.analysis-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+.analysis-chips .chip { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.analysis-filters { border-top: 1px solid var(--line); padding-top: 10px; }
+.analysis-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.analysis-kpis > div { border: 1px solid var(--line); border-radius: 10px; padding: 9px; min-width: 0; }
+.analysis-kpis strong { display: block; color: var(--bb); font-size: 1.15rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.analysis-breakdown { border: 1px solid var(--line); border-radius: 10px; max-height: 24rem; overflow: auto; }
+.analysis-breakdown-head, .analysis-breakdown-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .78fr) minmax(0, .78fr); gap: 8px; align-items: start; width: 100%; padding: 9px; text-align: left; font: inherit; color: inherit; background: var(--card); }
+.analysis-breakdown-head { position: sticky; top: 0; font-size: .78rem; color: var(--muted); border-bottom: 1px solid var(--line); }
+.analysis-breakdown-row { border: 0; border-bottom: 1px solid var(--line); cursor: pointer; font-size: .87rem; }
+.analysis-breakdown-row:last-child { border-bottom: 0; }
+.analysis-breakdown-row:hover, .analysis-record:hover { background: color-mix(in srgb, var(--bb) 8%, var(--card)); }
+.analysis-breakdown-row > span { min-width: 0; overflow-wrap: anywhere; }
+.analysis-breakdown-row > span:not(:first-child), .analysis-breakdown-head > span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.analysis-breakdown-row small, .analysis-record small { display: block; font-size: .76rem; color: var(--muted); margin-top: 3px; }
+.analysis-records { display: flex; flex-direction: column; gap: 5px; }
+.analysis-record { display: flex; align-items: flex-start; gap: 8px; text-align: left; color: inherit; background: var(--card); font: inherit; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.analysis-record .grow { overflow-wrap: anywhere; }
+.analysis-record-value { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; flex: 0 0 auto; max-width: 40%; overflow-wrap: anywhere; }
+
+/* Expense intelligence: readable on mobile, comparable across cards, and consistent with the app theme. */
+.expense-charts { display: grid; gap: 12px; margin-top: 20px; }
+.expense-charts > .section-h { margin: 0 2px; }
+.expense-chart-scope { display: grid; gap: 8px; }
+.expense-chart-highlights { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.expense-chart-highlights .card { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px; }
+.expense-chart-highlights strong { color: var(--bb); font-size: clamp(1.05rem,3.5vw,1.55rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.expense-chart-highlights .expense-chart-name { font-size: 1.05rem; }
+.expense-chart-highlights small { color: var(--muted); font-size: .77rem; }
+.expense-chart-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr)); gap: 12px; align-items: start; }
+.expense-chart-card { display: flex; flex-direction: column; gap: 9px; min-width: 0; overflow: hidden; }
+.expense-chart-card h3 { margin: 0; font-size: 1rem; color: var(--bb); }
+.expense-chart-canvas { position: relative; width: 100%; }
+.expense-chart-scroll { max-height: 470px; overflow: auto; }
+.expense-chart-trend-scroll { overflow-x: auto; }
+.expense-chart-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .78rem; color: var(--muted); }
+.expense-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.expense-chart-legend i { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+.expense-chart-controls { justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+.expense-chart-controls .btn { font-size: .8rem; }
+.expense-chart-table { max-height: 300px; overflow: auto; }
+.expense-chart-table .data td, .expense-chart-table .data th { white-space: normal; }
+.expense-chart-link { font: inherit; color: var(--bb); text-align: left; background: transparent; border: 0; padding: 6px 0; cursor: pointer; overflow-wrap: anywhere; }
+.expense-chart-link[aria-pressed="true"] { text-decoration: underline; font-weight: 700; }
+.expense-chart-empty { padding: 20px 0; color: var(--muted); text-align: center; font-size: .9rem; }
+.expense-coverage-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.expense-coverage-value strong { font-size: 2rem; font-variant-numeric: tabular-nums; color: var(--bb); }
+.expense-coverage-track { display: flex; overflow: hidden; border-radius: 8px; height: 20px; background: var(--line); }
+.expense-coverage-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (min-width: 900px) { .expense-chart-highlights { grid-template-columns: repeat(4,minmax(0,1fr)); } }

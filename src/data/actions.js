@@ -308,22 +308,25 @@ export async function updateExpenseTrip(ctx, id, patch) {
   await ctx.backend.commitMine(ctx.user.uid, [{ type: 'update', coll: 'expenseTrips', id, data: { ...patch, updatedAt: Date.now() } }]);
 }
 
-// Deleting a trip folder deletes every expense and receipt photo in it.
-export async function deleteExpenseTrip(ctx, trip, expenses) {
-  const ops = [{ type: 'remove', coll: 'expenseTrips', id: trip.id }];
-  for (const e of expenses.filter((x) => x.tripId === trip.id)) {
-    ops.push({ type: 'remove', coll: 'expenses', id: e.id });
-    for (const img of e.imageIds || []) ops.push({ type: 'remove', coll: 'expenseImages', id: img });
-  }
-  await ctx.backend.commitMine(ctx.user.uid, ops);
+// Archive without touching expenses or receipt photos.
+export async function archiveExpenseTrips(ctx, trips, archived = true) {
+  const rows = [...new Map(trips.map((t) => [t.id, t])).values()];
+  if (!rows.length) return async () => {};
+  const patch = (t, status) => ({ type: 'update', coll: 'expenseTrips', id: t.id, data: { status, updatedAt: Date.now() } });
+  await ctx.backend.commitMine(ctx.user.uid, rows.map((t) => patch(t, archived ? 'submitted' : 'open')));
+  return () => ctx.backend.commitMine(ctx.user.uid, rows.map((t) => patch(t, t.status || 'open')));
 }
+
+// Older callers must archive, not delete.
+export const deleteExpenseTrip = (ctx, trip) => archiveExpenseTrips(ctx, [trip]);
 
 // Saves an expense the person has checked. New photos are written one at a time, since each
 // can be close to Firestore's 1 MB limit for a single document.
 export async function saveExpense(ctx, expense, { newImages = [], removedImageIds = [] } = {}) {
   const { backend, user } = ctx;
   const id = expense.id || backend.newMineId(user.uid, 'expenses');
-  const kept = (expense.imageIds || []).filter((x) => !removedImageIds.includes(x));
+  if (removedImageIds.length) throw new Error('Saved trip photos cannot be deleted.');
+  const kept = expense.imageIds || [];
   const added = [];
   for (const dataUrl of newImages) {
     const imgId = backend.newMineId(user.uid, 'expenseImages');
@@ -339,7 +342,6 @@ export async function saveExpense(ctx, expense, { newImages = [], removedImageId
   const ops = [expense.id
     ? { type: 'update', coll: 'expenses', id, data: { ...data, updatedAt: Date.now() } }
     : { type: 'set', coll: 'expenses', id, data: { ...data, createdAt: Date.now(), updatedAt: Date.now() } }];
-  for (const r of removedImageIds) ops.push({ type: 'remove', coll: 'expenseImages', id: r });
   await backend.commitMine(user.uid, ops);
   return id;
 }
@@ -353,47 +355,14 @@ export async function setPhotoCaption(ctx, expense, imageId, text) {
   await ctx.backend.commitMine(ctx.user.uid, [{ type: 'update', coll: 'expenses', id: expense.id, data: { captions, updatedAt: Date.now() } }]);
 }
 
-// Deletes an expense and its photos, and hands back an undo that puts them all back.
-export async function deleteExpense(ctx, expense) {
-  const { backend, user } = ctx;
-  const images = [];
-  for (const img of expense.imageIds || []) {
-    const d = await backend.getMine(user.uid, 'expenseImages', img);
-    if (d) images.push({ id: img, data: d });
-  }
-  const { id, ...rest } = expense;
-  await backend.commitMine(user.uid, [{ type: 'remove', coll: 'expenses', id }, ...images.map((i) => ({ type: 'remove', coll: 'expenseImages', id: i.id }))]);
-  return async () => {
-    for (const i of images) await backend.commitMine(user.uid, [{ type: 'set', coll: 'expenseImages', id: i.id, data: i.data }]);
-    await backend.commitMine(user.uid, [{ type: 'set', coll: 'expenses', id, data: clean(rest) }]);
-  };
+// Saved expense records and photos are retained.
+export async function deleteExpense() {
+  throw new Error('Saved trip expenses and photos cannot be deleted.');
 }
 
 export const getExpenseImage = (ctx, id) => ctx.backend.getMine(ctx.user.uid, 'expenseImages', id);
 
-// Delete several expenses, or several trip folders with every expense in them, in one go.
-// Returns an undo that restores the photos first, then the folders and expenses.
-async function deleteMine(ctx, trips, expenses) {
-  const { backend, user } = ctx;
-  const photos = [];
-  for (const e of expenses) {
-    for (const img of e.imageIds || []) {
-      const d = await backend.getMine(user.uid, 'expenseImages', img).catch(() => null);
-      if (d) photos.push({ id: img, data: { ...d } });
-    }
-  }
-  await backend.commitMine(user.uid, [
-    ...trips.map((t) => ({ type: 'remove', coll: 'expenseTrips', id: t.id })),
-    ...expenses.map((e) => ({ type: 'remove', coll: 'expenses', id: e.id })),
-    ...expenses.flatMap((e) => (e.imageIds || []).map((img) => ({ type: 'remove', coll: 'expenseImages', id: img }))),
-  ]);
-  return async () => {
-    for (const ph of photos) await backend.commitMine(user.uid, [{ type: 'set', coll: 'expenseImages', id: ph.id, data: ph.data }]);
-    await backend.commitMine(user.uid, [
-      ...trips.map(({ id, ...rest }) => ({ type: 'set', coll: 'expenseTrips', id, data: clean(rest) })),
-      ...expenses.map(({ id, ...rest }) => ({ type: 'set', coll: 'expenses', id, data: clean(rest) })),
-    ]);
-  };
+export const deleteExpenseTrips = (ctx, trips) => archiveExpenseTrips(ctx, trips);
+export async function deleteExpenses() {
+  throw new Error('Saved trip expenses and photos cannot be deleted.');
 }
-export const deleteExpenseTrips = (ctx, trips, expenses) => deleteMine(ctx, trips, expenses.filter((e) => trips.some((t) => t.id === e.tripId)));
-export const deleteExpenses = (ctx, list) => deleteMine(ctx, [], list);
