@@ -1137,3 +1137,32 @@ describe('Shopping priorities', () => {
     expect(message.indexOf('URGENT: Milk')).toBeLessThan(message.indexOf('Bread'));
   });
 });
+
+import { guideUrl, withGuide, shareMessage, shareWithGuide } from './appShare.js';
+describe('Share the app with installation guide', () => {
+  const origin = 'https://example.test';
+  it('always includes the app and the public PDF links', () => {
+    expect(guideUrl(origin)).toBe(origin + '/shopping-list-guide.pdf');
+    expect(shareMessage(origin)).toContain(origin + '/shopping-list-guide.pdf');
+    expect(withGuide('Invitation', origin)).toContain(origin + '/shopping-list-guide.pdf');
+  });
+  it('attaches the guide when native file sharing is supported', async () => {
+    const calls = []; const file = { name: 'Shopping_List_User_Guide.pdf' };
+    const nav = { canShare: () => true, share: async (p) => calls.push(p) };
+    expect(await shareWithGuide(nav, 'Shopping List', shareMessage(origin), file)).toBe('file');
+    expect(calls[0].files).toEqual([file]);
+    expect(calls[0].text).toContain(guideUrl(origin));
+  });
+  it('shares both links even when files are unsupported', async () => {
+    const calls = []; const nav = { canShare: () => false, share: async (p) => calls.push(p) };
+    expect(await shareWithGuide(nav, 'Shopping List', shareMessage(origin), {})).toBe('link');
+    expect(calls[0].files).toBeUndefined();
+    expect(calls[0].text).toContain(guideUrl(origin));
+  });
+  it('falls back to clipboard or manual copy without dropping the guide', async () => {
+    const calls = []; const msg = shareMessage(origin);
+    expect(await shareWithGuide({ clipboard: { writeText: async (t) => calls.push(t) } }, 'Shopping List', msg, null)).toBe('copied');
+    expect(calls[0]).toContain(guideUrl(origin));
+    expect(await shareWithGuide({}, 'Shopping List', msg, null)).toBe('manual');
+  });
+});

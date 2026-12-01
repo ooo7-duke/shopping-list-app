@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "license": "MIT",
   "scripts": {
+    "predev": "node scripts/build-user-guide.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/build-user-guide.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run"
