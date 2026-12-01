@@ -976,7 +976,7 @@ function SendReport({ trip, expenses, totals }) {
         <label className="row small" style={{ gap: 8 }}>
           <input type="checkbox" checked={trip.status === 'submitted'} style={{ width: 22, height: 22 }}
             onChange={async (ev) => { const status = ev.target.checked ? 'submitted' : 'open'; await updateExpenseTrip(ctx, trip.id, { status }); showToast(status === 'submitted' ? 'Marked as submitted' : 'Marked as not submitted yet', () => updateExpenseTrip(ctx, trip.id, { status: trip.status || 'open' })); }} />
-          I've submitted this report
+          Archive the trip
         </label>
       </div>
     </>
