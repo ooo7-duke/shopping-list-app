@@ -1,0 +1,694 @@
+[
+  {
+    "title": "Install on Android",
+    "sub": "Use Google Chrome. You do not need the Play Store.",
+    "screen": "Chrome menu",
+    "rows": [
+      [
+        "Open Shopping List",
+        0
+      ],
+      [
+        "More (three dots)",
+        2
+      ],
+      [
+        "New tab",
+        0
+      ],
+      [
+        "History",
+        0
+      ],
+      [
+        "Install / Add to Home screen",
+        3
+      ],
+      [
+        "Install app",
+        4
+      ]
+    ],
+    "steps": [
+      [
+        "Open the app link",
+        "Tap the link printed below. If it opens inside WhatsApp or email, open it in Chrome instead."
+      ],
+      [
+        "Tap the three dots",
+        "Look for the browser menu, usually at the top right."
+      ],
+      [
+        "Choose the install option",
+        "Tap Install or Add to Home screen. Select Install app if offered."
+      ],
+      [
+        "Confirm and find the icon",
+        "Tap Install or Add. Open Shopping List from your home screen or app drawer."
+      ]
+    ],
+    "tip": "If the install option is missing, open the full Chrome browser and scroll through its menu.",
+    "help": [
+      "Google Chrome installation help",
+      "https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid"
+    ]
+  },
+  {
+    "title": "Install on iPhone",
+    "sub": "Use Safari. You do not need the App Store.",
+    "screen": "Safari Share menu",
+    "rows": [
+      [
+        "Open Shopping List",
+        0
+      ],
+      [
+        "Share",
+        2
+      ],
+      [
+        "Copy",
+        0
+      ],
+      [
+        "Add to Favorites",
+        0
+      ],
+      [
+        "Add to Home Screen",
+        3
+      ],
+      [
+        "Open as Web App",
+        4
+      ],
+      [
+        "Add",
+        4
+      ]
+    ],
+    "steps": [
+      [
+        "Open the app link in Safari",
+        "If it opens inside another app, copy the link and paste it into Safari."
+      ],
+      [
+        "Tap Share",
+        "Look for the square with an upward arrow. In some versions, tap Page Menu, then Share."
+      ],
+      [
+        "Add to Home Screen",
+        "Scroll down the sharing menu and tap Add to Home Screen."
+      ],
+      [
+        "Tap Add",
+        "Turn on Open as Web App if shown. Tap Add, then find the Shopping List icon on your home screen."
+      ]
+    ],
+    "tip": "If Add to Home Screen is missing, scroll to Edit Actions and add it to the menu.",
+    "help": [
+      "Apple Safari installation help",
+      "https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios"
+    ]
+  },
+  {
+    "title": "Sign in and find your way",
+    "sub": "Start here after opening the app for the first time.",
+    "screen": "Main menu",
+    "rows": [
+      [
+        "Continue with Google",
+        1
+      ],
+      [
+        "Create your own list / Join",
+        2
+      ],
+      [
+        "Menu (three horizontal lines)",
+        3
+      ],
+      [
+        "List",
+        4
+      ],
+      [
+        "Trips",
+        4
+      ],
+      [
+        "Receipts",
+        4
+      ],
+      [
+        "Insights",
+        4
+      ],
+      [
+        "Expense Report",
+        4
+      ]
+    ],
+    "steps": [
+      [
+        "Sign in with Google",
+        "Tap Continue with Google. Choose your own Google account."
+      ],
+      [
+        "Choose your list",
+        "Create a household or organization list. If someone invited you, sign in with the invited email and tap Join."
+      ],
+      [
+        "Open the menu",
+        "On a phone, tap the three horizontal lines at the top left."
+      ],
+      [
+        "Choose a page",
+        "List is for shopping. Trips plans store visits. Receipts logs purchases. Insights shows shopping spending. Expense Report tracks business travel."
+      ]
+    ],
+    "tip": "Use the same Google account on other devices to see your saved lists and private expense reports."
+  },
+  {
+    "title": "List: add and buy items",
+    "sub": "Use this page for your everyday shopping.",
+    "screen": "List",
+    "rows": [
+      [
+        "Add an item      +",
+        1
+      ],
+      [
+        "Urgent | Get first",
+        2
+      ],
+      [
+        "Milk    Urgent",
+        2
+      ],
+      [
+        "Produce",
+        0
+      ],
+      [
+        "Apples    Set priority",
+        2
+      ],
+      [
+        "Bread    Low Priority",
+        2
+      ],
+      [
+        "Circle beside item",
+        3
+      ],
+      [
+        "Got it today",
+        0
+      ]
+    ],
+    "steps": [
+      [
+        "Add an item",
+        "Tap Add an item, type Milk, and tap the plus (+). Use commas to add several items. The microphone and camera are optional."
+      ],
+      [
+        "Set priority if needed",
+        "Tap Set priority on an item. Urgent moves it to the top. Low Priority and no priority are treated the same."
+      ],
+      [
+        "Check off a purchase",
+        "Tap the circle beside the item when you buy it. If you made a mistake, tap Undo in the message."
+      ],
+      [
+        "Change or postpone an item",
+        "Tap its name to edit quantity, store or notes. Swipe left to snooze, or farther left to remove it from the list."
+      ]
+    ],
+    "tip": "To send your shopping list to someone, tap Send near the top of List. That is different from sharing the app itself."
+  },
+  {
+    "title": "Trips: plan a shopping run",
+    "sub": "Trips means shopping trips and online orders, not business travel.",
+    "screen": "Trips and orders",
+    "rows": [
+      [
+        "Add your stores / Edit stores",
+        1
+      ],
+      [
+        "Save stores",
+        1
+      ],
+      [
+        "Example: Grocery store",
+        2
+      ],
+      [
+        "Milk, Bread, Apples",
+        2
+      ],
+      [
+        "Shop now",
+        3
+      ],
+      [
+        "Ordered",
+        4
+      ],
+      [
+        "On the way",
+        0
+      ],
+      [
+        "It arrived",
+        4
+      ]
+    ],
+    "steps": [
+      [
+        "Save nearby stores",
+        "Tap Add your stores or Edit stores. Choose the stores you use, enter the location and tap Save stores."
+      ],
+      [
+        "Review suggested store runs",
+        "The app groups items by store. Tap an item to move it to a different store if needed."
+      ],
+      [
+        "Start shopping",
+        "Tap Shop now on a store group. Check off items as you buy them and tap Finish trip when done."
+      ],
+      [
+        "Track an online order",
+        "Tap Ordered for a group you have ordered online. When the order arrives, tap It arrived to log the purchases."
+      ]
+    ],
+    "tip": "Add items on List first. If no shopping trips are needed, the Trips page may be empty."
+  },
+  {
+    "title": "Receipts: save a purchase",
+    "sub": "Keep your everyday shopping receipts and purchase history.",
+    "screen": "Receipts",
+    "rows": [
+      [
+        "Take photo",
+        1
+      ],
+      [
+        "Choose photo/file",
+        1
+      ],
+      [
+        "Check the receipt",
+        2
+      ],
+      [
+        "Store, date, total",
+        2
+      ],
+      [
+        "Review items and prices",
+        2
+      ],
+      [
+        "Save purchases / Save receipt",
+        3
+      ],
+      [
+        "Past receipts",
+        4
+      ]
+    ],
+    "steps": [
+      [
+        "Add a receipt",
+        "Tap Take photo to photograph a receipt, or Choose photo/file to select a picture or PDF."
+      ],
+      [
+        "Check the information",
+        "Wait for the receipt reader, then review the store, date, total, items, quantities and prices. Correct any mistakes."
+      ],
+      [
+        "Save the receipt",
+        "Tap the Save purchases button (the number may vary), or Save receipt when shown."
+      ],
+      [
+        "Find it again",
+        "Scroll to Past receipts and tap a receipt to view its details. For forwarded email receipts, use Include only for receipts you want to record."
+      ]
+    ],
+    "tip": "Use Expense Report instead of Receipts for business travel expenses. Check for duplicates before saving."
+  },
+  {
+    "title": "Insights: understand spending",
+    "sub": "See your shopping spending and buying patterns.",
+    "screen": "Insights",
+    "rows": [
+      [
+        "Date range: Last 90 days",
+        1
+      ],
+      [
+        "All categories",
+        2
+      ],
+      [
+        "All stores",
+        2
+      ],
+      [
+        "Clear filters",
+        4
+      ],
+      [
+        "By category",
+        3
+      ],
+      [
+        "CHART",
+        3
+      ],
+      [
+        "Top items / By store",
+        3
+      ],
+      [
+        "Purchases",
+        4
+      ],
+      [
+        "CSV",
+        4
+      ]
+    ],
+    "steps": [
+      [
+        "Choose a date range",
+        "Open Insights and choose a period, such as Last 30 days, This year or Custom."
+      ],
+      [
+        "Narrow the results",
+        "Use category and store filters. You can also filter by cost or quantity."
+      ],
+      [
+        "Read the charts",
+        "Scroll through spending over time, By category, Top items and By store. Tap a bar to see its value."
+      ],
+      [
+        "Review or export",
+        "Scroll to Purchases to see matching transactions. Tap CSV to export, or Clear filters to reset the view."
+      ]
+    ],
+    "tip": "Charts are based on recorded purchases. An empty chart may mean no purchases match your filters."
+  },
+  {
+    "title": "Expense Report: start a trip",
+    "sub": "Use this page for business travel, not grocery shopping.",
+    "screen": "New trip folder",
+    "rows": [
+      [
+        "New trip folder",
+        1
+      ],
+      [
+        "Event or trip name",
+        2
+      ],
+      [
+        "Location",
+        2
+      ],
+      [
+        "First day of travel",
+        2
+      ],
+      [
+        "Last day of travel",
+        2
+      ],
+      [
+        "Actual cost, with receipts",
+        3
+      ],
+      [
+        "Per diem",
+        3
+      ],
+      [
+        "Make the folder",
+        4
+      ]
+    ],
+    "steps": [
+      [
+        "Create a trip",
+        "Open Expense Report from the menu. Tap New trip folder."
+      ],
+      [
+        "Enter trip details",
+        "Enter the trip name, destination, first and last travel days, and business purpose. Add employer or project information if needed."
+      ],
+      [
+        "Choose how meals are claimed",
+        "Choose Actual cost, with receipts or Per diem according to your employer's policy."
+      ],
+      [
+        "Save the folder",
+        "Tap Make the folder. Open it from Active trips whenever you need to add expenses."
+      ]
+    ],
+    "tip": "Your travel expense reports are private to your sign-in, even when you share a shopping list."
+  },
+  {
+    "title": "Expense Report: add expenses",
+    "sub": "Save your receipts in the correct trip folder.",
+    "screen": "Trip expenses",
+    "rows": [
+      [
+        "Take photo",
+        1
+      ],
+      [
+        "Choose photo/file",
+        1
+      ],
+      [
+        "Manual Entry",
+        1
+      ],
+      [
+        "Check the expense",
+        2
+      ],
+      [
+        "Merchant / Amount / Category",
+        2
+      ],
+      [
+        "All of it / Part / None",
+        2
+      ],
+      [
+        "Save expense",
+        3
+      ],
+      [
+        "Emailed receipts",
+        4
+      ],
+      [
+        "Include      Dismiss",
+        4
+      ]
+    ],
+    "steps": [
+      [
+        "Open a trip and add a receipt",
+        "Tap Take photo, Choose photo/file for a saved picture or PDF, or Manual Entry if you do not have a receipt."
+      ],
+      [
+        "Check the expense",
+        "Review the merchant, date, category, amount and business share. Correct any mistakes before saving."
+      ],
+      [
+        "Save and review",
+        "Tap Save expense. Tap a saved expense or receipt photo to view its details."
+      ],
+      [
+        "Review emailed receipts",
+        "Tap Include for a matching new expense. If already saved, tap Dismiss, then Duplicate receipt. Choose Not a travel expense only for non-travel receipts."
+      ]
+    ],
+    "tip": "Do not include the same receipt twice. A possible duplicate warning is a prompt to review, not an automatic deletion."
+  },
+  {
+    "title": "Expense Report: finish a trip",
+    "sub": "Generate the report and keep a permanent travel history.",
+    "screen": "Submission",
+    "rows": [
+      [
+        "Generate report",
+        1
+      ],
+      [
+        "Share or email",
+        2
+      ],
+      [
+        "PDF     Excel     CSV",
+        2
+      ],
+      [
+        "Archive the trip",
+        3
+      ],
+      [
+        "All trips",
+        3
+      ],
+      [
+        "Past trips",
+        3
+      ],
+      [
+        "Search or select a trip",
+        4
+      ],
+      [
+        "Reopen trip",
+        4
+      ]
+    ],
+    "steps": [
+      [
+        "Generate the report",
+        "Open the trip and scroll to Submission. Tap Generate report."
+      ],
+      [
+        "Save or send the report",
+        "Tap PDF or Excel to save a copy. Use Share or email (or Email) to send it through your usual process."
+      ],
+      [
+        "Archive the completed trip",
+        "After submitting to your employer, select Archive the trip. It moves to Past trips, keeping expenses and pictures."
+      ],
+      [
+        "Find or reopen a trip",
+        "On the landing page, type part of its name in Search or select a trip. Tap Reopen trip if you need it active again."
+      ]
+    ],
+    "tip": "Archiving does not submit the report or confirm reimbursement. It only changes where the trip appears."
+  },
+  {
+    "title": "Expense Report: analyze costs",
+    "sub": "Compare spending and claims across active and past trips.",
+    "screen": "Expense analysis",
+    "rows": [
+      [
+        "Filters",
+        1
+      ],
+      [
+        "Location / Category / Merchant",
+        1
+      ],
+      [
+        "From / To / Trip status",
+        1
+      ],
+      [
+        "Break down by",
+        2
+      ],
+      [
+        "View matching records",
+        2
+      ],
+      [
+        "Active trips / Past trips",
+        0
+      ],
+      [
+        "Expense intelligence",
+        3
+      ],
+      [
+        "CHART",
+        3
+      ],
+      [
+        "Receipt coverage",
+        4
+      ]
+    ],
+    "steps": [
+      [
+        "Filter expense records",
+        "Tap Filters near the top of Expense Report. Choose location, category, merchant, dates, trip status or other dimensions."
+      ],
+      [
+        "Examine the details",
+        "Choose Break down by. Tap a group or View matching records to see the expenses behind it."
+      ],
+      [
+        "Scroll down to the charts",
+        "Below Active trips and Past trips, Expense intelligence shows monthly spending, claims and ranked cost drivers. Tap a bar to filter."
+      ],
+      [
+        "Check receipts and reset",
+        "Review Receipt coverage to find expenses without attached receipts. Remove filter chips or tap Clear all to restore the full view."
+      ]
+    ],
+    "tip": "Total claim includes per diem and is not proof of payment. Actual spending excludes per diem allowances."
+  },
+  {
+    "title": "Share the app and get help",
+    "sub": "Recommend the app without giving someone access to your private data.",
+    "screen": "Accounts and people",
+    "rows": [
+      [
+        "Account name / Profile icon",
+        1
+      ],
+      [
+        "People",
+        0
+      ],
+      [
+        "Invite someone",
+        3
+      ],
+      [
+        "New list",
+        0
+      ],
+      [
+        "Share the app",
+        2
+      ],
+      [
+        "User and installation guide (PDF)",
+        4
+      ]
+    ],
+    "steps": [
+      [
+        "Open account settings",
+        "Tap the account name or your profile icon at the top of the app."
+      ],
+      [
+        "Share the app",
+        "Tap Share the app. Choose a messaging or email app. The PDF guide link is included, and the PDF is attached when supported."
+      ],
+      [
+        "Invite only when you mean to",
+        "To share your actual shopping list, the owner taps Invite someone and enters the person's Google email. This gives them access to the list."
+      ],
+      [
+        "Find this guide again",
+        "Tap User and installation guide (PDF) in Accounts and people, or use the link at the bottom of the sign-in page."
+      ]
+    ],
+    "tip": "If a phone looks different, use the button names in this guide. You can zoom in on the PDF to read the illustrations."
+  }
+]
