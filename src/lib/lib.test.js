@@ -647,11 +647,22 @@ describe('AI retries', async () => {
   });
 });
 
-import { tripDays, perDiemDays, businessAmount, expenseFlags, possibleExpenseDuplicates, possibleEmailDuplicates, tripTotals, expensesCSV, emailTrip, matchTrip, datesIn, normalizeRead, fromDayKey, autoCaption, captionFor, expenseWorkbook, paidWithLabel, paidWithId } from './expenses.js';
+import { groupExpenseTrips, searchExpenseTrips, tripDays, perDiemDays, businessAmount, expenseFlags, possibleExpenseDuplicates, possibleEmailDuplicates, tripTotals, expensesCSV, emailTrip, matchTrip, datesIn, normalizeRead, fromDayKey, autoCaption, captionFor, expenseWorkbook, paidWithLabel, paidWithId } from './expenses.js';
 import { xlsxBytes, colName } from './xlsx.js';
 describe('expense reports', () => {
   const d = (s) => fromDayKey(s);
   const trip = { id: 't1', name: 'CES 2027', location: 'Las Vegas, NV', startDate: d('2027-01-05'), endDate: d('2027-01-09'), mealsMode: 'actual' };
+
+  it('searches active and archived trips using partial keywords anywhere, in any case or order', () => {
+    const rows = [{ ...trip, name: 'CES Las Vegas 2027' }, { id: 't2', name: 'Chicago 2026', status: 'submitted' }];
+    expect(searchExpenseTrips(rows, 'CE').map((t) => t.id)).toEqual(['t1']);
+    expect(searchExpenseTrips(rows, 'Las Vegas').map((t) => t.id)).toEqual(['t1']);
+    expect(searchExpenseTrips(rows, '2027 vegas').map((t) => t.id)).toEqual(['t1']);
+    expect(searchExpenseTrips(rows, 'CHIC').map((t) => t.id)).toEqual(['t2']);
+    expect(searchExpenseTrips(rows, '')).toEqual(rows);
+    expect(searchExpenseTrips(rows, 'no match')).toEqual([]);
+    expect(groupExpenseTrips(rows)).toEqual({ active: [rows[0]], past: [rows[1]] });
+  });
 
   it('lists every day of the trip, first to last', () => {
     expect(tripDays(trip)).toEqual(['2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09']);
@@ -876,7 +887,7 @@ describe('Got it today: delete selected purchases', () => {
   });
 });
 
-import { deleteReceipts, deleteExpenseTrips } from '../data/actions.js';
+import { deleteReceipts, deleteExpenseTrips, archiveExpenseTrips, deleteExpense, deleteExpenses, saveExpense } from '../data/actions.js';
 describe('Batch delete with Undo', () => {
   const store = () => {
     const db = {};
@@ -898,21 +909,27 @@ describe('Batch delete with Undo', () => {
     expect(Object.keys(db.purchases).sort()).toEqual(['p1', 'p2', 'p3']);
     expect(db.receiptImages.r1.dataUrl).toBe('x');
   });
-  it('deletes trip folders with every expense and photo in them', async () => {
+  it('archives and reopens trips without changing their expenses or photos', async () => {
     const { db, backend } = store();
-    db.expenseImages = { i1: { dataUrl: 'y' } };
     const trips = [{ id: 't1', name: 'CES' }];
-    const expenses = [{ id: 'e1', tripId: 't1', imageIds: ['i1'] }, { id: 'e2', tripId: 't2' }];
     db.expenseTrips = { t1: { name: 'CES' }, t2: { name: 'Other' } };
     db.expenses = { e1: { tripId: 't1', imageIds: ['i1'] }, e2: { tripId: 't2' } };
-    const undo = await deleteExpenseTrips({ backend, user: { uid: 'u' } }, trips, expenses);
-    expect(Object.keys(db.expenseTrips)).toEqual(['t2']);
-    expect(Object.keys(db.expenses)).toEqual(['e2']);
-    expect(db.expenseImages.i1).toBeUndefined();
+    db.expenseImages = { i1: { dataUrl: 'y' } };
+    const ctx = { backend, user: { uid: 'u' } };
+    const before = JSON.stringify([db.expenses, db.expenseImages]);
+    const undo = await deleteExpenseTrips(ctx, trips);
+    expect(db.expenseTrips.t1.status).toBe('submitted');
+    expect(JSON.stringify([db.expenses, db.expenseImages])).toBe(before);
     await undo();
-    expect(db.expenses.e1.imageIds).toEqual(['i1']);
-    expect(db.expenseImages.i1.dataUrl).toBe('y');
-    expect(db.expenseTrips.t1.name).toBe('CES');
+    expect(db.expenseTrips.t1.status).toBe('open');
+    await archiveExpenseTrips(ctx, trips);
+    await archiveExpenseTrips(ctx, trips, false);
+    expect(db.expenseTrips.t1.status).toBe('open');
+    await expect(deleteExpense(ctx, { id: 'e1' })).rejects.toThrow();
+    await expect(deleteExpenses(ctx, [{ id: 'e1' }])).rejects.toThrow();
+    await expect(saveExpense(ctx, { id: 'e1' }, { removedImageIds: ['i1'] })).rejects.toThrow();
+    expect(JSON.stringify([db.expenses, db.expenseImages])).toBe(before);
+    expect(Object.keys(db.expenseTrips).sort()).toEqual(['t1', 't2']);
   });
 });
 

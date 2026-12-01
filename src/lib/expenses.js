@@ -6,6 +6,22 @@ import { generateJSON } from './ai.js';
 import { takeAiRead } from './aiCap.js';
 import { fmtMoney } from './format.js';
 
+// Keep the existing stored status for compatibility with previously submitted reports.
+export const tripIsArchived = (trip) => trip?.status === 'submitted';
+export function groupExpenseTrips(trips = []) {
+  return {
+    active: trips.filter((t) => !tripIsArchived(t)).sort((a, b) => (a.startDate || 0) - (b.startDate || 0)),
+    past: trips.filter(tripIsArchived).sort((a, b) => (b.endDate || b.startDate || 0) - (a.endDate || a.startDate || 0)),
+  };
+}
+export function searchExpenseTrips(trips = [], query = '') {
+  const words = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return trips.filter((t) => {
+    const hay = [t.name, t.location].filter(Boolean).join(' ').toLowerCase();
+    return words.every((word) => hay.includes(word));
+  });
+}
+
 export const EXPENSE_CATEGORIES = [
   { id: 'airfare', label: 'Airfare', group: 'Travel' },
   { id: 'lodging', label: 'Lodging', group: 'Lodging' },
@@ -290,7 +306,7 @@ export function matchTrip(m, trips = [], expenses = []) {
   const head = `${m?.from || ''} ${m?.subject || ''}`;
   let best = null;
   for (const t of trips) {
-    if (!t.startDate || !t.endDate || t.status === 'submitted') continue;
+    if (!t.startDate || !t.endDate || tripIsArchived(t)) continue;
     const before = t.startDate - at; // > 0: sent before the trip began
     const after = at - t.endDate; // > 0: sent after it ended
     if (after > 7 * DAY || before > 365 * DAY) continue;

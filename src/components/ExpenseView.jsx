@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
-import { CameraIcon, PlusIcon, DownloadIcon, TrashIcon } from './Icons.jsx';
+import { CameraIcon, PlusIcon, DownloadIcon, ChevronDown } from './Icons.jsx';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
 import { isPdfFile, readPdf } from '../lib/pdfPages.js';
 import {
   EXPENSE_CATEGORIES, categoryLabel, isMeal, tripDays, perDiemDays, businessAmount, expenseFlags, tripTotals,
-  sortExpenses, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, notTravelIds, possibleExpenseDuplicates, possibleEmailDuplicates,
+  sortExpenses, tripIsArchived, groupExpenseTrips, searchExpenseTrips, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, notTravelIds, possibleExpenseDuplicates, possibleEmailDuplicates,
   GSA_MIE, hasReceipt, tripPhotos, autoCaption, expenseWorkbook, expensesCSV,
   PAID_WITH, paidWithId, paidWithLabel,
 } from '../lib/expenses.js';
@@ -14,11 +14,10 @@ import { xlsxBytes } from '../lib/xlsx.js';
 import { buildReportPdf } from '../lib/reportPdf.js';
 import { fetchInbox, withAttachments, ackInbox, reviewInbox } from '../lib/emailReceipts.js';
 import {
-  saveExpenseTrip, updateExpenseTrip, deleteExpenseTrips, saveExpense, deleteExpense, deleteExpenses, getExpenseImage, setPhotoCaption,
+  saveExpenseTrip, updateExpenseTrip, archiveExpenseTrips, saveExpense, getExpenseImage, setPhotoCaption,
 } from '../data/actions.js';
 import { fmtMoney, fmtDate, toInputDate, fromInputDate } from '../lib/format.js';
 import { aiErrorMessage, saveErrorMessage } from '../lib/errors.js';
-import { useHold, usePick, PickHeader, PickBar, PickBox, ConfirmDelete, plural } from './Pick.jsx';
 import { DEMO_MODE } from '../lib/config.js';
 import FitText, { FitTable } from './FitText.jsx';
 import AiNote from './AiNote.jsx';
@@ -53,40 +52,20 @@ export default function ExpenseView() {
     window.scrollTo(0, 0);
   };
 
-  const sorted = useMemo(() => {
-    const now = Date.now();
-    const current = (t) => t.status !== 'submitted' && t.endDate >= now - 14 * 864e5;
-    return [...expenseTrips].sort((a, b) => (current(b) - current(a)) || (current(a) ? a.startDate - b.startDate : b.startDate - a.startDate));
-  }, [expenseTrips]);
-  // Press and hold a folder to pick several, then delete them with every expense in them, with Undo.
-  const tPick = usePick(open ? [] : sorted.map((t) => t.id));
-  const [delAsk, setDelAsk] = useState(false);
-  const [delTrip, setDelTrip] = useState(null);
-  const pickedTrips = sorted.filter((t) => tPick.has(t.id));
-  const pickedCount = expenses.filter((e) => tPick.has(e.tripId)).length;
-  async function deletePicked() {
-    const list = pickedTrips;
-    setDelAsk(false);
-    if (!list.length) return;
+  const { active, past } = useMemo(() => groupExpenseTrips(expenseTrips), [expenseTrips]);
+  const [archiving, setArchiving] = useState(false);
+  async function toggleArchive(trip) {
+    if (archiving) return;
+    const archived = !tripIsArchived(trip);
+    setArchiving(true);
     try {
-      const undo = await deleteExpenseTrips(ctx, list, expenses);
-      tPick.stop();
-      showToast(`Deleted ${plural(list.length, 'trip folder')}`, undo, 12000);
-    } catch (e) {
-      showToast(saveErrorMessage(e, 'delete those folders'));
-    }
-  }
-  // The trash can on one folder asks first, since the folder's expenses and photos go with it.
-  async function deleteOneTrip() {
-    const trip = delTrip;
-    setDelTrip(null);
-    if (!trip) return;
-    try {
-      const undo = await deleteExpenseTrips(ctx, [trip], expenses);
-      showToast(`Deleted ${trip.name}`, undo, 12000);
-    } catch (e) {
-      showToast(saveErrorMessage(e, 'delete that folder'));
-    }
+      const undo = await archiveExpenseTrips(ctx, [trip], archived);
+      showToast(archived ? 'Trip moved to Past trips' : 'Trip moved to Active trips', async () => {
+        try { await undo(); showToast('Trip status restored'); }
+        catch (e) { showToast(saveErrorMessage(e, 'restore the trip status')); }
+      }, 12000);
+    } catch (e) { showToast(saveErrorMessage(e, 'update the trip status')); }
+    finally { setArchiving(false); }
   }
 
   return (
@@ -98,7 +77,7 @@ export default function ExpenseView() {
         </div>
       )}
       {open ? (
-        <TripDetail trip={open} expenses={expenses.filter((e) => e.tripId === open.id)} onBack={() => go(null)} onEdit={() => setTripForm(open)} onDeleted={() => go(null)} />
+        <TripDetail trip={open} expenses={expenses.filter((e) => e.tripId === open.id)} onBack={() => go(null)} onEdit={() => setTripForm(open)} />
       ) : (
         <>
           <div className="section-h" style={{ marginTop: 4 }}>
@@ -107,43 +86,11 @@ export default function ExpenseView() {
               <p className="small muted">One folder per trip. Only you can see these, even on a shared list.</p>
             </div>
           </div>
+          <TripSearch active={active} past={past} onOpen={go} />
           <button type="button" className="btn primary block" onClick={() => setTripForm({})}><PlusIcon width="20" height="20" /> New trip folder</button>
           <TravelInbox />
-          {sorted.length === 0 ? (
-            <div className="card empty" style={{ marginTop: 14 }}>
-              <h2>No trips yet</h2>
-              <p>Start a folder for your next trip. Then add receipts as you go: a photo, a saved picture, or a forwarded email.</p>
-            </div>
-          ) : (
-            <>
-              <div className="section-h" style={{ marginTop: 14, marginBottom: -6 }}>
-                <span className="small muted">{tPick.on ? '' : sorted.length > 1 ? 'Press and hold a folder to select several' : ''}</span>
-                {tPick.on && <PickHeader pick={tPick} />}
-              </div>
-              <div className="xfolders">
-                {sorted.map((t) => (
-                  <TripCard key={t.id} trip={t} expenses={expenses.filter((e) => e.tripId === t.id)} picking={tPick.on} picked={tPick.has(t.id)}
-                    onHold={() => tPick.start(t.id)} onOpen={() => (tPick.on ? tPick.toggle(t.id) : go(t.id))} onDelete={() => setDelTrip(t)} />
-                ))}
-              </div>
-              <PickBar pick={tPick} label="Selected trip folders" onDelete={() => setDelAsk(true)} />
-            </>
-          )}
-          {delAsk && pickedTrips.length > 0 && (
-            <ConfirmDelete title={`Delete ${plural(pickedTrips.length, 'trip folder')}?`} count={pickedTrips.length} onCancel={() => setDelAsk(false)} onConfirm={deletePicked}>
-              <p>This deletes {pickedTrips.length === 1 ? pickedTrips[0].name : `these ${pickedTrips.length} folders`} and the {plural(pickedCount, 'expense')} and receipt photos in {pickedTrips.length === 1 ? 'it' : 'them'}.</p>
-              <p className="small muted">You can tap Undo for a few seconds after.</p>
-            </ConfirmDelete>
-          )}
-          {delTrip && (() => {
-            const n = expenses.filter((e) => e.tripId === delTrip.id).length;
-            return (
-              <ConfirmDelete title="Delete this trip?" count="folder" onCancel={() => setDelTrip(null)} onConfirm={deleteOneTrip}>
-                <p>This deletes <strong>{delTrip.name}</strong> and the {plural(n, 'expense')} and receipt photos in it.</p>
-                <p className="small muted">You can tap Undo for a few seconds after.</p>
-              </ConfirmDelete>
-            );
-          })()}
+          <TripSection title="Active trips" trips={active} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="No active trips. Create a trip or reopen a past trip." />
+          <TripSection title="Past trips" trips={past} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="Archived trips appear here with their expenses and receipt photos intact." />
         </>
       )}
       {tripForm && <TripForm trip={tripForm} onClose={() => setTripForm(null)} onSaved={(id) => { setTripForm(null); go(id); }} />}
@@ -151,45 +98,91 @@ export default function ExpenseView() {
   );
 }
 
-function TripCard({ trip, expenses, onOpen, onHold, onDelete, picking, picked }) {
+function TripSearch({ active, past, onOpen }) {
+  const [query, setQuery] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const [index, setIndex] = useState(-1);
+  const input = useRef(null);
+  const matches = searchExpenseTrips([...active, ...past], query);
+  function choose(trip) {
+    if (!trip) return;
+    setExpanded(false); setQuery(''); setIndex(-1); onOpen(trip.id);
+  }
+  function keys(ev) {
+    if (ev.key === 'Escape') { setExpanded(false); setIndex(-1); return; }
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault(); setExpanded(true);
+      if (matches.length) setIndex((i) => ev.key === 'ArrowDown' ? Math.min(i + 1, matches.length - 1) : Math.max(i - 1, 0));
+    } else if (ev.key === 'Enter' && expanded && matches.length) {
+      ev.preventDefault(); choose(matches[Math.max(0, Math.min(index, matches.length - 1))]);
+    }
+  }
+  useEffect(() => {
+    if (expanded && index >= 0) document.getElementById('expense-trip-option-' + index)?.scrollIntoView({ block: 'nearest' });
+  }, [index, expanded]);
+  return (
+    <div className="trip-search" onBlur={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget)) { setExpanded(false); setIndex(-1); } }}>
+      <label className="sr-only" htmlFor="expense-trip-search">Search trips</label>
+      <div className="row trip-search-field">
+        <input ref={input} id="expense-trip-search" className="input grow" role="combobox" autoComplete="off"
+          aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded ? 'expense-trip-options' : undefined}
+          aria-activedescendant={expanded && matches[index] ? 'expense-trip-option-' + index : undefined}
+          placeholder="Search or select a trip" value={query}
+          onFocus={() => setExpanded(true)} onClick={() => setExpanded(true)}
+          onChange={(ev) => { setQuery(ev.target.value); setExpanded(true); setIndex(-1); }} onKeyDown={keys} />
+        {query && <button type="button" className="icon-btn" aria-label="Clear trip search" onMouseDown={(ev) => ev.preventDefault()} onClick={() => { setQuery(''); setIndex(-1); setExpanded(true); input.current?.focus(); }}>×</button>}
+        <button type="button" className="icon-btn" aria-label={expanded ? 'Close trip list' : 'Show all trips'} aria-expanded={expanded}
+          onMouseDown={(ev) => ev.preventDefault()} onClick={() => { if (expanded) { setExpanded(false); setIndex(-1); } else { setQuery(''); setIndex(-1); input.current?.focus(); setExpanded(true); } }}><ChevronDown /></button>
+      </div>
+      {expanded && <div className="trip-search-options" id="expense-trip-options" role="listbox" aria-label="Matching trips">
+        {matches.length ? matches.map((t, i) => (
+          <button key={t.id} id={'expense-trip-option-' + i} role="option" aria-selected={i === index} type="button" tabIndex={-1}
+            className="trip-search-option" onMouseDown={(ev) => ev.preventDefault()} onClick={() => choose(t)}>
+            <strong>{t.name}</strong>
+            <span className="tiny muted">{tripIsArchived(t) ? 'Past trip' : 'Active trip'} · {t.location} · {fmtRange(t.startDate, t.endDate)}</span>
+          </button>
+        )) : <p className="small muted" role="status">No matching trips</p>}
+      </div>}
+    </div>
+  );
+}
+
+function TripSection({ title, trips, expenses, onOpen, onArchive, busy, empty }) {
+  return (
+    <section aria-label={title}>
+      <div className="section-h"><h2>{title}</h2><span className="small muted">{trips.length}</span></div>
+      {trips.length ? <div className="xfolders">
+        {trips.map((t) => <TripCard key={t.id} trip={t} expenses={expenses.filter((e) => e.tripId === t.id)}
+          onOpen={() => onOpen(t.id)} onArchive={() => onArchive(t)} busy={busy} />)}
+      </div> : <div className="card empty"><p>{empty}</p></div>}
+    </section>
+  );
+}
+
+function TripCard({ trip, expenses, onOpen, onArchive, busy }) {
   const t = tripTotals(trip, expenses);
   const warn = expenses.reduce((n, e) => n + expenseFlags(e, expenses, trip).filter((f) => f.level === 'warn').length, 0);
-  const hold = useHold(onHold);
+  const archived = tripIsArchived(trip);
   return (
-    <div className={`card xfolder holdable${picked ? ' selected' : ''}`} role="group" tabIndex={0} onClick={onOpen} {...hold}
-      onKeyDown={(ev) => { if (ev.target === ev.currentTarget && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); onOpen(); } }}
-      aria-label={`${trip.name}${picking && picked ? ', selected' : ''}`}>
-      {picking && <span className={`check pick${picked ? ' on' : ''}`} aria-hidden="true"><span /></span>}
+    <div className="card xfolder" role="group" tabIndex={0} onClick={onOpen}
+      onKeyDown={(ev) => { if (ev.target === ev.currentTarget && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); onOpen(); } }} aria-label={trip.name}>
       <div className="grow" style={{ minWidth: 0 }}>
-        <div className="row-top">
-          <FitText className="xfolder-name" lines={2} fitLines min={0.7} spill={3} title={trip.name}>{trip.name}</FitText>
-          {!picking && onDelete && <RowTrash label={`Delete ${trip.name}`} onDelete={onDelete} />}
-        </div>
+        <div className="row-top"><FitText className="xfolder-name" lines={2} fitLines min={0.7} spill={3} title={trip.name}>{trip.name}</FitText></div>
         <FitText className="small muted">{trip.location} · {fmtRange(trip.startDate, trip.endDate)}</FitText>
         <div className="xfolder-owed"><span className="price">{fmtMoney(t.owedToYou)}</span><FitText as="span" className="small muted">owed to you</FitText></div>
         <div className="xchips">
           <span className="chip blue">{expenses.length} expense{expenses.length === 1 ? '' : 's'}</span>
           {warn > 0 && <span className="chip warn">{warn} to check</span>}
-          {trip.status === 'submitted' && <span className="chip">Submitted</span>}
+          {archived && <span className="chip">Archived</span>}
         </div>
+        <button type="button" className="btn ghost" disabled={busy} style={{ marginTop: 6 }} onClick={(ev) => { ev.stopPropagation(); onArchive(); }}>{archived ? 'Reopen trip' : 'Archive trip'}</button>
       </div>
     </div>
   );
 }
 
-// The trash can on a row. Pressing it never opens the row or starts picking.
-function RowTrash({ label, onDelete }) {
-  const stop = (e) => e.stopPropagation();
-  return (
-    <button type="button" className="icon-btn row-del" title="Delete" aria-label={label}
-      onPointerDown={stop} onContextMenu={stop} onKeyDown={stop} onClick={(e) => { e.stopPropagation(); onDelete(); }}>
-      <TrashIcon />
-    </button>
-  );
-}
-
 function TripForm({ trip, onClose, onSaved }) {
-  const { ctx, showToast, expenses: allExpenses, expenseTrips } = useApp();
+  const { ctx, showToast } = useApp();
   const [f, setF] = useState(() => ({ mealsMode: 'actual', ...trip }));
   const [saving, setSaving] = useState(false);
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
@@ -251,41 +244,15 @@ function TripForm({ trip, onClose, onSaved }) {
   );
 }
 
-function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
+function TripDetail({ trip, expenses, onBack, onEdit }) {
   const { ctx, backend, showToast } = useApp();
   const [busy, setBusy] = useState('');
   const [over, setOver] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [confirmDel, setConfirmDel] = useState(false);
   const cameraRef = useRef(); const pickRef = useRef();
   const list = sortExpenses(expenses);
   const totals = tripTotals(trip, expenses);
   const allFlags = list.flatMap((e) => expenseFlags(e, expenses, trip).filter((f) => f.level === 'warn'));
-  // Press and hold an expense to pick several, then delete them together, with Undo.
-  const ePick = usePick(list.map((e) => e.id));
-  const [delAsk, setDelAsk] = useState(false);
-  const pickedExp = list.filter((e) => ePick.has(e.id));
-  async function deletePicked() {
-    const picked = pickedExp;
-    setDelAsk(false);
-    if (!picked.length) return;
-    try {
-      const undo = await deleteExpenses(ctx, picked);
-      ePick.stop();
-      showToast(`Deleted ${plural(picked.length, 'expense')}`, undo, 12000);
-    } catch (e) {
-      showToast(saveErrorMessage(e, 'delete those expenses'));
-    }
-  }
-  async function deleteOne(e) {
-    try {
-      const undo = await deleteExpenses(ctx, [e]);
-      showToast(`Deleted ${e.merchant || categoryLabel(e.category)}`, undo, 12000);
-    } catch (err) {
-      showToast(saveErrorMessage(err, 'delete that expense'));
-    }
-  }
-
   useEffect(() => {
     const onPaste = (e) => {
       const file = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
@@ -396,9 +363,8 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
 
       <div className="section-h">
         <h2>Expenses</h2>
-        {ePick.on ? <PickHeader pick={ePick} /> : <span className="small muted">{list.length} · {fmtMoney(totals.spent)} spent</span>}
+        <span className="small muted">{list.length} · {fmtMoney(totals.spent)} spent</span>
       </div>
-      {!ePick.on && list.length > 1 && <p className="tiny muted" style={{ margin: '-4px 0 6px' }}>Press and hold an expense to select several.</p>}
       {list.length === 0 ? (
         <div className="card empty"><p>No expenses yet. Airfare, registration and supplies bought before the trip belong here too.</p></div>
       ) : byDay.map((g) => (
@@ -406,20 +372,11 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
           <div className="xday-h"><span>{g.k === 'none' ? 'No date' : dayName(fromDayKey(g.k))}</span><span>{fmtMoney(g.items.reduce((s, e) => s + (Number(e.amount) || 0), 0))}</span></div>
           <div className="list">
             {g.items.map((e) => (
-              <ExpenseRow key={e.id} e={e} all={expenses} trip={trip} picking={ePick.on} picked={ePick.has(e.id)}
-                onHold={() => ePick.start(e.id)} onToggle={() => ePick.toggle(e.id)} onOpen={() => (ePick.on ? ePick.toggle(e.id) : setEditing(e))} onDelete={() => deleteOne(e)} />
+              <ExpenseRow key={e.id} e={e} all={expenses} trip={trip} onOpen={() => setEditing(e)} />
             ))}
           </div>
         </div>
       ))}
-      <PickBar pick={ePick} label="Selected expenses" onDelete={() => setDelAsk(true)} />
-      {delAsk && pickedExp.length > 0 && (
-        <ConfirmDelete title={`Delete ${plural(pickedExp.length, 'expense')}?`} count={pickedExp.length} onCancel={() => setDelAsk(false)} onConfirm={deletePicked}>
-          <p>This deletes {pickedExp.length === 1 ? (pickedExp[0].merchant || 'this expense') : `these ${pickedExp.length} expenses`} and {pickedExp.length === 1 ? 'its' : 'their'} receipt photos from {trip.name}.</p>
-          <p className="small muted">You can tap Undo for a few seconds after.</p>
-        </ConfirmDelete>
-      )}
-
       {trip.mealsMode === 'perDiem' && <PerDiem trip={trip} days={totals.perDiemDays} />}
 
       {totals.byCategory.length > 0 && (
@@ -442,28 +399,15 @@ function TripDetail({ trip, expenses, onBack, onEdit, onDeleted }) {
 
       <SendReport trip={trip} expenses={list} totals={totals} />
 
-      <button type="button" className="btn danger block" style={{ marginTop: 20 }}
-        onClick={async () => {
-          if (!confirmDel) { setConfirmDel(true); return; }
-          try {
-            const undo = await deleteExpenseTrips(ctx, [trip], expenses);
-            showToast(`Deleted ${trip.name} and its ${plural(expenses.length, 'expense')}`, undo, 12000);
-            onDeleted();
-          } catch (e) { showToast(saveErrorMessage(e, 'delete that folder')); }
-        }}>
-        <TrashIcon width="20" height="20" /> {confirmDel ? `Tap again to delete the trip and its ${expenses.length} expense${expenses.length === 1 ? '' : 's'}` : 'Delete this trip'}
-      </button>
-
       {editing && <ExpenseSheet initial={editing} trip={trip} all={expenses} onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />}
     </>
   );
 }
 
-function ExpenseRow({ e, all, trip, onOpen, onHold, onToggle, onDelete, picking, picked }) {
+function ExpenseRow({ e, all, trip, onOpen }) {
   const flags = expenseFlags(e, all, trip);
   const biz = trip.mealsMode === 'perDiem' && isMeal(e.category) ? 0 : businessAmount(e);
   const partial = Math.abs(biz - (Number(e.amount) || 0)) > 0.004;
-  const hold = useHold(onHold);
   const name = e.merchant || categoryLabel(e.category);
   const meta = [
     categoryLabel(e.category),
@@ -472,14 +416,12 @@ function ExpenseRow({ e, all, trip, onOpen, onHold, onToggle, onDelete, picking,
     hasReceipt(e) && (e.emailId ? 'Emailed receipt' : `${e.imageIds.length} photo${e.imageIds.length === 1 ? '' : 's'}`),
   ].filter(Boolean).join(' · ');
   return (
-    <div className={`item xrow holdable${picked ? ' selected' : ''}`} role="group" tabIndex={0} onClick={onOpen} {...hold}
-      aria-label={`${name}, ${fmtMoney(e.amount)}${picking && picked ? ', selected' : ''}`}
+    <div className="item xrow" role="group" tabIndex={0} onClick={onOpen}
+      aria-label={`${name}, ${fmtMoney(e.amount)}`}
       onKeyDown={(ev) => { if (ev.target === ev.currentTarget && ev.key === 'Enter') onOpen(); }}>
-      {picking && <PickBox on={picked} name={name} onToggle={onToggle} />}
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="row-top">
           <FitText className="name" lines={2} title={name}>{name}</FitText>
-          {!picking && onDelete && <RowTrash label={`Delete ${name}, ${fmtMoney(e.amount)}`} onDelete={onDelete} />}
         </div>
         <div className="row-sub">
           <FitText className="meta-line">{meta}</FitText>
@@ -540,14 +482,12 @@ function PerDiem({ trip, days }) {
 
 // The check-and-save form. Everything the AI read is only a suggestion until Save.
 function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
-  const { ctx, showToast } = useApp();
+  const { ctx, showToast, expenses: allExpenses, expenseTrips } = useApp();
   const [f, setF] = useState(() => ({ currency: 'USD', paidWith: 'personal', nights: [], ...initial, newImages: undefined, _trip: undefined, isReceipt: undefined }));
   const [newImages, setNewImages] = useState(initial.newImages || []);
-  const [removed, setRemoved] = useState([]);
   const [thumbs, setThumbs] = useState({});
   const [saving, setSaving] = useState(false);
   const [claim, setClaim] = useState(() => (initial.nights?.length ? 'nights' : initial.business == null || initial.business === '' || Number(initial.business) === Number(initial.amount) ? 'all' : Number(initial.business) === 0 ? 'none' : 'part'));
-  const [confirmDel, setConfirmDel] = useState(false);
   const addRef = useRef();
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const perDiemMeal = trip.mealsMode === 'perDiem' && isMeal(f.category);
@@ -557,7 +497,7 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
   }, []);
 
   const business = claim === 'all' ? null : claim === 'none' ? 0 : claim === 'part' ? f.business : null;
-  const draft = { ...f, business: claim === 'nights' ? null : business, nights: claim === 'nights' ? f.nights : [], imageIds: (f.imageIds || []).filter((x) => !removed.includes(x)), ...(newImages.length ? { imageIds: ['new'] } : {}) };
+  const draft = { ...f, business: claim === 'nights' ? null : business, nights: claim === 'nights' ? f.nights : [], imageIds: (f.imageIds || []), ...(newImages.length ? { imageIds: ['new'] } : {}) };
   const flags = expenseFlags({ ...draft, amount: f.amount === '' ? null : f.amount }, all, trip).filter((x) => x.code !== 'amount');
   const duplicateMatches = possibleExpenseDuplicates(draft, allExpenses);
   const claimed = businessAmount({ ...draft, amount: Number(f.amount) || 0 });
@@ -581,7 +521,7 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
   async function save() {
     setSaving(true);
     try {
-      await saveExpense(ctx, { ...f, business: claim === 'nights' ? null : business, nights: claim === 'nights' ? f.nights : [] }, { newImages, removedImageIds: removed });
+      await saveExpense(ctx, { ...f, business: claim === 'nights' ? null : business, nights: claim === 'nights' ? f.nights : [] }, { newImages });
       // An emailed receipt now saved in a trip is done with, so the app's inbox can let it go.
       if (initial.emailId && !initial.id) ackInbox(initial.emailId).catch(() => {});
       showToast(initial.id ? 'Expense updated' : `Saved ${f.merchant || categoryLabel(f.category)}, ${fmtMoney(f.amount)}`);
@@ -592,14 +532,7 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
     } finally { setSaving(false); }
   }
 
-  async function remove() {
-    if (!confirmDel) { setConfirmDel(true); return; }
-    const undo = await deleteExpense(ctx, initial);
-    showToast(`Deleted ${initial.merchant || 'the expense'}`, undo);
-    onClose();
-  }
-
-  const images = [...(f.imageIds || []).filter((x) => !removed.includes(x)).map((id) => ({ id, src: thumbs[id] })), ...newImages.map((src, i) => ({ id: `new-${i}`, src, fresh: i }))];
+  const images = [...(f.imageIds || []).map((id) => ({ id, src: thumbs[id] })), ...newImages.map((src, i) => ({ id: `new-${i}`, src, fresh: i }))];
 
   return (
     <Sheet title={initial.id ? 'Expense' : 'Check the expense'} onClose={onClose} wide>
@@ -680,7 +613,7 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
             {images.map((im) => (
               <div key={im.id} className="xthumb">
                 {im.src ? <img src={im.src} alt="Receipt" /> : <span className="tiny muted">Loading…</span>}
-                <button type="button" className="icon-btn" aria-label="Remove this photo" onClick={() => (im.fresh != null ? setNewImages((x) => x.filter((_, j) => j !== im.fresh)) : setRemoved((r) => [...r, im.id]))}>×</button>
+                {im.fresh != null && <button type="button" className="icon-btn" aria-label="Remove unsaved photo" onClick={() => setNewImages((x) => x.filter((_, j) => j !== im.fresh))}>×</button>}
               </div>
             ))}
             <label className="xthumb add"><PlusIcon width="22" height="22" /><span className="tiny">Add photo</span><input ref={addRef} type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={(e) => addPhoto(e.target.files?.[0])} /></label>
@@ -691,7 +624,6 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
 
         <button type="button" className="btn primary block" onClick={save} disabled={!ok || saving}>{saving ? 'Saving…' : initial.id ? 'Save changes' : 'Save expense'}</button>
         {!ok && <p className="tiny muted">A date and an amount are needed.</p>}
-        {initial.id && <button type="button" className="btn danger block" onClick={remove}>{confirmDel ? 'Tap again to delete' : 'Delete expense'}</button>}
       </div>
     </Sheet>
   );
@@ -975,7 +907,16 @@ function SendReport({ trip, expenses, totals }) {
         )}
         <label className="row small" style={{ gap: 8 }}>
           <input type="checkbox" checked={trip.status === 'submitted'} style={{ width: 22, height: 22 }}
-            onChange={async (ev) => { const status = ev.target.checked ? 'submitted' : 'open'; await updateExpenseTrip(ctx, trip.id, { status }); showToast(status === 'submitted' ? 'Marked as submitted' : 'Marked as not submitted yet', () => updateExpenseTrip(ctx, trip.id, { status: trip.status || 'open' })); }} />
+            onChange={async (ev) => {
+              const archived = ev.target.checked;
+              try {
+                const undo = await archiveExpenseTrips(ctx, [trip], archived);
+                showToast(archived ? 'Trip moved to Past trips' : 'Trip moved to Active trips', async () => {
+                  try { await undo(); showToast('Trip status restored'); }
+                  catch (e) { showToast(saveErrorMessage(e, 'restore the trip status')); }
+                }, 12000);
+              } catch (e) { showToast(saveErrorMessage(e, 'update the trip status')); }
+            }} />
           Archive the trip
         </label>
       </div>
