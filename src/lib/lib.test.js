@@ -647,11 +647,30 @@ describe('AI retries', async () => {
   });
 });
 
-import { groupExpenseTrips, searchExpenseTrips, tripDays, perDiemDays, businessAmount, expenseFlags, possibleExpenseDuplicates, possibleEmailDuplicates, tripTotals, expensesCSV, emailTrip, matchTrip, datesIn, normalizeRead, fromDayKey, autoCaption, captionFor, expenseWorkbook, paidWithLabel, paidWithId } from './expenses.js';
+import { expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisTotals, groupExpenseAnalysis, expenseAnalysisOptions, groupExpenseTrips, searchExpenseTrips, tripDays, perDiemDays, businessAmount, expenseFlags, possibleExpenseDuplicates, possibleEmailDuplicates, tripTotals, expensesCSV, emailTrip, matchTrip, datesIn, normalizeRead, fromDayKey, autoCaption, captionFor, expenseWorkbook, paidWithLabel, paidWithId } from './expenses.js';
 import { xlsxBytes, colName } from './xlsx.js';
 describe('expense reports', () => {
   const d = (s) => fromDayKey(s);
   const trip = { id: 't1', name: 'CES 2027', location: 'Las Vegas, NV', startDate: d('2027-01-05'), endDate: d('2027-01-09'), mealsMode: 'actual' };
+
+  it('slices expense analysis across trips without counting per diem as actual spending', () => {
+    const archived = { ...trip, id: 't2', name: 'Chicago trip', location: 'Chicago, IL', status: 'submitted', mealsMode: 'perDiem', mieRate: 68 };
+    const items = [
+      { id: 'a', tripId: 't1', category: 'lodging', merchant: 'Hotel A', amount: 120, date: d('2027-01-06'), imageIds: ['photo'] },
+      { id: 'b', tripId: 't2', category: 'dinner', merchant: 'Cafe', amount: 30, date: d('2027-01-07'), paidWith: 'cash' },
+      { id: 'c', tripId: 't2', category: 'lodging', merchant: 'Hotel B', amount: 80, date: d('2027-01-08'), business: 70 },
+    ];
+    const rows = expenseAnalysisRows([trip, archived], items);
+    const totals = expenseAnalysisTotals(rows);
+    expect(totals).toMatchObject({ spent: 230, claimed: 190, perDiem: 306, totalClaim: 496, count: 3, tripCount: 2 });
+    expect(expenseAnalysisTotals(filterExpenseAnalysis(rows, { status: 'Past trip', category: 'Lodging' }))).toMatchObject({ spent: 80, claimed: 70, perDiem: 0, count: 1 });
+    expect(expenseAnalysisTotals(filterExpenseAnalysis(rows, { location: 'chicago, il', from: '2027-01-07', to: '2027-01-07' }))).toMatchObject({ spent: 30, claimed: 0, perDiem: 68, totalClaim: 68 });
+    expect(filterExpenseAnalysis(rows, { merchant: 'cafe', payment: 'Cash', receipt: 'Not attached' })).toHaveLength(1);
+    expect(filterExpenseAnalysis(rows, { merchant: 'Cafe', status: 'Active trip' })).toHaveLength(0);
+    expect(groupExpenseAnalysis(rows, 'category').reduce((s, g) => s + g.totalClaim, 0)).toBe(totals.totalClaim);
+    expect(expenseAnalysisOptions(rows, 'status').map((x) => x.label)).toEqual(['Active trip', 'Past trip']);
+    expect(expenseAnalysisTotals(filterExpenseAnalysis(rows, { from: '2027-02-01', to: '2027-01-01' })).count).toBe(0);
+  });
 
   it('searches active and archived trips using partial keywords anywhere, in any case or order', () => {
     const rows = [{ ...trip, name: 'CES Las Vegas 2027' }, { id: 't2', name: 'Chicago 2026', status: 'submitted' }];

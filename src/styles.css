@@ -797,3 +797,25 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .trip-search-option:hover, .trip-search-option[aria-selected="true"] { background: color-mix(in srgb, var(--bb) 10%, var(--card)); }
 .trip-search-option strong { overflow-wrap: anywhere; }
 .trip-search-options > p { padding: 12px; }
+
+/* Landing page expense analysis; all controls work without changing the trip folders. */
+.expense-analysis { display: flex; flex-direction: column; gap: 10px; }
+.analysis-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+.analysis-chips .chip { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.analysis-filters { border-top: 1px solid var(--line); padding-top: 10px; }
+.analysis-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.analysis-kpis > div { border: 1px solid var(--line); border-radius: 10px; padding: 9px; min-width: 0; }
+.analysis-kpis strong { display: block; color: var(--bb); font-size: 1.15rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.analysis-breakdown { border: 1px solid var(--line); border-radius: 10px; max-height: 24rem; overflow: auto; }
+.analysis-breakdown-head, .analysis-breakdown-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .78fr) minmax(0, .78fr); gap: 8px; align-items: start; width: 100%; padding: 9px; text-align: left; font: inherit; color: inherit; background: var(--card); }
+.analysis-breakdown-head { position: sticky; top: 0; font-size: .78rem; color: var(--muted); border-bottom: 1px solid var(--line); }
+.analysis-breakdown-row { border: 0; border-bottom: 1px solid var(--line); cursor: pointer; font-size: .87rem; }
+.analysis-breakdown-row:last-child { border-bottom: 0; }
+.analysis-breakdown-row:hover, .analysis-record:hover { background: color-mix(in srgb, var(--bb) 8%, var(--card)); }
+.analysis-breakdown-row > span { min-width: 0; overflow-wrap: anywhere; }
+.analysis-breakdown-row > span:not(:first-child), .analysis-breakdown-head > span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.analysis-breakdown-row small, .analysis-record small { display: block; font-size: .76rem; color: var(--muted); margin-top: 3px; }
+.analysis-records { display: flex; flex-direction: column; gap: 5px; }
+.analysis-record { display: flex; align-items: flex-start; gap: 8px; text-align: left; color: inherit; background: var(--card); font: inherit; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.analysis-record .grow { overflow-wrap: anywhere; }
+.analysis-record-value { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; flex: 0 0 auto; max-width: 40%; overflow-wrap: anywhere; }

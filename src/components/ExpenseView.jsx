@@ -6,7 +6,8 @@ import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js'
 import { isPdfFile, readPdf } from '../lib/pdfPages.js';
 import {
   EXPENSE_CATEGORIES, categoryLabel, isMeal, tripDays, perDiemDays, businessAmount, expenseFlags, tripTotals,
-  sortExpenses, tripIsArchived, groupExpenseTrips, searchExpenseTrips, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, notTravelIds, possibleExpenseDuplicates, possibleEmailDuplicates,
+  sortExpenses, tripIsArchived, groupExpenseTrips, searchExpenseTrips, ANALYSIS_DIMENSIONS,
+  expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisOptions, expenseAnalysisTotals, groupExpenseAnalysis, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, notTravelIds, possibleExpenseDuplicates, possibleEmailDuplicates,
   GSA_MIE, hasReceipt, tripPhotos, autoCaption, expenseWorkbook, expensesCSV,
   PAID_WITH, paidWithId, paidWithLabel,
 } from '../lib/expenses.js';
@@ -45,6 +46,8 @@ export default function ExpenseView() {
   const { ctx, expenseTrips, expenses, expenseError, showToast } = useApp();
   const [openId, setOpenId] = useState(() => { try { return sessionStorage.getItem(OPEN_KEY); } catch { return null; } });
   const [tripForm, setTripForm] = useState(null);
+  const [analysisFilters, setAnalysisFilters] = useState({});
+  const [analysisGroup, setAnalysisGroup] = useState('category');
   const open = expenseTrips.find((t) => t.id === openId);
   const go = (id) => {
     setOpenId(id);
@@ -89,12 +92,114 @@ export default function ExpenseView() {
           <TripSearch active={active} past={past} onOpen={go} />
           <button type="button" className="btn primary block" onClick={() => setTripForm({})}><PlusIcon width="20" height="20" /> New trip folder</button>
           <TravelInbox />
+          <ExpenseAnalysis trips={expenseTrips} expenses={expenses} filters={analysisFilters} setFilters={setAnalysisFilters}
+            groupBy={analysisGroup} setGroupBy={setAnalysisGroup} onOpenTrip={go} />
           <TripSection title="Active trips" trips={active} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="No active trips. Create a trip or reopen a past trip." />
           <TripSection title="Past trips" trips={past} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="Archived trips appear here with their expenses and receipt photos intact." />
         </>
       )}
       {tripForm && <TripForm trip={tripForm} onClose={() => setTripForm(null)} onSaved={(id) => { setTripForm(null); go(id); }} />}
     </>
+  );
+}
+
+// Landing-page analysis is independent of the folder list and never changes saved data.
+function ExpenseAnalysis({ trips, expenses, filters, setFilters, groupBy, setGroupBy, onOpenTrip }) {
+  const [showFilters, setShowFilters] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const [showRows, setShowRows] = useState(false);
+  const [limit, setLimit] = useState(30);
+  const [editingId, setEditingId] = useState(null);
+  const rows = useMemo(() => expenseAnalysisRows(trips, expenses), [trips, expenses]);
+  const matched = useMemo(() => filterExpenseAnalysis(rows, filters), [rows, filters]);
+  const totals = useMemo(() => expenseAnalysisTotals(matched), [matched]);
+  const groups = useMemo(() => groupExpenseAnalysis(matched, groupBy), [matched, groupBy]);
+  const options = useMemo(() => Object.fromEntries(ANALYSIS_DIMENSIONS.map(([id]) => [id, expenseAnalysisOptions(rows, id)])), [rows]);
+  const activeFilters = Object.entries(filters).filter(([, v]) => !!v);
+  const badDates = filters.from && filters.to && filters.from > filters.to;
+  const edited = expenses.find((e) => e.id === editingId);
+  const editTrip = edited && trips.find((t) => t.id === edited.tripId);
+  const change = (key, value) => { setFilters((old) => ({ ...old, [key]: value })); setLimit(30); };
+  const reset = () => { setFilters({}); setLimit(30); };
+  const label = (key, value) => options[key]?.find((o) => o.value === value)?.label || value;
+  const renderFilter = ([key, title]) => (
+    <label key={key} className="field"><span>{title}</span>
+      <select className="input" value={filters[key] || ''} onChange={(ev) => change(key, ev.target.value)}>
+        <option value="">All</option>
+        {(options[key] || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        {filters[key] && !options[key]?.some((o) => o.value === filters[key]) && <option value={filters[key]}>{filters[key]}</option>}
+      </select>
+    </label>
+  );
+  return (
+    <section aria-label="Expense analysis">
+      <div className="section-h"><h2>Expense analysis</h2><span className="small muted">All trips</span></div>
+      <div className="card expense-analysis">
+        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <button type="button" className="btn" aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>
+            Filters{activeFilters.length ? ' (' + activeFilters.length + ')' : ''} <ChevronDown width="16" height="16" />
+          </button>
+          {activeFilters.length > 0 && <button type="button" className="btn ghost" onClick={reset}>Clear all</button>}
+        </div>
+        {activeFilters.length > 0 && <div className="analysis-chips" aria-label="Applied filters">
+          {activeFilters.map(([k, v]) => <button key={k} type="button" className="chip" onClick={() => change(k, '')} aria-label={'Remove ' + k + ' filter'}>
+            {k === 'from' ? 'From' : k === 'to' ? 'To' : ANALYSIS_DIMENSIONS.find(([id]) => id === k)?.[1] || k}: {label(k, v)} ×
+          </button>)}
+        </div>}
+        {showFilters && <div className="analysis-filters">
+          <div className="grid2">
+            {ANALYSIS_DIMENSIONS.slice(0, 5).map(renderFilter)}
+            <label className="field"><span>From expense date</span><input type="date" className="input" value={filters.from || ''} onChange={(ev) => change('from', ev.target.value)} /></label>
+            <label className="field"><span>To expense date</span><input type="date" className="input" value={filters.to || ''} onChange={(ev) => change('to', ev.target.value)} /></label>
+          </div>
+          <button className="btn ghost" type="button" aria-expanded={showMore} onClick={() => setShowMore((v) => !v)}>{showMore ? 'Fewer filters' : 'More filters'} <ChevronDown width="16" height="16" /></button>
+          {showMore && <div className="grid2">{ANALYSIS_DIMENSIONS.slice(5).map(renderFilter)}</div>}
+        </div>}
+        {badDates && <p role="alert" className="small" style={{ color: 'var(--danger)' }}>The end date must be on or after the start date.</p>}
+        <div className="analysis-kpis" aria-live="polite">
+          <div><span className="small muted">Actual spending</span><strong>{fmtMoney(totals.spent)}</strong></div>
+          <div><span className="small muted">Total claim</span><strong>{fmtMoney(totals.totalClaim)}</strong></div>
+          <div><span className="small muted">Per diem included in claim</span><strong>{fmtMoney(totals.perDiem)}</strong></div>
+          <div><span className="small muted">Expenses not claimed individually</span><strong>{fmtMoney(totals.nonClaimed)}</strong></div>
+        </div>
+        <p className="tiny muted">{totals.count} expense{totals.count === 1 ? '' : 's'} · {totals.tripCount} trip{totals.tripCount === 1 ? '' : 's'} · USD. Total claim is not a confirmed outstanding reimbursement. Per diem is shown separately from actual spending.</p>
+        <label className="field" style={{ marginTop: 12 }}><span>Break down by</span>
+          <select className="input" value={groupBy} onChange={(ev) => setGroupBy(ev.target.value)}>
+            {ANALYSIS_DIMENSIONS.map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+          </select>
+        </label>
+        {groups.length > 0 ? <div className="analysis-breakdown">
+          <div className="analysis-breakdown-head"><span>{ANALYSIS_DIMENSIONS.find(([id]) => id === groupBy)?.[1]}</span><span>Spent</span><span>Claim</span></div>
+          {groups.map((g) => <button key={g.value} type="button" className="analysis-breakdown-row"
+            aria-label={'Filter by ' + g.label + ', spent ' + fmtMoney(g.spent) + ', claim ' + fmtMoney(g.totalClaim)}
+            onClick={() => { change(groupBy, g.value); setShowRows(true); }}>
+            <span><strong>{g.label}</strong><small>{g.count} expense{g.count === 1 ? '' : 's'}</small></span>
+            <span>{fmtMoney(g.spent)}</span><span>{fmtMoney(g.totalClaim)}</span>
+          </button>)}
+        </div> : <p className="small muted" style={{ marginTop: 10 }}>{rows.length ? 'No expenses match these filters.' : 'No expenses recorded yet.'}</p>}
+        {groups.length > 0 && <p className="tiny muted" style={{ marginTop: 6 }}>Select a group to filter the matching records.</p>}
+        <button className="btn block" type="button" aria-expanded={showRows} onClick={() => setShowRows((v) => !v)} style={{ marginTop: 12 }}>
+          {showRows ? 'Hide matching records' : 'View matching records'} ({matched.length})
+        </button>
+        {showRows && <div className="analysis-records">
+          {matched.length === 0 && <p className="small muted">No matching records.</p>}
+          {matched.slice(0, limit).map((r) => {
+            const trip = trips.find((t) => t.id === r.tripId);
+            return <button key={r.id} type="button" className="analysis-record" disabled={!trip}
+              onClick={() => r.kind === 'perDiem' ? onOpenTrip(r.tripId) : setEditingId(r.expenseId)}>
+              <span className="grow"><strong>{r.kind === 'perDiem' ? 'Meals per diem' : r.merchant}</strong>
+                <small>{r.date ? fmtDate(fromDayKey(r.date), { withYear: true }) : 'No date'} · {r.tripName} · {r.category}</small>
+                <small>{r.location} · {r.status}{r.kind === 'expense' ? ' · Receipt: ' + r.receipt : ''}</small>
+              </span>
+              <span className="analysis-record-value">{fmtMoney(r.kind === 'perDiem' ? r.perDiem : r.spent)}<small>{r.kind === 'perDiem' ? 'Allowance' : 'Spent'}</small></span>
+            </button>;
+          })}
+          {matched.length > limit && <button className="btn block" type="button" onClick={() => setLimit((n) => n + 30)}>Show more ({matched.length - limit} remaining)</button>}
+        </div>}
+      </div>
+      {edited && editTrip && <ExpenseSheet key={edited.id} initial={edited} trip={editTrip} all={expenses.filter((e) => e.tripId === editTrip.id)}
+        onClose={() => setEditingId(null)} onSaved={() => setEditingId(null)} />}
+    </section>
   );
 }
 

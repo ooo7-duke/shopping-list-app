@@ -205,6 +205,93 @@ export function tripTotals(trip, expenses) {
   };
 }
 
+// One analysis row per saved expense, plus separate daily per diem allowances.
+// Per diem is not money spent and must not be counted as an expense transaction.
+export const ANALYSIS_DIMENSIONS = [
+  ['location', 'Trip location'], ['category', 'Category'], ['merchant', 'Merchant'],
+  ['status', 'Trip status'], ['tripId', 'Trip'], ['month', 'Month'],
+  ['payment', 'Payment method'], ['receipt', 'Receipt status'], ['employer', 'Employer/client'],
+  ['project', 'Project'], ['chargeCode', 'Charge code'],
+];
+export function expenseAnalysisRows(trips = [], expenses = []) {
+  const byId = new Map(trips.map((t) => [t.id, t]));
+  const text = (v, fallback = 'Not specified') => String(v || '').trim() || fallback;
+  const common = (trip, tripId, date) => ({
+    tripId: tripId || '', tripName: text(trip?.name, 'Unknown trip'),
+    location: text(trip?.location, 'Unknown location'),
+    status: trip ? (tripIsArchived(trip) ? 'Past trip' : 'Active trip') : 'Unknown status',
+    employer: text(trip?.employer), project: text(trip?.project), chargeCode: text(trip?.chargeCode),
+    date: date || '', month: date ? date.slice(0, 7) : 'No date',
+  });
+  const rows = expenses.map((e) => {
+    const trip = byId.get(e.tripId);
+    const spent = round2(e.amount);
+    const claimed = trip?.mealsMode === 'perDiem' && isMeal(e.category) ? 0 : businessAmount(e);
+    return {
+      ...common(trip, e.tripId, e.date ? dayKey(e.date) : ''),
+      id: 'expense:' + e.id, expenseId: e.id, kind: 'expense',
+      category: categoryLabel(e.category), merchant: text(e.merchant, 'Unknown merchant'),
+      payment: paidWithLabel(e.paidWith), receipt: hasReceipt(e) ? 'On file' : 'Not attached',
+      spent, claimed, perDiem: 0, nonClaimed: round2(spent - claimed),
+    };
+  });
+  for (const trip of trips) {
+    if (trip.mealsMode !== 'perDiem') continue;
+    for (const d of perDiemDays(trip)) {
+      rows.push({
+        ...common(trip, trip.id, d.day), id: 'perdiem:' + trip.id + ':' + d.day, kind: 'perDiem',
+        category: 'Meals per diem', merchant: 'Not applicable (per diem)',
+        payment: 'Not applicable (per diem)', receipt: 'Not applicable (per diem)',
+        spent: 0, claimed: 0, perDiem: d.amount, nonClaimed: 0,
+      });
+    }
+  }
+  return rows.sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+}
+export function analysisDimensionLabel(row, key) {
+  return key === 'tripId' ? row.tripName : String(row[key] ?? '');
+}
+export function filterExpenseAnalysis(rows, filters = {}) {
+  const normalized = (v) => String(v ?? '').trim().toLowerCase();
+  return rows.filter((r) => {
+    if (filters.from && (!r.date || r.date < filters.from)) return false;
+    if (filters.to && (!r.date || r.date > filters.to)) return false;
+    return ANALYSIS_DIMENSIONS.every(([key]) => !filters[key] || normalized(r[key]) === normalized(filters[key]));
+  });
+}
+export function expenseAnalysisOptions(rows, key) {
+  const unique = new Map();
+  for (const r of rows) {
+    const value = String(r[key] ?? '');
+    if (!value) continue;
+    const normalized = value.toLowerCase();
+    if (!unique.has(normalized)) unique.set(normalized, { value, label: analysisDimensionLabel(r, key) });
+  }
+  return [...unique.values()].sort((a, b) => key === 'month' ? b.value.localeCompare(a.value) : a.label.localeCompare(b.label));
+}
+export function expenseAnalysisTotals(rows) {
+  const s = rows.reduce((a, r) => {
+    a.spent += r.spent; a.claimed += r.claimed; a.perDiem += r.perDiem; a.nonClaimed += r.nonClaimed;
+    if (r.kind === 'expense') a.count++;
+    if (r.tripId) a.trips.add(r.tripId);
+    return a;
+  }, { spent: 0, claimed: 0, perDiem: 0, nonClaimed: 0, count: 0, trips: new Set() });
+  return { spent: round2(s.spent), claimed: round2(s.claimed), perDiem: round2(s.perDiem), nonClaimed: round2(s.nonClaimed),
+    totalClaim: round2(s.claimed + s.perDiem), count: s.count, tripCount: s.trips.size };
+}
+export function groupExpenseAnalysis(rows, key = 'category') {
+  if (!ANALYSIS_DIMENSIONS.some(([id]) => id === key)) return [];
+  const groups = new Map();
+  for (const r of rows) {
+    const value = String(r[key] ?? '');
+    const normalized = value.toLowerCase();
+    if (!groups.has(normalized)) groups.set(normalized, { value, label: analysisDimensionLabel(r, key), rows: [] });
+    groups.get(normalized).rows.push(r);
+  }
+  return [...groups.values()].map(({ rows: groupRows, ...g }) => ({ ...g, ...expenseAnalysisTotals(groupRows) }))
+    .sort((a, b) => key === 'month' ? b.value.localeCompare(a.value) : b.spent - a.spent || b.totalClaim - a.totalClaim || a.label.localeCompare(b.label));
+}
+
 export function sortExpenses(list) {
   return [...list].sort((a, b) => (a.date || 0) - (b.date || 0) || String(a.time || '').localeCompare(String(b.time || '')) || (a.createdAt || 0) - (b.createdAt || 0));
 }
