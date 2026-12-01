@@ -1112,3 +1112,28 @@ describe('saved phone numbers', () => {
     expect(loadSendPrefs()).toEqual({ people: [], app: 'wa', last: '' });
   });
 });
+
+import { itemPriority, priorityPatch, priorityRank, priorityForEntry, priorityGroup, URGENT_GROUP } from './priority.js';
+describe('Shopping priorities', () => {
+  it('treats unassigned and low equally and keeps existing urgent items compatible', () => {
+    expect(itemPriority({ urgent: true })).toBe('urgent');
+    expect(itemPriority({})).toBe('');
+    expect(itemPriority(priorityPatch('low'))).toBe('low');
+    expect(priorityRank({})).toBe(priorityRank(priorityPatch('low')));
+    expect(priorityRank(priorityPatch('urgent'))).toBeLessThan(priorityRank({}));
+    expect(priorityGroup({ urgent: true }, 'Dairy')).toBe(URGENT_GROUP);
+    expect(priorityGroup(priorityPatch('low'), 'Dairy')).toBe('Dairy');
+  });
+  it('sets and clears priority consistently and preserves an urgent duplicate by default', () => {
+    expect(priorityPatch('urgent', 123)).toEqual({ priority: 'urgent', urgent: true, needBy: 123 });
+    expect(priorityPatch('low')).toEqual({ priority: 'low', urgent: false, needBy: null });
+    expect(priorityPatch('')).toEqual({ priority: null, urgent: false, needBy: null });
+    expect(priorityForEntry({}, { urgent: true }, true)).toBe('urgent');
+    expect(priorityForEntry({ priority: 'low' }, { urgent: true }, true)).toBe('low');
+    expect(priorityForEntry({}, { urgent: true }, false)).toBe('');
+  });
+  it('puts urgent items first in a shared list message', () => {
+    const message = headsUpText([{ name: 'Bread' }, { name: 'Milk', urgent: true }], '');
+    expect(message.indexOf('URGENT: Milk')).toBeLessThan(message.indexOf('Bread'));
+  });
+});

@@ -8,9 +8,11 @@ import { deptOf } from '../lib/tripPlan.js';
 import { ClockIcon, TrashIcon } from './Icons.jsx';
 import FitText from './FitText.jsx';
 import useStackPrice from './useStackPrice.js';
+import { itemPriority, PRIORITY_OPTIONS } from '../lib/priority.js';
 
-export default function ItemRow({ item, pred, done, last, showHistory = false, onPrices, showStore = true, showCategory = false, onToggle, onOpen, onSnooze, onRemove, onDelete, readOnly, extra, onLongPress, selecting = false, selected = false }) {
+export default function ItemRow({ item, pred, done, last, showHistory = false, onPrices, showStore = true, showCategory = false, onToggle, onOpen, onSnooze, onRemove, onDelete, onPriority, readOnly, extra, onLongPress, selecting = false, selected = false }) {
   const [viewing, setViewing] = useState(false);
+  const priority = itemPriority(item);
   const rowRef = useStackPrice();
   const hold = useHold(onLongPress); // press and hold starts picking rows
   const qty = fmtQty(item.qty, item.unit);
@@ -51,7 +53,15 @@ export default function ItemRow({ item, pred, done, last, showHistory = false, o
       <div className="grow" style={{ minWidth: 0 }}>
         <FitText className="name" lines={2}>{qty ? `${item.name} · ${qty}` : item.name}</FitText>
         <div className="meta">
-          {item.urgent && !done && <span className="chip warn">Needed now</span>}
+          {!done && !selecting && onPriority ? (
+            <select className={'priority-select ' + (priority === 'urgent' ? 'priority-urgent' : priority === 'low' ? 'priority-low' : 'priority-none')}
+              aria-label={'Priority for ' + item.name} value={priority}
+              onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
+              onChange={(e) => onPriority(e.target.value)}>
+              {PRIORITY_OPTIONS.map(([v, label]) => <option key={v} value={v}>{v ? label : 'Set priority'}</option>)}
+            </select>
+          ) : !done && priority && <span className={'chip ' + (priority === 'urgent' ? 'priority-urgent' : 'priority-low')}>{priority === 'urgent' ? 'Urgent' : 'Low Priority'}</span>}
           {item.status === 'ordered' && <span className="chip blue">Ordered</span>}
           {refurb && !done && <span className="chip gold">Refurbished {fmtMoney(refurb.price)}</span>}
           {showStore && item.store && <span>{item.store}</span>}

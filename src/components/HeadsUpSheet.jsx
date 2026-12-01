@@ -6,6 +6,7 @@ import {
   loadSendPrefs, saveSendPrefs, MAX_PEOPLE,
 } from '../lib/headsUp.js';
 import { APP_NAME } from '../lib/config.js';
+import { priorityRank } from '../lib/priority.js';
 
 const ONCE = 'once';
 
@@ -14,7 +15,7 @@ const ONCE = 'once';
 // this phone so the app opens that chat directly, and the app they used last comes first next
 // time. Nothing is sent automatically: the person taps Send in WhatsApp or Messages.
 export default function HeadsUpSheet({ items, onClose, showToast }) {
-  const sorted = useMemo(() => [...items].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)), [items]);
+  const sorted = useMemo(() => [...items].sort((a, b) => priorityRank(a) - priorityRank(b) || (b.addedAt || 0) - (a.addedAt || 0)), [items]);
   const [picked, setPicked] = useState(() => new Set(items.map((i) => i.id)));
   const [prefs, setPrefs] = useState(loadSendPrefs);
   const [to, setTo] = useState(() => prefs.last);

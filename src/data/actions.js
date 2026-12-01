@@ -5,6 +5,7 @@ import { guessCategory, HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
 import { DAY } from '../lib/predict.js';
 import { fetchQuotes, hasPriceProvider, mergeQuotes } from '../lib/prices.js';
 import { paidWithId } from '../lib/expenses.js';
+import { priorityForEntry, priorityPatch, itemPriority } from '../lib/priority.js';
 
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
@@ -29,7 +30,9 @@ export async function addEntries(ctx, entries) {
   const added = [];
   for (const e of entries) {
     const existing = findItem(items, e.name);
-    if (existing) undoOps.push({ type: 'update', coll: 'items', id: existing.id, data: clean({ status: existing.status, qty: existing.qty ?? 1, store: existing.store ?? '', urgent: !!existing.urgent, needBy: existing.needBy ?? null, ...(e.photo ? { photo: existing.photo ?? null } : {}) }) });
+    const priority = priorityForEntry(e, existing, existing && isOnList(existing));
+    const priorityData = priorityPatch(priority);
+    if (existing) undoOps.push({ type: 'update', coll: 'items', id: existing.id, data: clean({ status: existing.status, qty: existing.qty ?? 1, store: existing.store ?? '', priority: existing.priority ?? null, urgent: !!existing.urgent, needBy: existing.needBy ?? null, ...(e.photo ? { photo: existing.photo ?? null } : {}) }) });
     const category = e.category ? matchCategory(e.category, cats) : undefined;
     if (existing) {
       ops.push({
@@ -37,18 +40,17 @@ export async function addEntries(ctx, entries) {
         data: clean({
           status, qty: e.qty || existing.qty || 1, unit: e.unit || existing.unit || '',
           store: e.store || existing.store || '', category: category || existing.category,
-          urgent: !!e.urgent, needBy: e.urgent ? Date.now() : null, addedAt: Date.now(), addedBy: user.uid, addedByName: user.name,
+          ...priorityData, addedAt: Date.now(), addedBy: user.uid, addedByName: user.name,
           ...(e.price != null ? { lastPrice: e.price } : {}),
           ...(e.photo ? { photo: e.photo, photoAt: Date.now() } : {}),
         }),
       });
-      added.push({ ...existing, status });
+      added.push({ ...existing, status, ...priorityData });
     } else {
       const id = backend.newId(accountId, 'items');
       const data = {
         name: e.name, qty: e.qty || 1, unit: e.unit || '', store: e.store || '',
-        category: category || guessCategory(e.name, cats), status, urgent: !!e.urgent,
-        needBy: e.urgent ? Date.now() : null, lastPrice: e.price ?? null, cadence: { mode: 'auto' },
+        category: category || guessCategory(e.name, cats), status, ...priorityData, lastPrice: e.price ?? null, cadence: { mode: 'auto' },
         addedAt: Date.now(), addedBy: user.uid, addedByName: user.name,
         ...(e.photo ? { photo: e.photo, photoAt: Date.now() } : {}),
       };
@@ -76,19 +78,19 @@ export async function markBought(ctx, item, opts = {}) {
     itemId: item.id, name: item.name, category: item.category || 'Other', store: opts.store || item.store || '',
     qty, unit: item.unit || '', unitPrice, total: unitPrice != null ? Math.round(unitPrice * qty * 100) / 100 : null,
     purchasedAt: at, purchasedBy: user.uid, purchasedByName: user.name, source: opts.source || 'check',
-    batchId: item.batchId || null, receiptId: opts.receiptId || null,
+    batchId: item.batchId || null, receiptId: opts.receiptId || null, priorityBeforePurchase: itemPriority(item), needByBeforePurchase: item.needBy ?? null,
   });
   const ops = [
     { type: 'set', coll: 'purchases', id: pid, data: purchase },
     {
       type: 'update', coll: 'items', id: item.id,
-      data: clean({ status: 'stocked', lastPurchasedAt: at, lastQty: qty, lastStore: purchase.store, urgent: false, needBy: null, batchId: null, snoozeUntil: null, ...(unitPrice != null ? { lastPrice: unitPrice } : {}) }),
+      data: clean({ status: 'stocked', lastPurchasedAt: at, lastQty: qty, lastStore: purchase.store, priority: null, urgent: false, needBy: null, batchId: null, snoozeUntil: null, ...(unitPrice != null ? { lastPrice: unitPrice } : {}) }),
     },
   ];
   await backend.commit(accountId, ops);
   return { purchaseId: pid, undo: () => backend.commit(accountId, [
     { type: 'remove', coll: 'purchases', id: pid },
-    { type: 'update', coll: 'items', id: item.id, data: clean({ status: item.status, lastPurchasedAt: item.lastPurchasedAt ?? null, lastPrice: item.lastPrice ?? null, lastQty: item.lastQty ?? null, lastStore: item.lastStore ?? null, batchId: item.batchId ?? null }) },
+    { type: 'update', coll: 'items', id: item.id, data: clean({ status: item.status, lastPurchasedAt: item.lastPurchasedAt ?? null, lastPrice: item.lastPrice ?? null, lastQty: item.lastQty ?? null, lastStore: item.lastStore ?? null, batchId: item.batchId ?? null, priority: item.priority ?? null, urgent: !!item.urgent, needBy: item.needBy ?? null }) },
   ]) };
 }
 
@@ -106,7 +108,8 @@ export function takeBackOps(item, purchases, mode, now = Date.now()) {
       ...(prev ? { lastQty: prev.qty ?? null, lastStore: prev.store ?? null } : {}),
       ...(prev?.unitPrice != null ? { lastPrice: prev.unitPrice } : {}),
     })
-    : { status: 'needed', lastPurchasedAt: prev?.purchasedAt ?? null };
+    : { status: 'needed', lastPurchasedAt: prev?.purchasedAt ?? null,
+      ...(drop[0]?.priorityBeforePurchase != null ? { ...priorityPatch(drop[0].priorityBeforePurchase), needBy: drop[0].needByBeforePurchase ?? null } : {}) };
   const ops = [{ type: 'update', coll: 'items', id: item.id, data }];
   for (const p of drop) ops.push({ type: 'remove', coll: 'purchases', id: p.id });
   const was = Object.fromEntries(Object.keys(data).map((k) => [k, item[k] ?? null]));
@@ -208,7 +211,7 @@ export async function markArrived(ctx, batch, items, date = Date.now()) {
       type: 'set', coll: 'purchases', id: backend.newId(accountId, 'purchases'),
       data: clean({ itemId: it.id, name: it.name, category: it.category || 'Other', store: batch.store || it.store || '', qty, unit: it.unit || '', unitPrice, total: unitPrice != null ? Math.round(unitPrice * qty * 100) / 100 : null, purchasedAt: date, purchasedBy: user.uid, purchasedByName: user.name, source: 'order', batchId: batch.id }),
     });
-    ops.push({ type: 'update', coll: 'items', id: it.id, data: { status: 'stocked', lastPurchasedAt: date, lastQty: qty, lastStore: batch.store || it.store || '', batchId: null, urgent: false, needBy: null } });
+    ops.push({ type: 'update', coll: 'items', id: it.id, data: { status: 'stocked', lastPurchasedAt: date, lastQty: qty, lastStore: batch.store || it.store || '', batchId: null, priority: null, urgent: false, needBy: null } });
   }
   await backend.commit(accountId, ops);
 }
@@ -239,7 +242,7 @@ export async function saveReceipt(ctx, receipt, lines) {
       matched++;
       const keep = item.status === 'ordered' && item.batchId; // an online order arriving via its receipt
       const newer = date >= (item.lastPurchasedAt || 0);
-      ops.push({ type: 'update', coll: 'items', id: item.id, data: clean({ lastPrice: newer ? unitPrice ?? item.lastPrice ?? null : item.lastPrice ?? null, lastPurchasedAt: Math.max(item.lastPurchasedAt || 0, date), ...(newer ? { lastQty: qty, lastStore: receipt.store || item.store || '' } : {}), status: keep || isOnList(item) || item.status === 'snoozed' ? 'stocked' : item.status, batchId: null, urgent: false, needBy: null }) });
+      ops.push({ type: 'update', coll: 'items', id: item.id, data: clean({ lastPrice: newer ? unitPrice ?? item.lastPrice ?? null : item.lastPrice ?? null, lastPurchasedAt: Math.max(item.lastPurchasedAt || 0, date), ...(newer ? { lastQty: qty, lastStore: receipt.store || item.store || '' } : {}), status: keep || isOnList(item) || item.status === 'snoozed' ? 'stocked' : item.status, batchId: null, priority: null, urgent: false, needBy: null }) });
     }
     ops.push({
       type: 'set', coll: 'purchases', id: backend.newId(accountId, 'purchases'),

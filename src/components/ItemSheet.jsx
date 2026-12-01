@@ -11,6 +11,7 @@ import { fmtMoney, fmtDate, toInputDate, fromInputDate, fmtQty } from '../lib/fo
 import { HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
 import { can, DEMO_MODE } from '../lib/config.js';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
+import { itemPriority, priorityPatch, PRIORITY_OPTIONS } from '../lib/priority.js';
 
 // Every field saves as soon as it changes, so there is no Save button to forget.
 export default function ItemSheet({ item, focus, onClose }) {
@@ -256,9 +257,11 @@ export default function ItemSheet({ item, focus, onClose }) {
                 {item.photo && <button type="button" className="btn ghost" onClick={removePhoto}>Remove photo</button>}
               </div>
             </div>
-            <label className="row small" style={{ minHeight: 44 }}>
-              <input type="checkbox" checked={!!item.urgent} onChange={(e) => save({ urgent: e.target.checked, needBy: e.target.checked ? Date.now() : null })} style={{ width: 22, height: 22 }} />
-              Needed now (can't wait for the next combined trip)
+            <label className="field"><span>Priority (optional)</span>
+              <select className="input" value={itemPriority(item)} onChange={(e) => save(priorityPatch(e.target.value)).catch((err) => showToast(err.message || 'Could not update priority.'))}>
+                {PRIORITY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <span className="tiny muted">Urgent: get first. Low Priority or no priority: get whenever.</span>
             </label>
 
             {(['needed', 'requested', 'snoozed'].includes(item.status)) && (
