@@ -54,7 +54,7 @@ function Shell() {
     return () => ro.disconnect();
   });
 
-  if (user === undefined || (user && accounts === null)) return <div className="signin"><LogoMark width="56" height="56" /></div>;
+  if (user === undefined || (user && accounts === null)) return <div className="signin"><LogoMark width="112" height="112" /></div>;
   if (!user) return <SignIn />;
   if (!account) return <Onboarding />;
 
