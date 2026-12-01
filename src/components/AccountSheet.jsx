@@ -8,6 +8,8 @@ import { FeedbackSheet, InboxSheet } from './FeedbackSheet.jsx';
 import { inboxStatus } from '../lib/feedback.js';
 import { HomeIcon, BuildingIcon } from './Icons.jsx';
 import { clearInbox } from '../lib/emailReceipts.js';
+import { GUIDE_PATH, shareMessage, withGuide, loadGuideFile, shareWithGuide } from '../lib/appShare.js';
+export { shareMessage } from '../lib/appShare.js';
 
 export default function AccountSheet({ onClose }) {
   const { backend, user, accounts, account, role, switchAccount, showToast } = useApp();
@@ -17,6 +19,13 @@ export default function AccountSheet({ onClose }) {
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState(null);
   const [inviting, setInviting] = useState(false);
+  const [guideFile, setGuideFile] = useState(null);
+  const [manualShare, setManualShare] = useState('');
+  useEffect(() => {
+    let mounted = true;
+    loadGuideFile().then((file) => { if (mounted) setGuideFile(file); }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
   const owner = can(role, 'members');
 
   useEffect(() => (account && owner ? backend.subscribeAccountInvites(account.id, setInvites) : undefined), [account?.id, owner]);
@@ -34,24 +43,19 @@ export default function AccountSheet({ onClose }) {
     setEmail('');
     setInviting(false);
     const link = location.origin;
-    const msg = `I added you to "${account.name}" on our shopping list. Open ${link} and sign in with Google as ${em}.`;
-    try {
-      if (navigator.share) await navigator.share({ title: APP_NAME, text: msg });
-      else { await navigator.clipboard.writeText(msg); showToast('Invitation saved. A message with the link is copied to your clipboard.'); }
-    } catch { showToast('Invitation saved. They join by signing in with that Google account.'); }
+    const msg = withGuide(`I added you to "${account.name}" on our shopping list. Open ${link} and sign in with Google as ${em}.`, link);
+    await sendGuideMessage(msg, true);
   }
 
-  // Recommends the app. The person who opens it starts a list of their own; this list stays private.
-  async function shareApp() {
-    const msg = shareMessage(location.origin);
-    try {
-      if (navigator.share) { await navigator.share({ title: APP_NAME, text: msg }); return; }
-      await navigator.clipboard.writeText(msg);
-      showToast('Message copied. Paste it into a text or email.');
-    } catch (e) {
-      if (e?.name !== 'AbortError') showToast(`Couldn't copy the message. The link is ${location.origin}`);
-    }
+  async function sendGuideMessage(msg, invitation = false) {
+    const result = await shareWithGuide(navigator, APP_NAME, msg, guideFile);
+    if (result === 'copied') showToast(invitation ? 'Invitation saved. App and PDF guide links copied.' : 'App and PDF guide links copied. Paste into a message or email.');
+    if (result === 'manual') setManualShare(msg);
+    if (result === 'cancelled' && invitation) showToast('Invitation saved. They can join with that Google account.');
   }
+
+  // Recommending the app does not grant access to any private list.
+  function shareApp() { return sendGuideMessage(shareMessage(location.origin)); }
 
   const members = Object.entries(account?.members || {});
   const lookahead = account?.settings?.lookaheadDays ?? 10;
@@ -142,22 +146,29 @@ export default function AccountSheet({ onClose }) {
               <span><span className="settings-label">New list</span><span className="settings-note">Household or organization</span></span><Chevron />
             </button>
             <button type="button" className="settings-row" onClick={shareApp}>
-              <span><span className="settings-label">Share the app</span><span className="settings-note">They start a separate list of their own</span></span><Chevron />
+              <span><span className="settings-label">Share the app</span><span className="settings-note">Includes the PDF guide. They start a separate list.</span></span><Chevron />
             </button>
+            <a className="settings-row" href={GUIDE_PATH} target="_blank" rel="noopener noreferrer">
+              <span><span className="settings-label">User and installation guide (PDF)</span><span className="settings-note">Android and iPhone</span></span><Chevron />
+            </a>
             {DEMO_MODE && backend.resetDemo && (
               <button type="button" className="settings-row" onClick={() => { backend.resetDemo(); onClose(); }}><span className="settings-label">Reset demo data</span><Chevron /></button>
             )}
           </div>
         )}
 
+        {manualShare && <div className="card stack">
+          <strong>Share the app and PDF guide</strong>
+          <p className="small muted">Copy the message below into your preferred app. You can also download the guide to attach it manually.</p>
+          <textarea className="input" rows={6} aria-label="Message to copy" readOnly value={manualShare} onFocus={(e) => e.target.select()} />
+          <a className="btn" href={GUIDE_PATH} download="Shopping_List_User_Guide.pdf">Download PDF guide</a>
+          <button type="button" className="btn ghost" onClick={() => setManualShare('')}>Close</button>
+        </div>}
         <DeleteAccount onClose={onClose} />
       </div>
     </Sheet>
   );
 }
-
-export const shareMessage = (link) =>
-  `Here is the shopping list app I use: ${link}\n\nOpen the link, tap Continue with Google, and start your own list. Your list is private. Only the people you invite can see it.`;
 
 // Which kind of list a share link asks for: ?start=organization picks Organization.
 const startType = () => {

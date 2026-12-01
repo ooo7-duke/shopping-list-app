@@ -11,12 +11,14 @@ import { guessCategory, HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
 import { classifyNames, nameProduct } from '../lib/classify.js';
 import { DEMO_MODE } from '../lib/config.js';
 import AiNote from './AiNote.jsx';
+import { PRIORITY_OPTIONS } from '../lib/priority.js';
 
 const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
 export default function QuickAdd({ onJump }) {
   const { ctx, items, showToast } = useApp();
   const [text, setText] = useState('');
+  const [priority, setPriority] = useState('');
   const [sel, setSel] = useState(-1);
   const [listening, setListening] = useState(false);
   const [pending, setPending] = useState(null); // entries held back because some look like duplicates
@@ -124,6 +126,7 @@ export default function QuickAdd({ onJump }) {
     }
     const { added, undo } = result;
     if (entries.some((e) => e.photo)) setPhoto(null);
+    setPriority('');
     justAdded.current = { ids: new Set(added.map((a) => a.id)), names: new Set(entries.map((e) => normalizeName(e.name))), at: Date.now() };
     setTimeout(() => refresh((x) => x + 1), 4100);
     // Prices are looked up only when someone taps Look up prices on the item, to save searches.
@@ -137,6 +140,7 @@ export default function QuickAdd({ onJump }) {
   // text still in the box would then flash "already on your list" for the item just added.
   // If the save fails, the typed text comes back.
   async function tryAdd(entries, { clear = false } = {}) {
+    if (priority) entries = entries.map((e) => ({ ...e, priority }));
     // Only an exact match holds the add. A look-alike ("milk" and "almond milk") is shown while
     // typing but never stops the add, since it is often a different item.
     const found = findDuplicates(entries, onList).filter((d) => d.kind === 'same');
@@ -356,7 +360,13 @@ export default function QuickAdd({ onJump }) {
           {first.store && <span className="chip">@ {first.store}</span>}
           {firstSorting ? <span className="chip">Sorting…</span> : firstType && <span className="chip"># {firstType}</span>}
           {first.price != null && <span className="chip">{fmtMoney(first.price)}</span>}
-          {first.urgent && <span className="chip warn">Needed now</span>}
+          <label className="qa-priority"><span className="sr-only">Priority for new items</span>
+            <select className={'priority-select ' + ((priority === 'urgent' || (!priority && first.urgent)) ? 'priority-urgent' : priority === 'low' ? 'priority-low' : 'priority-none')}
+              value={priority} onChange={(e) => setPriority(e.target.value)}>
+              {PRIORITY_OPTIONS.map(([v, label]) => <option key={v} value={v}>{v ? label : 'Priority (optional)'}</option>)}
+            </select>
+          </label>
+          {!priority && first.urgent && <span className="chip priority-urgent">Urgent</span>}
           {parsed.length > 1 && <span className="chip gold">+{parsed.length - 1} more</span>}
         </div>
       )}

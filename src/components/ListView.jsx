@@ -18,6 +18,7 @@ import { TrashIcon, MoreIcon, SendIcon } from './Icons.jsx';
 import { usePick, PickHeader, PickBar, ConfirmDelete, plural } from './Pick.jsx';
 import { sharedThemes } from '../lib/themes.js';
 import { guessCategory, HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
+import { URGENT_GROUP, priorityGroup, priorityPatch, itemPriority } from '../lib/priority.js';
 
 const GROUP_KEY = 'sla-group-by';
 const FILTER_KEY = 'sla-type-filter';
@@ -139,7 +140,17 @@ export default function ListView() {
   };
   const shown = activeFilter.size ? onList.filter((it) => activeFilter.has(typeInfo.map.get(it.id))) : onList;
 
-  const groupKey = (it) => (groupBy === 'store' ? it.store || 'Anywhere' : typeInfo.map.get(it.id) || 'Other');
+  const groupKey = (it) => priorityGroup(it, groupBy === 'store' ? it.store || 'Anywhere' : typeInfo.map.get(it.id) || 'Other');
+  async function changePriority(it, value) {
+    try {
+      await backend.update(ctx.accountId, 'items', it.id, priorityPatch(value));
+      if (value === 'urgent') {
+        const next = new Set(folded); next.delete(foldId(URGENT_GROUP)); saveFolded(next);
+      }
+      showToast(value === 'urgent' ? it.name + ' marked Urgent' : value === 'low' ? it.name + ' marked Low Priority' : 'Priority cleared for ' + it.name,
+        () => backend.update(ctx.accountId, 'items', it.id, { priority: it.priority ?? null, urgent: !!it.urgent, needBy: it.needBy ?? null }));
+    } catch (e) { showToast(saveErrorMessage(e, 'change the priority')); }
+  }
 
   // Tapping "already on the list" under the add box brings that item into view: its type filter and
   // folded group are opened, then the row is scrolled to the middle of the screen and lit up briefly.
@@ -177,7 +188,7 @@ export default function ListView() {
       m.get(k).push(it);
     }
     for (const list of m.values()) list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || a.name.localeCompare(b.name));
-    return [...m.entries()].sort((a, b) => byRank(a[0], b[0]));
+    return [...m.entries()].sort((a, b) => a[0] === URGENT_GROUP ? -1 : b[0] === URGENT_GROUP ? 1 : byRank(a[0], b[0]));
   }, [shown, groupBy, typeInfo]);
 
   const setGroup = (g) => { setGroupBy(g); localStorage.setItem(GROUP_KEY, g); };
@@ -298,6 +309,7 @@ export default function ListView() {
           <div className="grow" style={{ minWidth: 0 }}>
             <h2>{activeFilter.size ? `${shown.length} of ${onList.length} items` : `${onList.length} item${onList.length === 1 ? '' : 's'} to get`}</h2>
             {total > 0 && editor && <div className="small muted">About {fmtMoney(total)} at last prices</div>}
+            {shown.some((it) => itemPriority(it) === 'urgent') && <div className="small priority-count">{shown.filter((it) => itemPriority(it) === 'urgent').length} urgent to get first</div>}
           </div>
           {!listPick.on && (
             <button type="button" className="list-send" aria-label="Send the list by WhatsApp or text" title="Send the list" aria-haspopup="dialog" onClick={() => setHeadsUp(true)}><SendIcon /><span>Send</span></button>
@@ -383,17 +395,20 @@ export default function ListView() {
 
 
       {groups.map(([name, list]) => {
+        const isUrgent = name === URGENT_GROUP;
+        const heading = isUrgent ? 'Urgent' : name;
         const isFolded = folded.has(foldId(name));
         return (
-        <section key={name} aria-label={name}>
+        <section key={name} aria-label={heading} className={isUrgent ? 'priority-urgent-section' : undefined}>
           <button type="button" className="section-h fold-h" aria-expanded={!isFolded} onClick={() => toggleFold(name)}>
-            <h3><span className={`chev${isFolded ? '' : ' open'}`} aria-hidden="true">›</span>{name}</h3>
+            <h3><span className={`chev${isFolded ? '' : ' open'}`} aria-hidden="true">›</span>{heading}{isUrgent && <span className="priority-first">Get first</span>}</h3>
             <span className="small muted">{list.length}</span>
           </button>
           {!isFolded && <div className="list">
             {list.map((it) => (
               <SwipeRow key={it.id} disabled={!editor || listPick.on} onRight={() => bought(it)} onLeft={() => doSnooze(it)} onFarLeft={() => doRemove(it)}>
-                <ItemRow item={it} pred={predictions[it.id]} showStore={groupBy !== 'store'} showCategory={groupBy === 'store'} readOnly={!editor}
+                <ItemRow item={it} pred={predictions[it.id]} showStore={isUrgent || groupBy !== 'store'} showCategory={isUrgent || groupBy === 'store'} readOnly={!editor}
+                  onPriority={editor ? (value) => changePriority(it, value) : undefined}
                   showHistory last={lastBuy(it, latest[it.id])} onPrices={() => open(it.id, 'prices')}
                   selecting={listPick.on} selected={listPick.has(it.id)} onLongPress={editor && it.status !== 'ordered' ? () => startIn(listPick, it.id) : undefined}
                   onToggle={() => (listPick.on ? listPick.toggle(it.id) : bought(it))} onOpen={() => (listPick.on ? listPick.toggle(it.id) : open(it.id))}

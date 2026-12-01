@@ -1112,3 +1112,57 @@ describe('saved phone numbers', () => {
     expect(loadSendPrefs()).toEqual({ people: [], app: 'wa', last: '' });
   });
 });
+
+import { itemPriority, priorityPatch, priorityRank, priorityForEntry, priorityGroup, URGENT_GROUP } from './priority.js';
+describe('Shopping priorities', () => {
+  it('treats unassigned and low equally and keeps existing urgent items compatible', () => {
+    expect(itemPriority({ urgent: true })).toBe('urgent');
+    expect(itemPriority({})).toBe('');
+    expect(itemPriority(priorityPatch('low'))).toBe('low');
+    expect(priorityRank({})).toBe(priorityRank(priorityPatch('low')));
+    expect(priorityRank(priorityPatch('urgent'))).toBeLessThan(priorityRank({}));
+    expect(priorityGroup({ urgent: true }, 'Dairy')).toBe(URGENT_GROUP);
+    expect(priorityGroup(priorityPatch('low'), 'Dairy')).toBe('Dairy');
+  });
+  it('sets and clears priority consistently and preserves an urgent duplicate by default', () => {
+    expect(priorityPatch('urgent', 123)).toEqual({ priority: 'urgent', urgent: true, needBy: 123 });
+    expect(priorityPatch('low')).toEqual({ priority: 'low', urgent: false, needBy: null });
+    expect(priorityPatch('')).toEqual({ priority: null, urgent: false, needBy: null });
+    expect(priorityForEntry({}, { urgent: true }, true)).toBe('urgent');
+    expect(priorityForEntry({ priority: 'low' }, { urgent: true }, true)).toBe('low');
+    expect(priorityForEntry({}, { urgent: true }, false)).toBe('');
+  });
+  it('puts urgent items first in a shared list message', () => {
+    const message = headsUpText([{ name: 'Bread' }, { name: 'Milk', urgent: true }], '');
+    expect(message.indexOf('URGENT: Milk')).toBeLessThan(message.indexOf('Bread'));
+  });
+});
+
+import { guideUrl, withGuide, shareMessage, shareWithGuide } from './appShare.js';
+describe('Share the app with installation guide', () => {
+  const origin = 'https://example.test';
+  it('always includes the app and the public PDF links', () => {
+    expect(guideUrl(origin)).toBe(origin + '/shopping-list-guide.pdf');
+    expect(shareMessage(origin)).toContain(origin + '/shopping-list-guide.pdf');
+    expect(withGuide('Invitation', origin)).toContain(origin + '/shopping-list-guide.pdf');
+  });
+  it('attaches the guide when native file sharing is supported', async () => {
+    const calls = []; const file = { name: 'Shopping_List_User_Guide.pdf' };
+    const nav = { canShare: () => true, share: async (p) => calls.push(p) };
+    expect(await shareWithGuide(nav, 'Shopping List', shareMessage(origin), file)).toBe('file');
+    expect(calls[0].files).toEqual([file]);
+    expect(calls[0].text).toContain(guideUrl(origin));
+  });
+  it('shares both links even when files are unsupported', async () => {
+    const calls = []; const nav = { canShare: () => false, share: async (p) => calls.push(p) };
+    expect(await shareWithGuide(nav, 'Shopping List', shareMessage(origin), {})).toBe('link');
+    expect(calls[0].files).toBeUndefined();
+    expect(calls[0].text).toContain(guideUrl(origin));
+  });
+  it('falls back to clipboard or manual copy without dropping the guide', async () => {
+    const calls = []; const msg = shareMessage(origin);
+    expect(await shareWithGuide({ clipboard: { writeText: async (t) => calls.push(t) } }, 'Shopping List', msg, null)).toBe('copied');
+    expect(calls[0]).toContain(guideUrl(origin));
+    expect(await shareWithGuide({}, 'Shopping List', msg, null)).toBe('manual');
+  });
+});

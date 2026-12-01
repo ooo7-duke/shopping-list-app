@@ -1,12 +1,13 @@
 import { fmtQty } from './format.js';
+import { priorityRank } from './priority.js';
 
 export const HEADS_UP_MAX_LINES = 15;
 export function headsUpText(items, link) {
   const n = items.length;
-  const lines = items.slice(0, HEADS_UP_MAX_LINES).map((it) => {
+  const lines = [...items].sort((a, b) => priorityRank(a) - priorityRank(b)).slice(0, HEADS_UP_MAX_LINES).map((it) => {
     const q = fmtQty(it.qty, it.unit);
     const extra = [q, it.store].filter(Boolean).join(', ');
-    return `- ${it.name}${extra ? ` (${extra})` : ''}`;
+    return `- ${it.urgent ? 'URGENT: ' : ''}${it.name}${extra ? ` (${extra})` : ''}`;
   });
   if (n > HEADS_UP_MAX_LINES) lines.push(`- and ${n - HEADS_UP_MAX_LINES} more`);
   return [

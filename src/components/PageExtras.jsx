@@ -3,6 +3,7 @@ import { currentQuota, onQuota, hasPriceProvider } from '../lib/prices.js';
 import { DEMO_MODE } from '../lib/config.js';
 import { useApp } from '../AppContext.jsx';
 import { LOOKS } from '../lib/looks.js';
+import { GUIDE_PATH } from '../lib/appShare.js';
 
 const HOUSEHOLD_LIMIT = 150;
 
@@ -24,6 +25,7 @@ export function SiteFooter() {
   return (
     <footer className="site-footer">
       <p>© {new Date().getFullYear()} Loye 10 Ventures</p>
+      <p><a href={GUIDE_PATH} target="_blank" rel="noopener noreferrer">User and installation guide (PDF)</a></p>
       <p>All rights reserved.</p>
     </footer>
   );
