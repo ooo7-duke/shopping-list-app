@@ -4,9 +4,11 @@ import { CloseIcon } from './Icons.jsx';
 // Bottom sheet on phones, centered dialog on wider screens. Escape or tapping outside closes it.
 export default function Sheet({ title, onClose, children, wide }) {
   const ref = useRef();
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const prev = document.activeElement;
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e) => { if (e.key === 'Escape') closeRef.current(); };
     window.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     ref.current?.focus();
@@ -15,7 +17,7 @@ export default function Sheet({ title, onClose, children, wide }) {
       document.body.style.overflow = '';
       prev?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   return (
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1} style={wide ? { maxWidth: 820 } : undefined}>

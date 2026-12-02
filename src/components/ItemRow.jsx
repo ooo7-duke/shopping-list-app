@@ -6,7 +6,6 @@ import { fmtMoney, fmtQty, fmtDate, fmtAdded } from '../lib/format.js';
 import { seenPrices, refurbPrice } from '../lib/prices.js';
 import { deptOf } from '../lib/tripPlan.js';
 import { ClockIcon, TrashIcon, NoteIcon } from './Icons.jsx';
-import FitText from './FitText.jsx';
 import useStackPrice from './useStackPrice.js';
 import { itemPriority, PRIORITY_OPTIONS } from '../lib/priority.js';
 
@@ -52,20 +51,9 @@ export default function ItemRow({ item, pred, done, last, showHistory = false, o
       )}
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="item-name-line">
-          <FitText className="name" lines={2}>{qty ? `${item.name} · ${qty}` : item.name}</FitText>
+          <span className="name item-name-stable">{qty ? `${item.name} · ${qty}` : item.name}</span>
           {!!item.note?.trim() && <span className="item-note-indicator" title="Has a note" aria-label="Has a note"><NoteIcon /></span>}
         </div>
-        {!done && !selecting && onPriority && (
-          <div className="item-priority-line">
-            <select className={'priority-select ' + (priority === 'urgent' ? 'priority-urgent' : priority === 'low' ? 'priority-low' : 'priority-none')}
-              aria-label={'Priority for ' + item.name} value={priority}
-              onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
-              onChange={(e) => onPriority(e.target.value)}>
-              {PRIORITY_OPTIONS.map(([v, label]) => <option key={v} value={v}>{v ? label : 'Set priority'}</option>)}
-            </select>
-          </div>
-        )}
         <div className="meta">
           {!done && (!onPriority || selecting) && priority && <span className={'chip ' + (priority === 'urgent' ? 'priority-urgent' : 'priority-low')}>{priority === 'urgent' ? 'Urgent' : 'Low Priority'}</span>}
           {item.status === 'ordered' && <span className="chip blue">Ordered</span>}
@@ -81,6 +69,17 @@ export default function ItemRow({ item, pred, done, last, showHistory = false, o
           <div className="history">
             {last ? <span>Last bought {lastParts.join(' · ')}</span> : <span className="muted">Not bought yet</span>}
             {best && !done && <span className="best-price">Lowest seen {fmtMoney(best.price)} at {best.store}</span>}
+          </div>
+        )}
+        {!done && !selecting && onPriority && (
+          <div className="item-priority-line">
+            <select className={'priority-select ' + (priority === 'urgent' ? 'priority-urgent' : priority === 'low' ? 'priority-low' : 'priority-none')}
+              aria-label={'Priority for ' + item.name} value={priority}
+              onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
+              onChange={(e) => onPriority(e.target.value)}>
+              {PRIORITY_OPTIONS.map(([v, label]) => <option key={v} value={v}>{v ? label : 'Set priority'}</option>)}
+            </select>
           </div>
         )}
       </div>
