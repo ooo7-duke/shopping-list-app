@@ -2,33 +2,6 @@
   {
     "title": "Install on Android",
     "sub": "Use Google Chrome. You do not need the Play Store.",
-    "screen": "Chrome menu",
-    "rows": [
-      [
-        "Open Shopping List",
-        0
-      ],
-      [
-        "More (three dots)",
-        2
-      ],
-      [
-        "New tab",
-        0
-      ],
-      [
-        "History",
-        0
-      ],
-      [
-        "Install / Add to Home screen",
-        3
-      ],
-      [
-        "Install app",
-        4
-      ]
-    ],
     "steps": [
       [
         "Open the app link",
@@ -47,46 +20,11 @@
         "Tap Install or Add. Open Shopping List from your home screen or app drawer."
       ]
     ],
-    "tip": "If the install option is missing, open the full Chrome browser and scroll through its menu.",
-    "help": [
-      "Google Chrome installation help",
-      "https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid"
-    ]
+    "tip": "The picture shows the actual app, not the Android browser menu. Browser menu wording can vary. If the install option is missing, open the full Chrome browser."
   },
   {
     "title": "Install on iPhone",
     "sub": "Use Safari. You do not need the App Store.",
-    "screen": "Safari Share menu",
-    "rows": [
-      [
-        "Open Shopping List",
-        0
-      ],
-      [
-        "Share",
-        2
-      ],
-      [
-        "Copy",
-        0
-      ],
-      [
-        "Add to Favorites",
-        0
-      ],
-      [
-        "Add to Home Screen",
-        3
-      ],
-      [
-        "Open as Web App",
-        4
-      ],
-      [
-        "Add",
-        4
-      ]
-    ],
     "steps": [
       [
         "Open the app link in Safari",
@@ -105,50 +43,11 @@
         "Turn on Open as Web App if shown. Tap Add, then find the Shopping List icon on your home screen."
       ]
     ],
-    "tip": "If Add to Home Screen is missing, scroll to Edit Actions and add it to the menu.",
-    "help": [
-      "Apple Safari installation help",
-      "https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/ios"
-    ]
+    "tip": "The picture shows the actual app, not the iPhone Safari menu. If Add to Home Screen is missing, scroll to Edit Actions."
   },
   {
     "title": "Sign in and find your way",
     "sub": "Start here after opening the app for the first time.",
-    "screen": "Main menu",
-    "rows": [
-      [
-        "Continue with Google",
-        1
-      ],
-      [
-        "Create your own list / Join",
-        2
-      ],
-      [
-        "Menu (three horizontal lines)",
-        3
-      ],
-      [
-        "List",
-        4
-      ],
-      [
-        "Trips",
-        4
-      ],
-      [
-        "Receipts",
-        4
-      ],
-      [
-        "Insights",
-        4
-      ],
-      [
-        "Expense Report",
-        4
-      ]
-    ],
     "steps": [
       [
         "Sign in with Google",
@@ -167,50 +66,15 @@
         "List is for shopping. Trips plans store visits. Receipts logs purchases. Insights shows shopping spending. Expense Report tracks business travel."
       ]
     ],
-    "tip": "Use the same Google account on other devices to see your saved lists and private expense reports."
+    "tip": "The screenshot is from demo mode. Sign in with Google in the live app. Use the same Google account on other devices."
   },
   {
     "title": "List: add and buy items",
     "sub": "Use this page for your everyday shopping.",
-    "screen": "List",
-    "rows": [
-      [
-        "Add an item      +",
-        1
-      ],
-      [
-        "Urgent | Get first",
-        2
-      ],
-      [
-        "Milk    Urgent",
-        2
-      ],
-      [
-        "Produce",
-        0
-      ],
-      [
-        "Apples    Set priority",
-        2
-      ],
-      [
-        "Bread    Low Priority",
-        2
-      ],
-      [
-        "Circle beside item",
-        3
-      ],
-      [
-        "Got it today",
-        0
-      ]
-    ],
     "steps": [
       [
         "Add an item",
-        "Tap Add an item, type Milk, and tap the plus (+). Use commas to add several items. The microphone and camera are optional."
+        "Tap Add an item, type Milk, then tap the plus (+). Use commas to add several items. The microphone and camera are optional."
       ],
       [
         "Set priority if needed",
@@ -230,41 +94,6 @@
   {
     "title": "Trips: plan a shopping run",
     "sub": "Trips means shopping trips and online orders, not business travel.",
-    "screen": "Trips and orders",
-    "rows": [
-      [
-        "Add your stores / Edit stores",
-        1
-      ],
-      [
-        "Save stores",
-        1
-      ],
-      [
-        "Example: Grocery store",
-        2
-      ],
-      [
-        "Milk, Bread, Apples",
-        2
-      ],
-      [
-        "Shop now",
-        3
-      ],
-      [
-        "Ordered",
-        4
-      ],
-      [
-        "On the way",
-        0
-      ],
-      [
-        "It arrived",
-        4
-      ]
-    ],
     "steps": [
       [
         "Save nearby stores",
@@ -288,37 +117,6 @@
   {
     "title": "Receipts: save a purchase",
     "sub": "Keep your everyday shopping receipts and purchase history.",
-    "screen": "Receipts",
-    "rows": [
-      [
-        "Take photo",
-        1
-      ],
-      [
-        "Choose photo/file",
-        1
-      ],
-      [
-        "Check the receipt",
-        2
-      ],
-      [
-        "Store, date, total",
-        2
-      ],
-      [
-        "Review items and prices",
-        2
-      ],
-      [
-        "Save purchases / Save receipt",
-        3
-      ],
-      [
-        "Past receipts",
-        4
-      ]
-    ],
     "steps": [
       [
         "Add a receipt",
@@ -342,45 +140,6 @@
   {
     "title": "Insights: understand spending",
     "sub": "See your shopping spending and buying patterns.",
-    "screen": "Insights",
-    "rows": [
-      [
-        "Date range: Last 90 days",
-        1
-      ],
-      [
-        "All categories",
-        2
-      ],
-      [
-        "All stores",
-        2
-      ],
-      [
-        "Clear filters",
-        4
-      ],
-      [
-        "By category",
-        3
-      ],
-      [
-        "CHART",
-        3
-      ],
-      [
-        "Top items / By store",
-        3
-      ],
-      [
-        "Purchases",
-        4
-      ],
-      [
-        "CSV",
-        4
-      ]
-    ],
     "steps": [
       [
         "Choose a date range",
@@ -392,7 +151,7 @@
       ],
       [
         "Read the charts",
-        "Scroll through spending over time, By category, Top items and By store. Tap a bar to see its value."
+        "Scroll through spending over time, By category, Top items and By store. Read the values shown in the charts."
       ],
       [
         "Review or export",
@@ -404,41 +163,6 @@
   {
     "title": "Expense Report: start a trip",
     "sub": "Use this page for business travel, not grocery shopping.",
-    "screen": "New trip folder",
-    "rows": [
-      [
-        "New trip folder",
-        1
-      ],
-      [
-        "Event or trip name",
-        2
-      ],
-      [
-        "Location",
-        2
-      ],
-      [
-        "First day of travel",
-        2
-      ],
-      [
-        "Last day of travel",
-        2
-      ],
-      [
-        "Actual cost, with receipts",
-        3
-      ],
-      [
-        "Per diem",
-        3
-      ],
-      [
-        "Make the folder",
-        4
-      ]
-    ],
     "steps": [
       [
         "Create a trip",
@@ -462,45 +186,6 @@
   {
     "title": "Expense Report: add expenses",
     "sub": "Save your receipts in the correct trip folder.",
-    "screen": "Trip expenses",
-    "rows": [
-      [
-        "Take photo",
-        1
-      ],
-      [
-        "Choose photo/file",
-        1
-      ],
-      [
-        "Manual Entry",
-        1
-      ],
-      [
-        "Check the expense",
-        2
-      ],
-      [
-        "Merchant / Amount / Category",
-        2
-      ],
-      [
-        "All of it / Part / None",
-        2
-      ],
-      [
-        "Save expense",
-        3
-      ],
-      [
-        "Emailed receipts",
-        4
-      ],
-      [
-        "Include      Dismiss",
-        4
-      ]
-    ],
     "steps": [
       [
         "Open a trip and add a receipt",
@@ -524,41 +209,6 @@
   {
     "title": "Expense Report: finish a trip",
     "sub": "Generate the report and keep a permanent travel history.",
-    "screen": "Submission",
-    "rows": [
-      [
-        "Generate report",
-        1
-      ],
-      [
-        "Share or email",
-        2
-      ],
-      [
-        "PDF     Excel     CSV",
-        2
-      ],
-      [
-        "Archive the trip",
-        3
-      ],
-      [
-        "All trips",
-        3
-      ],
-      [
-        "Past trips",
-        3
-      ],
-      [
-        "Search or select a trip",
-        4
-      ],
-      [
-        "Reopen trip",
-        4
-      ]
-    ],
     "steps": [
       [
         "Generate the report",
@@ -582,45 +232,6 @@
   {
     "title": "Expense Report: analyze costs",
     "sub": "Compare spending and claims across active and past trips.",
-    "screen": "Expense analysis",
-    "rows": [
-      [
-        "Filters",
-        1
-      ],
-      [
-        "Location / Category / Merchant",
-        1
-      ],
-      [
-        "From / To / Trip status",
-        1
-      ],
-      [
-        "Break down by",
-        2
-      ],
-      [
-        "View matching records",
-        2
-      ],
-      [
-        "Active trips / Past trips",
-        0
-      ],
-      [
-        "Expense intelligence",
-        3
-      ],
-      [
-        "CHART",
-        3
-      ],
-      [
-        "Receipt coverage",
-        4
-      ]
-    ],
     "steps": [
       [
         "Filter expense records",
@@ -628,7 +239,7 @@
       ],
       [
         "Examine the details",
-        "Choose Break down by. Tap a group or View matching records to see the expenses behind it."
+        "Choose Break down by. Tap a group or open the matching records to see the expenses behind it."
       ],
       [
         "Scroll down to the charts",
@@ -644,33 +255,6 @@
   {
     "title": "Share the app and get help",
     "sub": "Recommend the app without giving someone access to your private data.",
-    "screen": "Accounts and people",
-    "rows": [
-      [
-        "Account name / Profile icon",
-        1
-      ],
-      [
-        "People",
-        0
-      ],
-      [
-        "Invite someone",
-        3
-      ],
-      [
-        "New list",
-        0
-      ],
-      [
-        "Share the app",
-        2
-      ],
-      [
-        "User and installation guide (PDF)",
-        4
-      ]
-    ],
     "steps": [
       [
         "Open account settings",
