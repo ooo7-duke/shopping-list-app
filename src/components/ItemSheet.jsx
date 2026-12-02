@@ -67,6 +67,22 @@ export default function ItemSheet({ item, focus, onClose }) {
   const photoInput = useRef();
   const cameraInput = useRef();
   const [photoBusy, setPhotoBusy] = useState(false);
+  const noteTimer = useRef(null);
+  const pendingNote = useRef(null);
+  function flushNote() {
+    clearTimeout(noteTimer.current);
+    if (pendingNote.current === null) return;
+    const note = pendingNote.current;
+    pendingNote.current = null;
+    save({ note, pricesCheckedAt: null }).catch(() => showToast('Could not save the note. Try again.'));
+  }
+  useEffect(() => () => {
+    clearTimeout(noteTimer.current);
+    if (pendingNote.current !== null) {
+      backend.update(ctx.accountId, 'items', item.id, { note: pendingNote.current, pricesCheckedAt: null })
+        .catch(() => showToast('Could not save the note. Try again.'));
+    }
+  }, [backend, ctx.accountId, item.id, showToast]);
 
   // A photo of the exact product, kept small so it fits on the item itself (about 100 KB).
   async function addPhoto(file) {
@@ -126,6 +142,27 @@ export default function ItemSheet({ item, focus, onClose }) {
       <div className="stack">
         {editor ? (
           <>
+            <label className="field"><span>Item name</span>
+              <input className="input" key={item.id} defaultValue={item.name}
+                onBlur={(e) => {
+                  const name = e.target.value.trim();
+                  if (!name) { e.target.value = item.name; return; }
+                  if (name !== item.name) save({ name, pricesCheckedAt: null }).catch(() => showToast('Could not change the item name. Try again.'));
+                }} />
+            </label>
+            <div className="field photo-field">
+              {item.photo && <div className="photo-box"><img src={item.photo} alt={`The ${item.name} to buy`} /></div>}
+              {photoBusy && <p className="small muted" style={{ margin: '0 0 6px' }}>Saving the photo…</p>}
+              <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{item.photo ? 'Retake photo' : 'Take photo'}
+                  <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="sr-only" disabled={photoBusy} onChange={(e) => addPhoto(e.target.files?.[0])} />
+                </label>
+                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{item.photo ? 'Choose another' : 'Choose photo'}
+                  <input ref={photoInput} type="file" accept="image/*,.heic,.heif" className="sr-only" disabled={photoBusy} onChange={(e) => addPhoto(e.target.files?.[0])} />
+                </label>
+                {item.photo && <button type="button" className="btn ghost" onClick={removePhoto}>Remove photo</button>}
+              </div>
+            </div>
             {isOnList(item) && (
               <div>
                 <button type="button" className="btn block" onClick={removeFromList}>Remove from list</button>
@@ -209,9 +246,6 @@ export default function ItemSheet({ item, focus, onClose }) {
               <a className="small" href={links.find((l) => l.id === 'any').href} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', marginTop: 8, minHeight: 44 }}>Compare more stores on Google Shopping&nbsp;↗</a>
             </div>
 
-            <label className="field"><span>Name</span>
-              <input className="input" defaultValue={item.name} onBlur={(e) => e.target.value.trim() && e.target.value !== item.name && save({ name: e.target.value.trim(), pricesCheckedAt: null })} />
-            </label>
             <div className="grid2">
               <div className="field">
                 <span className="small muted" style={{ display: 'block', marginBottom: 4 }}>Quantity</span>
@@ -225,7 +259,7 @@ export default function ItemSheet({ item, focus, onClose }) {
                 <input className="input" defaultValue={item.unit || ''} onBlur={(e) => save({ unit: e.target.value.trim() })} />
               </label>
             </div>
-            {/* Type and Note get the full width: category names and notes are too long for half a phone screen. */}
+            {/* Keep category names at full width on phones. */}
             <div className="grid2">
               <label className="field"><span>Where to buy</span>
                 <input className="input" list="stores" defaultValue={item.store || ''} onBlur={(e) => save({ store: e.target.value.trim() })} />
@@ -240,23 +274,6 @@ export default function ItemSheet({ item, focus, onClose }) {
                 {[...new Set([...cats, item.category || 'Other'])].map((c) => <option key={c}>{c}</option>)}
               </select>
             </label>
-            <label className="field"><span>Note</span>
-              <input className="input" defaultValue={item.note || ''} onBlur={(e) => e.target.value.trim() !== (item.note || '') && save({ note: e.target.value.trim(), pricesCheckedAt: null })} />
-            </label>
-            <div className="field photo-field">
-              {item.photo && <div className="photo-box"><img src={item.photo} alt={`The ${item.name} to buy`} /></div>}
-              {photoBusy && <p className="small muted" style={{ margin: '0 0 6px' }}>Saving the photo…</p>}
-              {/* Two inputs: "capture" opens the camera straight away on phones but hides saved photos. */}
-              <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{item.photo ? 'Retake photo' : 'Take photo'}
-                  <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="sr-only" disabled={photoBusy} onChange={(e) => addPhoto(e.target.files?.[0])} />
-                </label>
-                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{item.photo ? 'Choose another' : 'Choose photo'}
-                  <input ref={photoInput} type="file" accept="image/*,.heic,.heif" className="sr-only" disabled={photoBusy} onChange={(e) => addPhoto(e.target.files?.[0])} />
-                </label>
-                {item.photo && <button type="button" className="btn ghost" onClick={removePhoto}>Remove photo</button>}
-              </div>
-            </div>
             <label className="field"><span>Priority (optional)</span>
               <select className="input" value={itemPriority(item)} onChange={(e) => save(priorityPatch(e.target.value)).catch((err) => showToast(err.message || 'Could not update priority.'))}>
                 {PRIORITY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -329,6 +346,16 @@ export default function ItemSheet({ item, focus, onClose }) {
             </ul>
           </div>
         )}
+
+        <label className="field item-note-field"><span>Note</span>
+          {editor ? <textarea className="input" key={item.id} defaultValue={item.note || ''} placeholder="Brand, size, color, or anything else to remember"
+            onChange={(e) => {
+              pendingNote.current = e.target.value.trim();
+              clearTimeout(noteTimer.current);
+              noteTimer.current = setTimeout(flushNote, 600);
+            }} onBlur={flushNote} />
+            : <p className="small">{item.note || 'No note yet.'}</p>}
+        </label>
 
         {editor && (
           <button type="button" className="btn danger block" onClick={remove}>{confirmDelete ? 'Tap again to delete this item' : 'Delete item'}</button>
