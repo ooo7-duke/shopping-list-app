@@ -71,12 +71,12 @@ export async function refreshQuota() {
   return quotaNow;
 }
 
-export async function fetchQuotes(item) {
+export async function fetchQuotes(item, options = {}) {
   const out = [];
   let lastError = null;
   for (const p of providers) {
     try {
-      for (const q of (await p.quote(item)) || []) out.push({ ...q, by: p.by || 'auto' });
+      for (const q of (await p.quote(item, options)) || []) out.push({ ...q, by: p.by || 'auto' });
     } catch (e) { lastError = e; }
   }
   if (!out.length && lastError) throw lastError;
@@ -117,11 +117,11 @@ export function setPriceAccount(id) {
 export function serverPriceProvider(getToken) {
   return {
     id: 'server', by: 'auto',
-    async quote(item) {
+    async quote(item, { forceFresh = false } = {}) {
       const token = await getToken();
       if (!token) throw new Error('Sign in again to look up prices.');
       const q = [item.name, item.note].filter(Boolean).join(' ').trim();
-      const r = await fetch(`/.netlify/functions/prices?q=${encodeURIComponent(q)}&account=${encodeURIComponent(priceAccount)}`, { headers: { authorization: `Bearer ${token}` } });
+      const r = await fetch(`/.netlify/functions/prices?q=${encodeURIComponent(q)}&account=${encodeURIComponent(priceAccount)}${forceFresh ? '&fresh=1' : ''}`, { headers: { authorization: `Bearer ${token}` } });
       const data = await r.json().catch(() => null);
       if (!data) throw new Error(`The price service didn't answer (${r.status}).`);
       setQuota(data.quota);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
-import { markBought, putOnList, takeOffList, isOnList, setSeenPrice, refreshPrices, canLookUpAgain, snoozeUntil } from '../data/actions.js';
+import { markBought, putOnList, takeOffList, isOnList, setSeenPrice, refreshPrices, snoozeUntil } from '../data/actions.js';
 import SnoozePicker from './SnoozePicker.jsx';
 import { storeLinks, seenPrices, refurbPrice, hasPriceProvider, currentQuota, onQuota, refreshQuota } from '../lib/prices.js';
 import { deptOf } from '../lib/tripPlan.js';
@@ -13,7 +13,13 @@ import { can, DEMO_MODE } from '../lib/config.js';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
 import { itemPriority, priorityPatch, PRIORITY_OPTIONS } from '../lib/priority.js';
 
-// Every field saves as soon as it changes, so there is no Save button to forget.
+const draftOf = (item, pred) => ({
+  name: item.name || '', qty: String(item.qty ?? 1), unit: item.unit || '', store: item.store || '',
+  lastPrice: String(item.lastPrice ?? ''), category: item.category || 'Other',
+  priority: itemPriority(item), note: item.note || '', photo: item.photo || null,
+  cadenceMode: item.cadence?.mode || 'auto', days: Number(item.cadence?.days || Math.round(pred?.intervalDays || 14)),
+});
+
 export default function ItemSheet({ item, focus, onClose }) {
   const { ctx, backend, account, purchases, predictions, role, items, showToast } = useApp();
   const editor = can(role, 'edit');
@@ -21,12 +27,15 @@ export default function ItemSheet({ item, focus, onClose }) {
   const [logPrice, setLogPrice] = useState(item.lastPrice ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const pred = predictions[item.id];
+  const [draft, setDraft] = useState(() => draftOf(item, pred));
+  const savedDraft = useRef(draft);
+  const [saving, setSaving] = useState(false);
+  const dirty = Object.keys(draft).some((key) => draft[key] !== savedDraft.current[key]);
+  const change = (key, value) => setDraft((before) => ({ ...before, [key]: value }));
   const cats = account?.categories || HOUSEHOLD_CATEGORIES;
   const stores = useMemo(() => [...new Set(items.map((i) => i.store).filter(Boolean))].sort(), [items]);
   const history = purchases.filter((p) => p.itemId === item.id).sort((a, b) => b.purchasedAt - a.purchasedAt);
-  const cadence = item.cadence || { mode: 'auto' };
-  const [days, setDays] = useState(cadence.days || Math.round(pred?.intervalDays || 14));
-  const [qty, setQty] = useState(item.qty ?? 1);
+  const cadence = { mode: draft.cadenceMode, days: draft.days };
   const pricesRef = useRef(null);
   const [quota, setQuota] = useState(currentQuota());
   useEffect(() => {
@@ -54,10 +63,10 @@ export default function ItemSheet({ item, focus, onClose }) {
   async function lookUp() {
     setLooking(true);
     try {
-      const { found, recent } = await refreshPrices(ctx, item);
+      const { found } = await refreshPrices(ctx, { ...item, name: draft.name.trim(), note: draft.note.trim() });
       const q = currentQuota();
       const left = q ? ` ${q.left} lookups left for your household this month.` : '';
-      showToast(recent ? 'Already checked today. Change the name or note to check again.' : (found ? 'Prices updated.' : 'No prices found. Try a more specific name, like "Bounty paper towels 12 rolls".') + left);
+      showToast((found ? 'Prices updated.' : 'No prices found. Try a more specific name, like "Bounty paper towels 12 rolls".') + left);
     } catch (e) {
       showToast(e?.message || 'Price lookup failed. Please try again.');
     } finally { setLooking(false); }
@@ -67,22 +76,50 @@ export default function ItemSheet({ item, focus, onClose }) {
   const photoInput = useRef();
   const cameraInput = useRef();
   const [photoBusy, setPhotoBusy] = useState(false);
-  const noteTimer = useRef(null);
-  const pendingNote = useRef(null);
-  function flushNote() {
-    clearTimeout(noteTimer.current);
-    if (pendingNote.current === null) return;
-    const note = pendingNote.current;
-    pendingNote.current = null;
-    save({ note, pricesCheckedAt: null }).catch(() => showToast('Could not save the note. Try again.'));
-  }
-  useEffect(() => () => {
-    clearTimeout(noteTimer.current);
-    if (pendingNote.current !== null) {
-      backend.update(ctx.accountId, 'items', item.id, { note: pendingNote.current, pricesCheckedAt: null })
-        .catch(() => showToast('Could not save the note. Try again.'));
+  async function saveChanges() {
+    if (!dirty) return item;
+    const name = draft.name.trim();
+    const qty = Number(draft.qty);
+    const price = draft.lastPrice.trim() === '' ? null : Number(draft.lastPrice);
+    if (!name) { showToast('Enter an item name before saving.'); return null; }
+    if (!Number.isFinite(qty) || qty <= 0) { showToast('Enter a quantity greater than zero.'); return null; }
+    if (price !== null && (!Number.isFinite(price) || price < 0)) { showToast('Enter a valid price.'); return null; }
+    const before = savedDraft.current;
+    const patch = {};
+    if (draft.name !== before.name) patch.name = name;
+    if (draft.qty !== before.qty) patch.qty = qty;
+    if (draft.unit !== before.unit) patch.unit = draft.unit.trim();
+    if (draft.store !== before.store) patch.store = draft.store.trim();
+    if (draft.lastPrice !== before.lastPrice) patch.lastPrice = price;
+    if (draft.category !== before.category) { patch.category = draft.category; patch.categoryByHand = true; }
+    if (draft.note !== before.note) patch.note = draft.note.trim();
+    if (draft.photo !== before.photo) { patch.photo = draft.photo; patch.photoAt = draft.photo ? Date.now() : null; }
+    if (draft.priority !== before.priority) Object.assign(patch, priorityPatch(draft.priority));
+    if (draft.cadenceMode !== before.cadenceMode ||
+      (draft.cadenceMode === 'manual' && draft.days !== before.days)) {
+      patch.cadence = { mode: draft.cadenceMode, ...(draft.cadenceMode === 'manual' ? { days: draft.days } : {}) };
     }
-  }, [backend, ctx.accountId, item.id, showToast]);
+    if (!Object.keys(patch).length) {
+      savedDraft.current = draft;
+      setDraft({ ...draft });
+      return item;
+    }
+    setSaving(true);
+    try {
+      await save(patch);
+      savedDraft.current = { ...draft, name, qty: String(qty), lastPrice: String(price ?? ''), note: patch.note };
+      setDraft((current) => current === draft ? savedDraft.current : current);
+      showToast('Item saved.');
+      return { ...item, ...patch };
+    } catch (err) {
+      showToast(err.message || 'Could not save the item. Try again.');
+      return null;
+    } finally { setSaving(false); }
+  }
+  function closeDetails() {
+    if (dirty && !window.confirm('Discard unsaved changes?')) return;
+    onClose();
+  }
 
   // A photo of the exact product, kept small so it fits on the item itself (about 100 KB).
   async function addPhoto(file) {
@@ -92,9 +129,7 @@ export default function ItemSheet({ item, focus, onClose }) {
     try {
       try { file = await toReadableImage(file); } catch (e) { showToast(e.message); return; }
       const photo = await compressImage(file, { maxSide: 900, maxChars: 150_000 });
-      const before = item.photo || null;
-      await save({ photo, photoAt: Date.now() });
-      showToast(before ? 'Photo replaced.' : 'Photo added. It shows on the list and in Trips.', before ? () => save({ photo: before }) : () => save({ photo: null }));
+      change('photo', photo);
     } catch (e) {
       console.error('Photo failed', e);
       showToast("Couldn't use that photo. Try another one.");
@@ -105,16 +140,19 @@ export default function ItemSheet({ item, focus, onClose }) {
     }
   }
   async function removePhoto() {
-    const before = item.photo;
-    await save({ photo: null });
-    showToast('Photo removed.', () => save({ photo: before }));
+    change('photo', null);
   }
   const num = (v) => (v === '' || v == null ? null : Number(v));
 
   async function logPurchase() {
-    const { undo } = await markBought(ctx, item, { date: fromInputDate(logDate), price: num(logPrice) });
-    showToast(`Logged ${item.name} on ${fmtDate(fromInputDate(logDate), { withYear: true })}`, undo);
-    onClose();
+    const current = await saveChanges();
+    if (!current) return;
+    try {
+      const price = String(logPrice) === String(item.lastPrice ?? '') ? current.lastPrice : num(logPrice);
+      const { undo } = await markBought(ctx, current, { date: fromInputDate(logDate), price });
+      showToast(`Logged ${current.name} on ${fmtDate(fromInputDate(logDate), { withYear: true })}`, undo);
+      onClose();
+    } catch (err) { showToast(err.message || 'Could not mark this item bought.'); }
   }
   async function remove() {
     if (!confirmDelete) { setConfirmDelete(true); return; }
@@ -126,8 +164,10 @@ export default function ItemSheet({ item, focus, onClose }) {
   }
   // Off the list with nothing logged: no purchase, no change to the history or the price.
   async function removeFromList() {
-    const undo = await takeOffList(ctx, item);
-    showToast(`Removed ${item.name} from the list. Nothing was logged as bought.`, undo);
+    const current = await saveChanges();
+    if (!current) return;
+    const undo = await takeOffList(ctx, current);
+    showToast(`Removed ${current.name} from the list. Nothing was logged as bought.`, undo);
     onClose();
   }
 
@@ -138,31 +178,37 @@ export default function ItemSheet({ item, focus, onClose }) {
   if (pred?.basis === 'learning' && history.length === 1) predLine = 'One purchase logged. One more and the app can estimate when you will need it again. You can also set a schedule below.';
 
   return (
-    <Sheet title={item.name} onClose={onClose}>
+    <Sheet title={item.name} onClose={closeDetails}>
       <div className="stack">
         {editor ? (
           <>
             <label className="field"><span>Item name</span>
-              <input className="input" key={item.id} defaultValue={item.name}
-                onBlur={(e) => {
-                  const name = e.target.value.trim();
-                  if (!name) { e.target.value = item.name; return; }
-                  if (name !== item.name) save({ name, pricesCheckedAt: null }).catch(() => showToast('Could not change the item name. Try again.'));
-                }} />
+              <input className="input" value={draft.name} onChange={(e) => change('name', e.target.value)} />
             </label>
             <div className="field photo-field">
-              {item.photo && <div className="photo-box"><img src={item.photo} alt={`The ${item.name} to buy`} /></div>}
-              {photoBusy && <p className="small muted" style={{ margin: '0 0 6px' }}>Saving the photo…</p>}
+              {draft.photo && <div className="photo-box"><img src={draft.photo} alt={`The ${draft.name} to buy`} /></div>}
+              {photoBusy && <p className="small muted" style={{ margin: '0 0 6px' }}>Preparing photo…</p>}
               <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{item.photo ? 'Retake photo' : 'Take photo'}
+                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{draft.photo ? 'Retake photo' : 'Take photo'}
                   <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="sr-only" disabled={photoBusy} onChange={(e) => addPhoto(e.target.files?.[0])} />
                 </label>
-                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{item.photo ? 'Choose another' : 'Choose photo'}
+                <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{draft.photo ? 'Choose another' : 'Choose photo'}
                   <input ref={photoInput} type="file" accept="image/*,.heic,.heif" className="sr-only" disabled={photoBusy} onChange={(e) => addPhoto(e.target.files?.[0])} />
                 </label>
-                {item.photo && <button type="button" className="btn ghost" onClick={removePhoto}>Remove photo</button>}
+                {draft.photo && <button type="button" className="btn ghost" onClick={removePhoto}>Remove photo</button>}
               </div>
             </div>
+            <button type="button" className="btn primary block item-save-button" onClick={saveChanges} disabled={saving || photoBusy || !dirty}>
+              {saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}
+            </button>
+            <button type="button" className="btn block" onClick={logPurchase} disabled={saving || photoBusy}>Mark bought</button>
+            <details className="purchase-options small">
+              <summary>Purchase date or price</summary>
+              <div className="grid2" style={{ marginTop: 10 }}>
+                <label className="field"><span>Date bought</span><input type="date" className="input" value={logDate} max={toInputDate()} onChange={(e) => setLogDate(e.target.value)} /></label>
+                <label className="field"><span>Price each</span><input className="input" inputMode="decimal" value={logPrice} onChange={(e) => setLogPrice(e.target.value)} placeholder="0.00" /></label>
+              </div>
+            </details>
             {isOnList(item) && (
               <div>
                 <button type="button" className="btn block" onClick={removeFromList}>Remove from list</button>
@@ -234,8 +280,8 @@ export default function ItemSheet({ item, focus, onClose }) {
               </div>
               {hasPriceProvider() && (
                 <>
-                  <button type="button" className="btn" style={{ marginTop: 10 }} onClick={lookUp} disabled={looking || !canLookUpAgain(item) || quota?.left === 0}>
-                    {looking ? 'Looking…' : quota?.left === 0 ? (quota.paused ? 'Lookups paused' : 'No lookups left') : !canLookUpAgain(item) ? 'Checked today' : item.pricesCheckedAt ? 'Look up prices again' : 'Look up prices'}
+                  <button type="button" className="btn" style={{ marginTop: 10 }} onClick={lookUp} disabled={dirty || looking || quota?.left === 0}>
+                    {dirty ? 'Save changes to look up prices' : looking ? 'Looking…' : quota?.left === 0 ? (quota.paused ? 'Lookups paused' : 'No lookups left') : item.pricesCheckedAt ? 'Look up prices again' : 'Look up prices'}
                   </button>
                   <p className="tiny muted" role="status" style={{ marginTop: 6 }}>
                     {quota?.paused ? 'Price lookups are paused for everyone this month.' : quota ? `Lookups left for your household this month: ${quota.left}. Each lookup uses one.` : 'Each lookup uses one of your household\'s monthly price lookups.'}
@@ -250,32 +296,32 @@ export default function ItemSheet({ item, focus, onClose }) {
               <div className="field">
                 <span className="small muted" style={{ display: 'block', marginBottom: 4 }}>Quantity</span>
                 <div className="stepper">
-                  <button type="button" aria-label="Less" onClick={() => { const v = Math.max(1, (Number(qty) || 1) - 1); setQty(v); save({ qty: v }); }}>−</button>
-                  <input aria-label="Quantity" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} onBlur={() => save({ qty: num(qty) || 1 })} />
-                  <button type="button" aria-label="More" onClick={() => { const v = (Number(qty) || 1) + 1; setQty(v); save({ qty: v }); }}>+</button>
+                  <button type="button" aria-label="Less" onClick={() => change('qty', String(Math.max(1, (Number(draft.qty) || 1) - 1)))}>−</button>
+                  <input aria-label="Quantity" inputMode="decimal" value={draft.qty} onChange={(e) => change('qty', e.target.value)} />
+                  <button type="button" aria-label="More" onClick={() => change('qty', String((Number(draft.qty) || 1) + 1))}>+</button>
                 </div>
               </div>
               <label className="field"><span>Unit</span>
-                <input className="input" defaultValue={item.unit || ''} onBlur={(e) => save({ unit: e.target.value.trim() })} />
+                <input className="input" value={draft.unit} onChange={(e) => change('unit', e.target.value)} />
               </label>
             </div>
             {/* Keep category names at full width on phones. */}
             <div className="grid2">
               <label className="field"><span>Where to buy</span>
-                <input className="input" list="stores" defaultValue={item.store || ''} onBlur={(e) => save({ store: e.target.value.trim() })} />
+                <input className="input" list="stores" value={draft.store} onChange={(e) => change('store', e.target.value)} />
                 <datalist id="stores">{stores.map((s) => <option key={s} value={s} />)}</datalist>
               </label>
               <label className="field"><span>Last price paid (each)</span>
-                <input className="input" inputMode="decimal" defaultValue={item.lastPrice ?? ''} placeholder="0.00" onBlur={(e) => save({ lastPrice: num(e.target.value) })} />
+                <input className="input" inputMode="decimal" value={draft.lastPrice} placeholder="0.00" onChange={(e) => change('lastPrice', e.target.value)} />
               </label>
             </div>
             <label className="field"><span>Type</span>
-              <select className="input" value={item.category || 'Other'} onChange={(e) => save({ category: e.target.value, categoryByHand: true })}>
+              <select className="input" value={draft.category} onChange={(e) => change('category', e.target.value)}>
                 {[...new Set([...cats, item.category || 'Other'])].map((c) => <option key={c}>{c}</option>)}
               </select>
             </label>
             <label className="field"><span>Priority (optional)</span>
-              <select className="input" value={itemPriority(item)} onChange={(e) => save(priorityPatch(e.target.value)).catch((err) => showToast(err.message || 'Could not update priority.'))}>
+              <select className="input" value={draft.priority} onChange={(e) => change('priority', e.target.value)}>
                 {PRIORITY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
               <span className="tiny muted">Urgent: get first. Low Priority or no priority: get whenever.</span>
@@ -287,8 +333,10 @@ export default function ItemSheet({ item, focus, onClose }) {
                 <div style={{ marginTop: 10 }}>
                   <SnoozePicker current={item.status === 'snoozed' && (item.snoozeUntil || 0) > Date.now() ? item.snoozeUntil : null}
                     onPick={async (until) => {
-                      const undo = await snoozeUntil(ctx, item, until);
-                      showToast(`Snoozed ${item.name} until ${new Date(until).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`, undo);
+                      const current = await saveChanges();
+                      if (!current) return;
+                      const undo = await snoozeUntil(ctx, current, until);
+                      showToast(`Snoozed ${current.name} until ${new Date(until).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`, undo);
                       onClose();
                     }} />
                 </div>
@@ -299,32 +347,27 @@ export default function ItemSheet({ item, focus, onClose }) {
               <h3 style={{ marginBottom: 6 }}>When will we need it?</h3>
               <p className="small" style={{ marginBottom: 10 }}>{predLine}</p>
               <div className="seg seg-fill" role="group" aria-label="Prediction mode">
-                <button type="button" aria-pressed={cadence.mode === 'auto'} onClick={() => save({ cadence: { mode: 'auto' } })}>Learn it</button>
-                <button type="button" aria-pressed={cadence.mode === 'manual'} onClick={() => save({ cadence: { mode: 'manual', days } })}>Set schedule</button>
-                <button type="button" aria-pressed={cadence.mode === 'off'} onClick={() => save({ cadence: { mode: 'off' } })}>Off</button>
+                <button type="button" aria-pressed={cadence.mode === 'auto'} onClick={() => change('cadenceMode', 'auto')}>Learn it</button>
+                <button type="button" aria-pressed={cadence.mode === 'manual'} onClick={() => change('cadenceMode', 'manual')}>Set schedule</button>
+                <button type="button" aria-pressed={cadence.mode === 'off'} onClick={() => change('cadenceMode', 'off')}>Off</button>
               </div>
               {cadence.mode === 'manual' && (
                 <label className="row small" style={{ marginTop: 10 }}>
                   Every
-                  <input type="range" min="1" max="120" step="1" value={days} onChange={(e) => setDays(Number(e.target.value))}
-                    onPointerUp={() => save({ cadence: { mode: 'manual', days } })} onKeyUp={() => save({ cadence: { mode: 'manual', days } })} onBlur={() => save({ cadence: { mode: 'manual', days } })}
+                  <input type="range" min="1" max="120" step="1" value={draft.days} onChange={(e) => change('days', Number(e.target.value))}
                     className="grow" aria-label="Days between purchases" />
-                  <strong style={{ minWidth: 64 }}>{days} days</strong>
+                  <strong style={{ minWidth: 64 }}>{draft.days} days</strong>
                 </label>
               )}
             </div>
 
-            <div className="card" style={{ background: '#fff' }}>
-              <h3 style={{ marginBottom: 8 }}>Log a purchase</h3>
-              <div className="grid2">
-                <label className="field"><span>Date bought</span><input type="date" className="input" value={logDate} max={toInputDate()} onChange={(e) => setLogDate(e.target.value)} /></label>
-                <label className="field"><span>Price each</span><input className="input" inputMode="decimal" value={logPrice} onChange={(e) => setLogPrice(e.target.value)} placeholder="0.00" /></label>
-              </div>
-              <div className="row" style={{ marginTop: 10 }}>
-                <button type="button" className="btn primary grow" onClick={logPurchase}>Mark bought</button>
-                {!isOnList(item) && <button type="button" className="btn" onClick={async () => { const u = await putOnList(ctx, item); showToast(`Added ${item.name}`, u); onClose(); }}>Add to list</button>}
-              </div>
-            </div>
+            {!isOnList(item) && <button type="button" className="btn block" onClick={async () => {
+              const current = await saveChanges();
+              if (!current) return;
+              const u = await putOnList(ctx, current);
+              showToast(`Added ${current.name}`, u);
+              onClose();
+            }}>Add to list</button>}
           </>
         ) : (
           <p className="muted">{[fmtQty(item.qty, item.unit), item.store, item.category].filter(Boolean).join(' · ')}</p>
@@ -348,12 +391,8 @@ export default function ItemSheet({ item, focus, onClose }) {
         )}
 
         <label className="field item-note-field"><span>Note</span>
-          {editor ? <textarea className="input" key={item.id} defaultValue={item.note || ''} placeholder="Brand, size, color, or anything else to remember"
-            onChange={(e) => {
-              pendingNote.current = e.target.value.trim();
-              clearTimeout(noteTimer.current);
-              noteTimer.current = setTimeout(flushNote, 600);
-            }} onBlur={flushNote} />
+          {editor ? <textarea className="input" value={draft.note} placeholder="Brand, size, color, or anything else to remember"
+            onChange={(e) => change('note', e.target.value)} />
             : <p className="small">{item.note || 'No note yet.'}</p>}
         </label>
 

@@ -219,20 +219,24 @@ describe('automatic price lookup', () => {
   });
 });
 
-import { refreshPrices, canLookUpAgain } from '../data/actions.js';
+import { refreshPrices } from '../data/actions.js';
 import { registerPriceProvider } from './prices.js';
 describe('saving searches', () => {
-  it('looks up only when asked, at most once a day per item', async () => {
+  it('requests fresh quotes each time the same item is checked', async () => {
     let calls = 0;
-    registerPriceProvider({ id: 't', by: 'auto', quote: async () => { calls += 1; return [{ storeId: 'walmart', storeName: 'Walmart', price: 10 }]; } });
+    const requests = [];
+    registerPriceProvider({ id: 't', by: 'auto', quote: async (_item, options) => { calls += 1; requests.push(options.forceFresh); return [{ storeId: 'walmart', storeName: 'Walmart', price: 10 }]; } });
     const backend = { update: async () => {} };
     const now = Date.now();
     const ctx = { backend, accountId: 'x', items: [] };
-    expect((await refreshPrices(ctx, { id: 'a', name: 'Milk', pricesCheckedAt: now - 3600e3 })).recent).toBe(true);
-    expect(calls).toBe(0);
-    expect(canLookUpAgain({ pricesCheckedAt: now - 25 * 3600e3 })).toBe(true);
-    await refreshPrices(ctx, { id: 'a', name: 'Milk', pricesCheckedAt: null });
-    expect(calls).toBe(1);
+    const initial = await refreshPrices(ctx, { id: 'a', name: 'Milk', pricesCheckedAt: null });
+    const first = await refreshPrices(ctx, { id: 'a', name: 'Milk', pricesCheckedAt: now - 3600e3 });
+    const second = await refreshPrices(ctx, { id: 'a', name: 'Milk', pricesCheckedAt: now });
+    expect(initial.found).toBe(1);
+    expect(first.found).toBe(1);
+    expect(second.found).toBe(1);
+    expect(calls).toBe(3);
+    expect(requests).toEqual([false, true, true]);
   });
 });
 
