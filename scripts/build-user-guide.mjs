@@ -111,6 +111,41 @@ try{
   extra.push({title:'Insights: example spending chart',body:'Scroll down to see the actual chart for each category. The numbers are fictional demo purchases.',pic:await shot('Insights chart',page.getByRole('heading',{name:'By category',exact:true}),[[1,page.getByRole('heading',{name:'By category',exact:true})]])});
   await open('expenses',()=>page.getByRole('heading',{name:'Expense intelligence',exact:true}));
   extra.push({title:'Expense Report: example charts',body:'Scroll below Active trips and Past trips. These charts use the same expense filters.',pic:await shot('Expense intelligence',page.getByRole('heading',{name:'Expense intelligence',exact:true}),[[1,page.getByRole('heading',{name:'Expense intelligence',exact:true})]])});
+  // Exercise the real scrolling behavior in the same mobile browser used for the guide.
+  // Use a small viewport so real list and account content reliably need scrolling.
+  await page.setViewportSize({width:412,height:430});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await open('list',()=>page.getByPlaceholder('Add an item'));
+  await page.evaluate(()=>window.scrollTo(0,document.scrollingElement.scrollHeight));
+  const caret=()=>page.getByRole('button',{name:'Back to top',exact:true});
+  await caret().waitFor({state:'visible',timeout:10000});
+  await caret().click();
+  await page.waitForFunction(()=>window.scrollY<5,{},{timeout:10000});
+  console.log('Verified back to top: main shopping list');
+  await b('Accounts and people').click();await pause();
+  await page.locator('.sheet').evaluate(el=>el.scrollTo(0,el.scrollHeight));
+  await page.locator('.sheet').getByRole('button',{name:'Back to top',exact:true}).waitFor({state:'visible',timeout:10000});
+  await page.locator('.sheet').getByRole('button',{name:'Back to top',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.sheet')?.scrollTop<5,{},{timeout:10000});
+  console.log('Verified back to top: scrollable account sheet');
+  // A fresh isolated demo with enough trip folders to overflow the actual search dropdown.
+  const moreTrips=structuredClone(seed);
+  for(let i=0;i<20;i++){const id='extra-'+i;moreTrips.mine['demo-user'].expenseTrips[id]=trip(id,'Sample trip '+(i+1),'Example City',20+i,19+i,'open');}
+  const nestedContext=await browser.newContext({viewport:{width:412,height:650},isMobile:true,hasTouch:true,locale:'en-US',serviceWorkers:'block',reducedMotion:'reduce'});
+  await nestedContext.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+  await nestedContext.addInitScript(s=>localStorage.setItem('sla-demo-v3',JSON.stringify(s)),moreTrips);
+  const nested=await nestedContext.newPage();
+  await nested.goto(origin+'/?demo#/expenses',{waitUntil:'domcontentloaded'});
+  await nested.getByRole('button',{name:'Show all trips',exact:true}).click({timeout:15000});
+  const dropdown=nested.locator('.trip-search-options');
+  await dropdown.waitFor({state:'visible',timeout:10000});
+  await dropdown.evaluate(el=>el.scrollTo(0,el.scrollHeight));
+  const nestedCaret=nested.locator('.trip-search').getByRole('button',{name:'Back to top',exact:true});
+  await nestedCaret.waitFor({state:'visible',timeout:10000});
+  await nestedCaret.click();
+  await nested.waitForFunction(()=>{const el=document.querySelector('.trip-search-options');return !!el&&el.scrollTop<5;},{},{timeout:10000});
+  console.log('Verified back to top: independent trip search list');
+  await nestedContext.close();
   const doc=new jsPDF({unit:'pt',format:'letter',compress:true});
   doc.setProperties({title:'Shopping List | Illustrated User and Installation Guide',author:'Loye 10 Ventures'});
   const ink='#202B2B',teal='#08766D',muted='#485957',accent='#B74424',line='#CCD9D6';
