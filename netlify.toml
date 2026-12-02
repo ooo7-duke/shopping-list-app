@@ -23,3 +23,9 @@
   for = "/sw.js"
   [headers.values]
     Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/shopping-list-guide.pdf"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Content-Type = "application/pdf"
