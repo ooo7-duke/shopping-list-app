@@ -75,6 +75,7 @@ export default async (req) => {
   const params = new URL(req.url).searchParams;
   const q = (params.get('q') || '').trim().slice(0, 120);
   const wantsQuota = params.get('quota') === '1';
+  const forceFresh = params.get('fresh') === '1';
   if (!q && !wantsQuota) return json({ error: 'Missing item name' }, 400);
   const user = await signedIn(req);
   if (!user) return json({ error: 'Sign in first' }, 401);
@@ -96,7 +97,7 @@ export default async (req) => {
   if (now.paused) return json({ configured: true, quotes: [], quota: now, error: 'Price lookups are paused for everyone until the monthly searches reset.' }, 429);
   if (now.left <= 0) return json({ configured: true, quotes: [], quota: now, error: `Your household has used its ${HOUSEHOLD_LIMIT} price lookups this month.` }, 429);
 
-  const url = `https://serpapi.com/search.json?engine=google_shopping&gl=us&hl=en&q=${encodeURIComponent(q)}&api_key=${encodeURIComponent(key)}`;
+  const url = `https://serpapi.com/search.json?engine=google_shopping&gl=us&hl=en&q=${encodeURIComponent(q)}&api_key=${encodeURIComponent(key)}${forceFresh ? '&no_cache=true' : ''}`;
   try {
     const r = await fetch(url);
     const data = await r.json().catch(() => ({}));

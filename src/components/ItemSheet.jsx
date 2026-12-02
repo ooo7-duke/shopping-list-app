@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
-import { markBought, putOnList, takeOffList, isOnList, setSeenPrice, refreshPrices, canLookUpAgain, snoozeUntil } from '../data/actions.js';
+import { markBought, putOnList, takeOffList, isOnList, setSeenPrice, refreshPrices, snoozeUntil } from '../data/actions.js';
 import SnoozePicker from './SnoozePicker.jsx';
 import { storeLinks, seenPrices, refurbPrice, hasPriceProvider, currentQuota, onQuota, refreshQuota } from '../lib/prices.js';
 import { deptOf } from '../lib/tripPlan.js';
@@ -63,10 +63,10 @@ export default function ItemSheet({ item, focus, onClose }) {
   async function lookUp() {
     setLooking(true);
     try {
-      const { found, recent } = await refreshPrices(ctx, item);
+      const { found } = await refreshPrices(ctx, { ...item, name: draft.name.trim(), note: draft.note.trim() });
       const q = currentQuota();
       const left = q ? ` ${q.left} lookups left for your household this month.` : '';
-      showToast(recent ? 'Already checked today. Change the name or note to check again.' : (found ? 'Prices updated.' : 'No prices found. Try a more specific name, like "Bounty paper towels 12 rolls".') + left);
+      showToast((found ? 'Prices updated.' : 'No prices found. Try a more specific name, like "Bounty paper towels 12 rolls".') + left);
     } catch (e) {
       showToast(e?.message || 'Price lookup failed. Please try again.');
     } finally { setLooking(false); }
@@ -99,7 +99,6 @@ export default function ItemSheet({ item, focus, onClose }) {
       (draft.cadenceMode === 'manual' && draft.days !== before.days)) {
       patch.cadence = { mode: draft.cadenceMode, ...(draft.cadenceMode === 'manual' ? { days: draft.days } : {}) };
     }
-    if ('name' in patch || 'note' in patch) patch.pricesCheckedAt = null;
     if (!Object.keys(patch).length) {
       savedDraft.current = draft;
       setDraft({ ...draft });
@@ -281,8 +280,8 @@ export default function ItemSheet({ item, focus, onClose }) {
               </div>
               {hasPriceProvider() && (
                 <>
-                  <button type="button" className="btn" style={{ marginTop: 10 }} onClick={lookUp} disabled={dirty || looking || !canLookUpAgain(item) || quota?.left === 0}>
-                    {dirty ? 'Save changes to look up prices' : looking ? 'Looking…' : quota?.left === 0 ? (quota.paused ? 'Lookups paused' : 'No lookups left') : !canLookUpAgain(item) ? 'Checked today' : item.pricesCheckedAt ? 'Look up prices again' : 'Look up prices'}
+                  <button type="button" className="btn" style={{ marginTop: 10 }} onClick={lookUp} disabled={dirty || looking || quota?.left === 0}>
+                    {dirty ? 'Save changes to look up prices' : looking ? 'Looking…' : quota?.left === 0 ? (quota.paused ? 'Lookups paused' : 'No lookups left') : item.pricesCheckedAt ? 'Look up prices again' : 'Look up prices'}
                   </button>
                   <p className="tiny muted" role="status" style={{ marginTop: 6 }}>
                     {quota?.paused ? 'Price lookups are paused for everyone this month.' : quota ? `Lookups left for your household this month: ${quota.left}. Each lookup uses one.` : 'Each lookup uses one of your household\'s monthly price lookups.'}

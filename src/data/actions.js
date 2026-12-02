@@ -148,18 +148,11 @@ export const isRecentlyBought = (it, now = Date.now()) => it.status === 'stocked
 export const putOnList = (ctx, item) => setStatus(ctx, item, 'needed', { addedAt: Date.now(), addedBy: ctx.user.uid, addedByName: ctx.user.name });
 
 // Record a price someone saw at a store (after tapping Check price). Undo restores the old one.
-// Looks up today's prices for an item and saves them. Skips items looked up in the last
-// day unless force is set, so each add spends at most one search.
-// Each lookup spends one of the free plan's monthly searches, so lookups only run when
-// someone taps Look up prices, and at most once a day per item. Changing an item's name or
-// note clears that, so a better name can be looked up right away.
-export const MANUAL_LOOKUP_HOURS = 24;
-export const canLookUpAgain = (item, now = Date.now()) => !item.pricesCheckedAt || now - item.pricesCheckedAt >= MANUAL_LOOKUP_HOURS * 3600e3;
-
+// A price check happens only when someone taps the button. The server enforces the
+// household's monthly lookup limit; prior checks of this item do not block a new one.
 export async function refreshPrices(ctx, item) {
   if (!hasPriceProvider()) return { found: 0 };
-  if (!canLookUpAgain(item)) return { found: 0, skipped: true, recent: true };
-  const quotes = await fetchQuotes(item);
+  const quotes = await fetchQuotes(item, { forceFresh: !!item.pricesCheckedAt });
   const latest = (ctx.items || []).find((i) => i.id === item.id) || item;
   await ctx.backend.update(ctx.accountId, 'items', item.id, { seenPrices: mergeQuotes(latest.seenPrices, quotes), pricesCheckedAt: Date.now() });
   return { found: quotes.length };
