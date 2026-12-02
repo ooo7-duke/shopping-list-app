@@ -51,6 +51,7 @@ try{
   const b=(name)=>page.getByRole('button',{name,exact:true}).first();
   const t=(name)=>page.getByText(name,{exact:true}).first();
   const label=(name)=>page.getByLabel(name,{exact:true}).first();
+  page.on('pageerror',err=>console.warn('Capture browser error:',err.message));
   const pause=()=>page.waitForTimeout(550);
   async function open(tab,ready){
     await page.goto(origin+'/?demo&capture='+Date.now()+'#/'+tab,{waitUntil:'domcontentloaded'});
@@ -60,7 +61,7 @@ try{
     if(focus){await focus.waitFor({state:'visible',timeout:15000});await focus.scrollIntoViewIfNeeded();await pause();}
     const boxes=[];
     for(const [n,loc] of marks){
-      await loc.waitFor({state:'visible',timeout:12000});
+      try { await loc.waitFor({state:'visible',timeout:15000}); } catch(err) { console.error('Capture failed:',name,'callout',n,String(loc),'Visible page:',(await page.locator('body').innerText()).slice(0,5000)); throw err; }
       const r=await loc.boundingBox();
       if(r&&r.x>=0&&r.y>=0&&r.x+r.width<=414&&r.y+r.height<=852)boxes.push({n,...r});
     }
@@ -93,13 +94,19 @@ try{
   pics.push(await shot('Generate and archive',b('Generate report'),[[1,b('Generate report')],[3,t('Archive the trip')]]));
   await open('expenses',()=>b('Filters'));
   await b('Filters').click();await pause();
-  pics.push(await shot('Expense filters',b('Filters'),[[1,b('Filters')],[2,label('Break down by')]]));
+  // The wrapping label also contains the select's option text, so an exact
+  // accessible-name lookup is not reliable here. Locate the label's own span.
+  const breakdown=page.locator('#expense-analysis label').filter({has:page.getByText('Break down by',{exact:true})}).locator('select');
+  await breakdown.waitFor({state:'visible',timeout:30000});
+  const filterSelect=page.locator('#expense-analysis .analysis-filters select').first();
+  pics.push(await shot('Expense filters',b('Filters'),[[1,b('Filters')],[1,filterSelect]]));
+  const breakdownPic=await shot('Expense breakdown',breakdown,[[2,breakdown]]);
   await open('list',()=>page.getByPlaceholder('Add an item'));
   await b('Accounts and people').click();await pause();
   pics.push(await shot('Account sharing',t('Share the app'),[[2,t('Share the app')],[4,t('User and installation guide (PDF)')]]));
   if(pics.length!==pages.length)throw new Error('Screenshot/page count mismatch');
   // More real screenshots for controls not visible in the primary walkthrough.
-  const extra=[];
+  const extra=[{title:'Expense Report: cost breakdown',body:'Choose Break down by to group expenses by category or another dimension. Tap a group to see the matching records. This is the dropdown described in step 2 of the expense analysis instructions.',pic:breakdownPic}];
   await open('insights',()=>page.getByRole('heading',{name:'By category',exact:true}));
   extra.push({title:'Insights: example spending chart',body:'Scroll down to see the actual chart for each category. The numbers are fictional demo purchases.',pic:await shot('Insights chart',page.getByRole('heading',{name:'By category',exact:true}),[[1,page.getByRole('heading',{name:'By category',exact:true})]])});
   await open('expenses',()=>page.getByRole('heading',{name:'Expense intelligence',exact:true}));
