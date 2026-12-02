@@ -46,14 +46,14 @@ try{
   const trip=(id,name,location,start,end,status)=>({id,name,location,startDate:now-start*day,endDate:now-end*day,purpose:'Training workshop',status,mealsMode:'actual',createdAt:now-start*day,updatedAt:now});
   const expense=(id,tripId,merchant,category,amount,days)=>({id,tripId,merchant,category,amount,date:now-days*day,paidWith:'personal',source:'manual',currency:'USD',business:amount,imageIds:[],notes:'Demo expense'});
   const seed={signedIn:true,accounts:{'demo-household':{id:'demo-household',name:'Our household',type:'household',categories:cats,members:{'demo-user':{role:'owner',name:'Demo user',email:'demo@example.com'}},memberUids:['demo-user'],settings:{lookaheadDays:10},createdAt:now}},data:{'demo-household':{items,purchases,receipts:{'sample-receipt':receipt},batches:{},receiptImages:{}}},invites:{},mine:{'demo-user':{expenseTrips:{training:trip('training','Training workshop','Atlanta, GA',4,2,'open'),conference:trip('conference','Conference','Chicago, IL',30,27,'submitted')},expenses:{e1:expense('e1','training','Example Hotel','lodging',155,3),e2:expense('e2','training','Example Cafe','meals',24,3),e3:expense('e3','conference','Example Taxi','transport',38,28)},expenseImages:{}}}};
-  await ctx.addInitScript(s=>{localStorage.setItem('sla-demo-v3',JSON.stringify(s));},seed);
+  await ctx.addInitScript(s=>{localStorage.setItem('sla-demo-v3',JSON.stringify(s));sessionStorage.removeItem('sla-open-trip');},seed);
   const page=await ctx.newPage();
   const b=(name)=>page.getByRole('button',{name,exact:true}).first();
   const t=(name)=>page.getByText(name,{exact:true}).first();
   const label=(name)=>page.getByLabel(name,{exact:true}).first();
   const pause=()=>page.waitForTimeout(550);
   async function open(tab,ready){
-    await page.goto(origin+'/?demo#/'+tab,{waitUntil:'domcontentloaded'});
+    await page.goto(origin+'/?demo&capture='+Date.now()+'#/'+tab,{waitUntil:'domcontentloaded'});
     await ready().waitFor({state:'visible',timeout:20000});await pause();
   }
   async function shot(name,focus,marks=[]){
@@ -86,9 +86,9 @@ try{
   pics.push(await shot('Insights',page.getByRole('heading',{name:'Insights',exact:true}),[[1,page.locator('main select').first()],[2,page.locator('main select').nth(1)],[4,b('CSV')]]));
   await open('expenses',()=>b('New trip folder'));
   await b('New trip folder').click();await pause();
-  pics.push(await shot('New trip folder',label('Event or trip name'),[[2,label('Event or trip name')],[2,label('Location')],[2,label('First day of travel')]]));
+  pics.push(await shot('New trip folder',page.locator('input[aria-describedby="trip-name-count"]'),[[2,page.locator('input[aria-describedby="trip-name-count"]')],[2,label('Location')],[2,label('First day of travel')]]));
   await open('expenses',()=>b('New trip folder'));
-  await page.getByLabel('Training workshop',{exact:true}).first().click();await pause();
+  await page.getByRole('group',{name:'Training workshop',exact:true}).first().click();await pause();
   pics.push(await shot('Add expenses',b('Manual Entry'),[[1,b('Manual Entry')],[1,t('Take photo')],[1,t('Choose photo/file')]]));
   pics.push(await shot('Generate and archive',b('Generate report'),[[1,b('Generate report')],[3,t('Archive the trip')]]));
   await open('expenses',()=>b('Filters'));
