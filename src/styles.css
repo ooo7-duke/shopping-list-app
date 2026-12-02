@@ -400,7 +400,7 @@ table.data td.num, table.data th.num { text-align: right; }
 .site-footer { margin: 10px 0 0; text-align: center; font-size: 0.72rem; color: var(--muted); }
 .site-footer p { margin: 0; }
 .signin .site-footer { margin-top: 16px; }
-.to-top { position: fixed; left: calc(50% - 24px); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 30; width: 48px; height: 48px; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--bb) 70%, transparent); color: var(--cream); display: grid; place-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.16); cursor: pointer; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); animation: fadein 0.18s ease-out; }
+.to-top { position: fixed; left: calc(50% - 24px); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 55; width: 48px; height: 48px; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--bb) 70%, transparent); color: var(--cream); display: grid; place-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.16); cursor: pointer; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); animation: fadein 0.18s ease-out; }
 .to-top:hover, .to-top:focus-visible { background: var(--bb); }
 .to-top { transition: opacity 0.15s ease, transform 0.15s ease; }
 .to-top.is-hidden { opacity: 0; transform: translateY(8px); pointer-events: none; animation: none; }
@@ -415,7 +415,6 @@ table.data td.num, table.data th.num { text-align: right; }
 @media (min-width: 1024px) {
   .app { padding-left: 240px; }
   .menu { width: 240px; transform: none; visibility: visible; transition: none; box-shadow: none; z-index: 25; }
-  .to-top { left: calc(50% + 120px - 24px); }
   .topbar .menu-btn, .menu-scrim { display: none; }
 }
 
@@ -584,8 +583,7 @@ table.data.xtable th, table.data.xtable td { white-space: nowrap; }
 /* The role picker and Remove stay together; when they don't fit beside the name they move under it as a pair. */
 .member-actions { flex: none; gap: 8px; }
 
-/* While picking rows, the select bar sits at the bottom; the back-to-top button would cover it. */
-body:has(.pick-bar) .to-top { display: none; }
+/* The floating caret now positions itself above selection and action bars. */
 
 /* Section headings never squeeze into two short lines: when the note beside a heading doesn't fit,
    it drops under the heading. */
