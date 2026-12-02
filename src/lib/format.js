@@ -11,6 +11,15 @@ export function fmtDate(ms, { withYear = false } = {}) {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(withYear || !sameYear ? { year: 'numeric' } : {}) });
 }
 
+// Plan renewal dates are calendar dates; keep their day regardless of the viewer's time zone.
+export function fmtRenewalDate(value) {
+  const day = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!day) return '';
+  const d = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
+  if (d.getFullYear() !== Number(day[1]) || d.getMonth() !== Number(day[2]) - 1 || d.getDate() !== Number(day[3])) return '';
+  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+}
+
 // How long ago an item went on the list: "Added today", "Added 3 days ago", "Added Nov 20".
 // Counts calendar days in the viewer's time zone. Returns '' when the date is missing.
 export function fmtAdded(at, now = Date.now()) {

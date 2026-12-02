@@ -1037,7 +1037,7 @@ describe('daily AI read limit', () => {
   });
 });
 
-import { fmtAdded } from './format.js';
+import { fmtAdded, fmtRenewalDate } from './format.js';
 import { headsUpText, whatsAppUrl, smsUrl, HEADS_UP_MAX_LINES, phoneDigits, fmtPhone, loadSendPrefs } from './headsUp.js';
 describe('item added date', () => {
   const now = new Date(2026, 10, 29, 15, 0).getTime();
@@ -1051,6 +1051,14 @@ describe('item added date', () => {
   it('shows nothing without a date', () => {
     expect(fmtAdded(undefined, now)).toBe('');
     expect(fmtAdded(0, now)).toBe('');
+  });
+});
+describe('lookup renewal date', () => {
+  it('keeps the plan calendar date and omits unavailable dates', () => {
+    expect(fmtRenewalDate('2026-12-15')).toBe('December 15, 2026');
+    expect(fmtRenewalDate('2026-12-15T00:00:00Z')).toBe('December 15, 2026');
+    expect(fmtRenewalDate(null)).toBe('');
+    expect(fmtRenewalDate('2026-02-30')).toBe('');
   });
 });
 describe('heads-up message', () => {

@@ -7,7 +7,7 @@ import { storeLinks, seenPrices, refurbPrice, hasPriceProvider, currentQuota, on
 import { deptOf } from '../lib/tripPlan.js';
 import { linkHost, isBlockedSeller, isKnownRetailer } from '../lib/storeMatch.js';
 import { lastPurchaseMap, lastBuy } from '../lib/history.js';
-import { fmtMoney, fmtDate, toInputDate, fromInputDate, fmtQty } from '../lib/format.js';
+import { fmtMoney, fmtDate, fmtRenewalDate, toInputDate, fromInputDate, fmtQty } from '../lib/format.js';
 import { HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
 import { can, DEMO_MODE } from '../lib/config.js';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
@@ -65,8 +65,9 @@ export default function ItemSheet({ item, focus, onClose }) {
     try {
       const { found } = await refreshPrices(ctx, { ...item, name: draft.name.trim(), note: draft.note.trim() });
       const q = currentQuota();
-      const left = q ? ` ${q.left} lookups left for your household this month.` : '';
-      showToast((found ? 'Prices updated.' : 'No prices found. Try a more specific name, like "Bounty paper towels 12 rolls".') + left);
+      const left = q ? ` ${q.left} lookups left for your household.` : '';
+      const reset = fmtRenewalDate(q?.renews);
+      showToast((found ? 'Prices updated.' : 'No prices found. Try a more specific name, like "Bounty paper towels 12 rolls".') + left + (reset ? ` Resets ${reset}.` : ''));
     } catch (e) {
       showToast(e?.message || 'Price lookup failed. Please try again.');
     } finally { setLooking(false); }
@@ -284,8 +285,8 @@ export default function ItemSheet({ item, focus, onClose }) {
                     {dirty ? 'Save changes to look up prices' : looking ? 'Looking…' : quota?.left === 0 ? (quota.paused ? 'Lookups paused' : 'No lookups left') : item.pricesCheckedAt ? 'Look up prices again' : 'Look up prices'}
                   </button>
                   <p className="tiny muted" role="status" style={{ marginTop: 6 }}>
-                    {quota?.paused ? 'Price lookups are paused for everyone this month.' : quota ? `Lookups left for your household this month: ${quota.left}. Each lookup uses one.` : 'Each lookup uses one of your household\'s monthly price lookups.'}
-                    {quota?.left === 0 && quota.renews ? ` They reset ${fmtDate(Date.parse(quota.renews), { withYear: true })}.` : ''}
+                    {quota?.paused ? 'Price lookups are paused for everyone this month.' : quota ? `Lookups left for your household: ${quota.left}. Each lookup uses one.` : 'Each lookup uses one of your household\'s monthly price lookups.'}
+                    {fmtRenewalDate(quota?.renews) ? ` Resets ${fmtRenewalDate(quota.renews)}.` : ''}
                   </p>
                 </>
               )}
