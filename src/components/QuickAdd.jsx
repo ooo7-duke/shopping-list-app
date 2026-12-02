@@ -360,6 +360,7 @@ export default function QuickAdd({ onJump }) {
           {first.store && <span className="chip">@ {first.store}</span>}
           {firstSorting ? <span className="chip">Sorting…</span> : firstType && <span className="chip"># {firstType}</span>}
           {first.price != null && <span className="chip">{fmtMoney(first.price)}</span>}
+          {parsed.length > 1 && <span className="chip gold">+{parsed.length - 1} more</span>}
           <label className="qa-priority"><span className="sr-only">Priority for new items</span>
             <select className={'priority-select ' + ((priority === 'urgent' || (!priority && first.urgent)) ? 'priority-urgent' : priority === 'low' ? 'priority-low' : 'priority-none')}
               value={priority} onChange={(e) => setPriority(e.target.value)}>
@@ -367,7 +368,6 @@ export default function QuickAdd({ onJump }) {
             </select>
           </label>
           {!priority && first.urgent && <span className="chip priority-urgent">Urgent</span>}
-          {parsed.length > 1 && <span className="chip gold">+{parsed.length - 1} more</span>}
         </div>
       )}
       {suggestions.length > 0 && (

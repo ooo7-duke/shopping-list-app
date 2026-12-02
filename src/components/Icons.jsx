@@ -14,6 +14,7 @@ export const ChevronDown = I(<path d="M6 9l6 6 6-6" />);
 export const ClockIcon = I(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>);
 export const TrashIcon = I(<><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></>);
 export const CameraIcon = I(<><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>);
+export const NoteIcon = I(<><path d="M5 5h14v11H9l-4 3z" /><path d="M8 9h8M8 12h6" /></>);
 export const CloseIcon = I(<path d="M6 6l12 12M18 6L6 18" />);
 export const CheckIcon = I(<path d="M5 12l5 5 9-10" />);
 export const TruckIcon = I(<><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7" /><circle cx="7" cy="18" r="1.8" /><circle cx="17" cy="18" r="1.8" /></>);

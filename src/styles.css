@@ -858,4 +858,11 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .priority-count { color: var(--danger); font-weight: 600; }
 .priority-urgent-section .fold-h h3 { color: var(--danger); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .priority-first { color: var(--muted); font-size: .72rem; font-weight: 400; }
-.qa-priority { display: inline-flex; align-items: center; }
+.qa-priority { display: flex; flex: 0 0 100%; align-items: center; margin-top: 4px; }
+.item-name-line { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.item-name-line .name { min-width: 0; }
+.item-note-indicator { display: inline-flex; flex: none; align-items: center; color: var(--bb); margin-top: 2px; }
+.item-note-indicator svg { width: 18px; height: 18px; }
+.item-priority-line { margin-top: 5px; }
+.item-priority-line .priority-select { min-height: 36px; }
+.item-note-field textarea { min-height: 88px; resize: vertical; }
