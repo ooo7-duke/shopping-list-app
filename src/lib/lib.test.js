@@ -966,6 +966,40 @@ describe('Batch delete with Undo', () => {
 });
 
 import { looksLikeReceipt } from './inbox.js';
+import { isReceiptCandidate, isExpenseCandidate } from './emailCandidates.js';
+describe('email scan candidates', () => {
+  it('keeps receipts and relevant expense confirmations, including Horseshoe Las Vegas', () => {
+    const horseshoe = { subject: 'Horseshoe Las Vegas reservation confirmation', text: 'Guest Name: Sola Olaode\nCheck-in: January 5, 2027' };
+    for (const m of [
+      horseshoe,
+      { subject: 'Your United flight itinerary', text: 'Passenger: Sola Olaode' },
+      { subject: 'Uber trip receipt', text: 'Total $21.50' },
+      { subject: 'Staples office supplies order confirmation', text: 'Order number 1845' },
+      { subject: 'Restaurant receipt', text: 'Total $47.32' },
+      { subject: 'Printing invoice', text: 'Amount due $14.00' },
+    ]) {
+      expect(isReceiptCandidate(m)).toBe(true);
+      expect(isExpenseCandidate(m)).toBe(true);
+    }
+    expect(isReceiptCandidate({ subject: 'Your Target receipt', text: 'Total $34.00' })).toBe(true);
+    expect(isExpenseCandidate({ subject: 'Your Target receipt', text: 'Total $34.00' })).toBe(false);
+    expect(isReceiptCandidate({ subject: 'Scan', pdfs: [{ name: 'receipt.pdf' }] })).toBe(true);
+  });
+  it('rejects unrelated confirmations, promotions and messages about expenses', () => {
+    for (const m of [
+      { subject: 'Confirm your email address', text: 'Hotel offers await you' },
+      { subject: 'Your appointment confirmation', text: 'Total time: 30 minutes' },
+      { subject: 'Meeting confirmation', text: 'Lunch will be provided' },
+      { subject: 'Hotel deals and offers', text: 'Book now for $99' },
+      { subject: 'Weekly newsletter', text: 'Taxi fares went up this week' },
+      { subject: 'Your account security code', text: 'Receipt attached' },
+      { subject: 'Dinner on Sunday?', text: 'Are you free for a meal?' },
+    ]) {
+      expect(isReceiptCandidate(m)).toBe(false);
+      expect(isExpenseCandidate(m)).toBe(false);
+    }
+  });
+});
 describe('looksLikeReceipt', () => {
   it('lets receipts, orders, folios and flights through', () => {
     expect(looksLikeReceipt({ subject: 'Your Giant Food receipt' })).toBe(true);

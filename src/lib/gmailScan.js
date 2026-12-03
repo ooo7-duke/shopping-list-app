@@ -3,10 +3,11 @@
 import backend from '../data/backend.js';
 import { DEMO_MODE } from './config.js';
 import { fetchInbox } from './emailReceipts.js';
+import { isReceiptCandidate, isExpenseCandidate } from './emailCandidates.js';
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
-const RECEIPT_QUERY = 'newer_than:30d {receipt order invoice confirmation itinerary reservation booking}';
-const TRAVEL_QUERY = 'newer_than:1y {hotel reservation confirmation itinerary folio flight ticket caesars horseshoe}';
+const RECEIPT_QUERY = 'newer_than:30d {receipt invoice "order confirmation" "payment confirmation" hotel flight taxi rideshare printing "office supplies"}';
+const TRAVEL_QUERY = 'newer_than:1y {receipt invoice hotel airfare flight taxi rideshare "car rental" restaurant printing "office supplies" caesars horseshoe}';
 const FILE_TYPES = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif|gif))$/i;
 const MAX_FILE = 4_300_000;
 const DISMISSED = 'sla-gmail-dismissed';
@@ -53,8 +54,10 @@ async function getJson(url, token) {
   return r.json();
 }
 
-async function readMessage(id, token) {
+async function readMessage(id, token, travel) {
   const raw = await getJson(`${API}/${encodeURIComponent(id)}?format=full`, token);
+  const candidate = gmailMessage(raw, partsOf(raw.payload || {}).filter((p) => p.filename).map((p) => ({ name: p.filename })));
+  if (!(travel ? isExpenseCandidate(candidate) : isReceiptCandidate(candidate))) return null;
   const attachments = partsOf(raw.payload || {}).filter((p) => FILE_TYPES.test(p.mimeType || '') && p.filename && p.body?.size <= MAX_FILE).slice(0, 2);
   let room = MAX_FILE;
   const files = [];
@@ -77,7 +80,7 @@ export async function scanPersonalGmail(travel = false) {
   const results = [];
   // Keep the number of simultaneous Gmail requests small, especially on a phone.
   for (let i = 0; i < messages.length; i += 4) {
-    results.push(...await Promise.all(messages.slice(i, i + 4).map((m) => readMessage(m.id, token))));
+    results.push(...(await Promise.all(messages.slice(i, i + 4).map((m) => readMessage(m.id, token, travel)))).filter(Boolean));
   }
   return results;
 }

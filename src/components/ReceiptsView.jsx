@@ -22,6 +22,7 @@ import AiNote from './AiNote.jsx';
 import { isPdfFile } from '../lib/pdfPages.js';
 import { takeSharedFile } from '../lib/shareTarget.js';
 import { scanBothEmailSources, dismissGmail } from '../lib/gmailScan.js';
+import { isReceiptCandidate } from '../lib/emailCandidates.js';
 
 // Android phones with the app installed list it in their Share menu.
 const CAN_SHARE_IN = typeof window !== 'undefined' && /Android/i.test(navigator.userAgent || '') && window.matchMedia?.('(display-mode: standalone)').matches;
@@ -351,16 +352,15 @@ function QrNote({ qr }) {
 // Receipts forwarded to the app's Gmail inbox. Strong matches are saved and checked off on
 // their own; an email with a weaker guess waits here for a person to confirm it.
 function EmailedReceipts() {
-  const { ctx, items, receipts, backend, showToast, expenseTrips, expenses, expenseReady } = useApp();
+  const { ctx, items, receipts, backend, showToast, expenseTrips, expenses } = useApp();
   const latest = useRef({});
   latest.current = { ctx, items, receipts, expenseTrips, expenses };
-  const [inbox, setInbox] = useState({ loading: true, items: [] });
+  const [inbox, setInbox] = useState({ loading: false, items: [] });
   const [state, setState] = useState({});
   const [done, setDone] = useState(null);
   const [skipped, setSkipped] = useState([]);
   const [review, setReview] = useState(null);
   const [opened, setOpened] = useState(null);
-  const ran = useRef(false);
   const scanning = useRef(false);
   const gmailReads = useRef(new Map());
   const [gmailBusy, setGmailBusy] = useState(false);
@@ -368,17 +368,16 @@ function EmailedReceipts() {
   const cats = isHouseholdList(account) ? householdCategories(account?.categories) : account?.categories || HOUSEHOLD_CATEGORIES;
   const setOne = (id, v) => setState((s) => ({ ...s, [id]: v }));
 
-  useEffect(() => {
-    // Waits for the trip folders, so a hotel or flight receipt goes to the Expense Report page.
-    if (ran.current || !ctx?.accountId || !expenseReady) return;
-    ran.current = true;
-    run();
-  }, [ctx?.accountId, expenseReady]);
-
   async function run(manual = false) {
     if (scanning.current) return;
     scanning.current = true;
-    if (manual) setGmailBusy(true);
+    if (manual) {
+      setGmailBusy(true);
+      setState({});
+      setSkipped([]);
+      setDone(null);
+      gmailReads.current.clear();
+    }
     else setInbox((old) => ({ ...old, loading: true, error: '' }));
     let data;
     try { data = manual ? await scanBothEmailSources() : await fetchInbox(); } catch (e) {
@@ -390,14 +389,10 @@ function EmailedReceipts() {
     if (manual) {
       const forwarded = data.forwarded;
       const errors = data.errors;
-      data = { items: [...(forwarded?.items || []), ...data.gmail], errors };
+      data = { items: [...(forwarded?.items || []), ...data.gmail].filter(isReceiptCandidate), errors };
       setInbox((old) => ({ ...old, ...(forwarded || {}), loading: false, error: errors.join(' ') }));
     } else setInbox({ ...data, loading: true });
     try {
-      if (!manual || !data.errors?.some((e) => e.startsWith('Forwarded inbox:'))) {
-        const ids = new Set((data.items || []).map((m) => m.id));
-        setState((old) => Object.fromEntries(Object.entries(old).filter(([id]) => id.startsWith('gmail:') || ids.has(id))));
-      }
       setDone(null);
       const out = { found: 0, travel: 0 };
       const notTravel = notTravelIds();
@@ -459,6 +454,15 @@ function EmailedReceipts() {
     const list = skipped;
     setSkipped([]);
     for (const { m } of list) { if (m.gmail) { gmailReads.current.delete(m.id); dismissGmail(m.id); } else { dropRead(m.id); await ackInbox(m.id).catch(() => {}); } }
+  }
+  function clearMatches() {
+    setState({});
+    setSkipped([]);
+    setDone(null);
+    setOpened(null);
+    setReview(null);
+    gmailReads.current.clear();
+    showToast('Email matches cleared. Saved receipts are unchanged.');
   }
 
   function openReview(id) {
@@ -537,6 +541,7 @@ function EmailedReceipts() {
             <button type="button" className="btn block" style={{ marginTop: 8 }} onClick={clearSkipped}>Clear skipped emails</button>
           </details>
         )}
+        {(waiting.length > 0 || skipped.length > 0 || done?.travel > 0) && !gmailBusy && <button type="button" className="btn block" onClick={clearMatches}>Clear email matches</button>}
         {inbox.eligible && <details className="email-how">
           <summary>How to send receipts here</summary>
           <ol className="small">
