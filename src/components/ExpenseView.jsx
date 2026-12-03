@@ -7,7 +7,7 @@ import { isPdfFile, readPdf } from '../lib/pdfPages.js';
 import {
   EXPENSE_CATEGORIES, categoryLabel, isMeal, tripDays, perDiemDays, businessAmount, expenseFlags, tripTotals,
   sortExpenses, tripIsArchived, groupExpenseTrips, searchExpenseTrips, ANALYSIS_DIMENSIONS,
-  expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisOptions, expenseAnalysisTotals, groupExpenseAnalysis, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, notTravelIds, markNotTravel, unmarkNotTravel, possibleExpenseDuplicates, possibleEmailDuplicates,
+  expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisOptions, expenseAnalysisTotals, groupExpenseAnalysis, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, bookingOwner, notTravelIds, markNotTravel, unmarkNotTravel, possibleExpenseDuplicates, possibleEmailDuplicates,
   GSA_MIE, hasReceipt, tripPhotos, autoCaption, expenseWorkbook, expensesCSV,
   PAID_WITH, paidWithId, paidWithLabel,
 } from '../lib/expenses.js';
@@ -757,7 +757,7 @@ async function attachmentPictures(files = []) {
 }
 
 function TravelInbox({ tripId, onReview }) {
-  const { expenseTrips, expenses, backend, showToast } = useApp();
+  const { ctx, expenseTrips, expenses, backend, showToast } = useApp();
   const [inbox, setInbox] = useState({ loading: true, items: [] });
   const scanning = useRef(false);
   const [reading, setReading] = useState('');
@@ -766,13 +766,32 @@ function TravelInbox({ tripId, onReview }) {
   const [dismissOpen, setDismissOpen] = useState('');
   const [dismissing, setDismissing] = useState('');
   const [chosenTrips, setChosenTrips] = useState({});
+  const [confirmed, setConfirmed] = useState({});
+  const [savedNames, setSavedNames] = useState([]);
+  const [namesText, setNamesText] = useState('');
+  useEffect(() => {
+    try {
+      const names = JSON.parse(localStorage.getItem(`sla-travelers-${ctx?.user?.uid}`) || '[]');
+      setSavedNames(Array.isArray(names) ? names : []);
+      setNamesText(Array.isArray(names) ? names.join('\n') : '');
+    } catch { setSavedNames([]); setNamesText(''); }
+  }, [ctx?.user?.uid]);
+  const allowedNames = [ctx?.user?.name, ...savedNames].filter(Boolean);
+  function saveNames() {
+    const names = [...new Set(namesText.split(/\n|,/).map((s) => s.trim()).filter((s) => s.split(/\s+/).length >= 2))].slice(0, 25);
+    try { localStorage.setItem(`sla-travelers-${ctx?.user?.uid}`, JSON.stringify(names)); }
+    catch { showToast('Could not save traveler names on this device.'); return; }
+    setSavedNames(names);
+    setNamesText(names.join('\n'));
+    showToast('Traveler names saved on this device.');
+  }
 
   async function scan(manual = false) {
     if (scanning.current) return;
     scanning.current = true;
     setInbox((old) => ({ ...old, loading: true, error: '' }));
     try {
-      const data = manual ? await scanBothEmailSources() : await fetchInbox();
+      const data = manual ? await scanBothEmailSources({ travel: true }) : await fetchInbox();
       if (manual) {
         setInbox((old) => ({ ...old, ...(data.forwarded || {}), loading: false,
           error: data.errors.join(' '), items: [
@@ -791,9 +810,11 @@ function TravelInbox({ tripId, onReview }) {
 
   const matches = (mail || [])
     .filter((m) => m.routing !== 'not-travel' && !hidden.includes(m.id))
-    .map((m) => ({ m, ...matchTrip(m, expenseTrips, expenses), duplicates: possibleEmailDuplicates(m, expenses) }))
+    .map((m) => ({ m, owner: bookingOwner(m, allowedNames), ...matchTrip(m, expenseTrips, expenses), duplicates: possibleEmailDuplicates(m, expenses) }))
     .map((x) => ({ ...x, trip: x.trip || expenseTrips.find((t) => t.id === chosenTrips[x.m.id]) || (tripId ? expenseTrips.find((t) => t.id === tripId) : null) }))
     .filter((x) => (x.trip || (x.m.gmail && looksLikeReceipt(x.m))) && (!tripId || x.trip?.id === tripId) && !expenses.some((e) => e.emailId === x.m.id));
+  const ownMatches = matches.filter((x) => x.owner.status !== 'other');
+  const otherBookings = matches.filter((x) => x.owner.status === 'other');
   async function dismiss(m, reason) {
     setDismissing(m.id);
     try {
@@ -830,16 +851,24 @@ function TravelInbox({ tripId, onReview }) {
   return (
     <>
       <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><button type="button" className="btn" onClick={() => scan(true)} disabled={DEMO_MODE || inbox.loading} aria-busy={inbox.loading}>{inbox.loading ? 'Scanning…' : 'Scan Email'}</button></div>
-      <p className="tiny muted">{DEMO_MODE ? 'Email scanning is available after you sign in to the app.' : 'Scan Email checks forwarded receipts and up to 30 recent receipt-related Gmail messages. Google will ask for read-only access. Your unread emails stay unread.'}</p>
+      <p className="tiny muted">{DEMO_MODE ? 'Email scanning is available after you sign in to the app.' : 'Scan Email checks forwarded receipts and up to 60 travel-related Gmail messages from the last year. Google will ask for read-only access. Your unread emails stay unread.'}</p>
+      {!DEMO_MODE && <details className="email-how"><summary>Traveler names for booking matches</summary>
+        <p className="tiny muted">Your sign-in name is included. Add full names of family travelers, including any name you use on bookings. Names stay on this device.</p>
+        <textarea className="input" rows={3} value={namesText} onChange={(ev) => setNamesText(ev.target.value)} placeholder="One full name per line" aria-label="Other traveler names" />
+        <button type="button" className="btn" onClick={saveNames}>Save traveler names</button>
+      </details>}
       {inbox.error && <p role="alert" className="small">{inbox.error}</p>}
-      {!matches.length && <p className="small muted">No travel receipts waiting.</p>}
+      {!ownMatches.length && <p className="small muted">No travel receipts for you or your family waiting.</p>}
       <div className="list">
-        {matches.map(({ m, trip, why, duplicates }) => (
+        {ownMatches.map(({ m, trip, why, duplicates, owner }) => (
           <div key={m.id} className="item email-item">
             <div className="grow" style={{ minWidth: 0 }}>
               <FitText className="name" lines={2}>{m.subject || '(no subject)'}</FitText>
               <div className="meta"><span>{String(m.from || '').replace(/<.*>/, '').trim()}</span>{m.date && <span>{fmtDate(m.date, { withYear: true })}</span>}{!tripId && trip && <span className="chip blue trip-chip" title={trip.name}>{trip.name}</span>}</div>
               {why && <div className="meta">{why}</div>}
+              {owner.guests.length > 0 && <div className="small">Guest or traveler: {owner.guests.join(', ')}</div>}
+              {owner.status === 'unknown' && <label className="small" style={{ display: 'block', marginTop: 6 }}><input type="checkbox" checked={!!confirmed[m.id]} onChange={(ev) => setConfirmed((old) => ({ ...old, [m.id]: ev.target.checked }))} /> I checked this booking and it is for me or my family</label>}
+              {owner.status === 'unknown' && <details className="email-how"><summary>See email details</summary><p className="small" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{String(m.text || '').slice(0, 6000)}</p></details>}
               {!trip && !tripId && <label className="field small" style={{ marginTop: 6 }}><span>Trip for this receipt</span>
                 <select className="input" value={chosenTrips[m.id] || ''} onChange={(ev) => setChosenTrips((old) => ({ ...old, [m.id]: ev.target.value }))}>
                   <option value="">Choose a trip</option>
@@ -852,7 +881,7 @@ function TravelInbox({ tripId, onReview }) {
               </div>}
             </div>
             <div className="row" style={{ gap: 6, flex: 'none' }}>
-              <button type="button" className="btn primary" disabled={!trip || !!reading || !!dismissing} onClick={() => review({ m, trip })}>{reading === m.id ? 'Reading…' : 'Include'}</button>
+              <button type="button" className="btn primary" disabled={!trip || (owner.status === 'unknown' && !confirmed[m.id]) || !!reading || !!dismissing} onClick={() => review({ m, trip })}>{reading === m.id ? 'Reading…' : 'Include'}</button>
               <button type="button" className="btn ghost" disabled={!!reading || !!dismissing} aria-expanded={dismissOpen === m.id} onClick={() => setDismissOpen((id) => id === m.id ? '' : m.id)}>Dismiss ▾</button>
             </div>
             {dismissOpen === m.id && <div className="stack" role="group" aria-label="Dismissal reason" style={{ flex: '1 1 100%', gap: 6 }}>
@@ -864,6 +893,16 @@ function TravelInbox({ tripId, onReview }) {
           </div>
         ))}
       </div>
+      {otherBookings.length > 0 && <details className="email-how">
+        <summary>{otherBookings.length} booking{otherBookings.length === 1 ? '' : 's'} for other guests</summary>
+        <p className="tiny muted">These do not match your traveler names and cannot be added to your expense report.</p>
+        {otherBookings.map(({ m, owner }) => <div key={m.id} className="item email-item">
+          <div className="grow"><div className="name">{m.subject || 'Booking confirmation'}</div><div className="small">Guest or traveler: {owner.guests.join(', ')}</div>
+            <details className="email-how"><summary>See email details</summary><p className="small" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{String(m.text || '').slice(0, 6000)}</p></details>
+          </div>
+          <button type="button" className="btn ghost" disabled={!!dismissing} onClick={() => dismiss(m, 'other')}>Dismiss</button>
+        </div>)}
+      </details>}
       <p className="tiny muted" style={{ marginTop: 6 }}>Include to review and save. Dismiss a duplicate or other unwanted receipt, or choose Not a travel expense to send it to Receipts.</p>
       {sheet && <ExpenseSheet initial={sheet} trip={sheet._trip} all={expenses.filter((e) => e.tripId === sheet._trip.id)} onClose={() => setSheet(null)} onSaved={() => { setInbox((old) => ({ ...old, items: old.items.filter((m) => m.id !== sheet.emailId) })); setSheet(null); }} />}
     </>

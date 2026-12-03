@@ -482,7 +482,7 @@ function EmailedReceipts() {
       <div className="section-h"><h2>Emailed receipts</h2><button type="button" className="btn" onClick={() => run(true)} disabled={DEMO_MODE || gmailBusy || inbox.loading} aria-busy={gmailBusy}>{gmailBusy ? 'Scanning…' : 'Scan Email'}</button></div>
       <div className="card email-card">
         <p className="tiny muted" style={{ marginBottom: 8 }}>{DEMO_MODE ? 'Email scanning is available after you sign in to the app.' : 'Scan Email checks forwarded receipts and up to 30 recent receipt-related Gmail messages. Google will ask for read-only access. Your unread emails stay unread.'}</p>
-        {inbox.eligible && <AiNote what="emails you send here" style={{ marginTop: 0, marginBottom: 8 }} />}
+        {!DEMO_MODE && <AiNote what="likely receipt emails found by the scan" style={{ marginTop: 0, marginBottom: 8 }} />}
         {inbox.loading && <p className="small">Checking for emailed receipts…</p>}
         {inbox.error && <p role="alert" className="small">{inbox.error}</p>}
         {done && (done.found || done.travel) ? (

@@ -5,7 +5,8 @@ import { DEMO_MODE } from './config.js';
 import { fetchInbox } from './emailReceipts.js';
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
-const QUERY = 'newer_than:30d {receipt order invoice confirmation itinerary}';
+const RECEIPT_QUERY = 'newer_than:30d {receipt order invoice confirmation itinerary reservation booking}';
+const TRAVEL_QUERY = 'newer_than:1y {hotel reservation confirmation itinerary folio flight ticket caesars horseshoe}';
 const FILE_TYPES = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif|gif))$/i;
 const MAX_FILE = 4_300_000;
 const DISMISSED = 'sla-gmail-dismissed';
@@ -31,7 +32,9 @@ export function gmailMessage(raw, files = []) {
   const header = (name) => raw.payload?.headers?.find((h) => h.name?.toLowerCase() === name)?.value || '';
   const plain = parts.find((p) => p.mimeType === 'text/plain' && p.body?.data);
   const html = parts.find((p) => p.mimeType === 'text/html' && p.body?.data);
-  const htmlText = html ? new DOMParser().parseFromString(decodeGmailText(html.body.data), 'text/html').body.textContent : '';
+  const htmlText = html ? new DOMParser().parseFromString(decodeGmailText(html.body.data)
+    .replace(/<\/t[dh]>\s*<t[dh]\b[^>]*>/gi, ': ')
+    .replace(/<br\s*\/?\s*>|<\/(?:p|div|tr|li|h[1-6])\s*>/gi, '\n$&'), 'text/html').body.textContent : '';
   return {
     id: `gmail:${raw.id}`, gmail: true, from: header('from'), subject: header('subject'),
     date: Number(raw.internalDate) || Date.now(),
@@ -65,10 +68,10 @@ async function readMessage(id, token) {
   return gmailMessage(raw, files);
 }
 
-export async function scanPersonalGmail() {
+export async function scanPersonalGmail(travel = false) {
   if (DEMO_MODE) return [];
   const token = await backend.gmailAccessToken();
-  const search = await getJson(`${API}?q=${encodeURIComponent(QUERY)}&maxResults=30`, token);
+  const search = await getJson(`${API}?q=${encodeURIComponent(travel ? TRAVEL_QUERY : RECEIPT_QUERY)}&maxResults=${travel ? 60 : 30}`, token);
   const dismissed = new Set(dismissedIds());
   const messages = (search.messages || []).filter((m) => !dismissed.has(`gmail:${m.id}`));
   const results = [];
@@ -81,8 +84,8 @@ export async function scanPersonalGmail() {
 
 // Start Gmail while the button tap can still open Google's permission window.
 // The forwarded queue is independent, so one source can succeed if the other fails.
-export async function scanBothEmailSources() {
-  const [gmail, forwarded] = await Promise.allSettled([scanPersonalGmail(), fetchInbox()]);
+export async function scanBothEmailSources({ travel = false } = {}) {
+  const [gmail, forwarded] = await Promise.allSettled([scanPersonalGmail(travel), fetchInbox()]);
   return {
     gmail: gmail.status === 'fulfilled' ? gmail.value : [],
     forwarded: forwarded.status === 'fulfilled' ? forwarded.value : null,
