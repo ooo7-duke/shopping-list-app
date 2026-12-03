@@ -651,7 +651,7 @@ describe('AI retries', async () => {
   });
 });
 
-import { expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisTotals, groupExpenseAnalysis, expenseAnalysisOptions, groupExpenseTrips, searchExpenseTrips, tripDays, perDiemDays, businessAmount, expenseFlags, possibleExpenseDuplicates, possibleEmailDuplicates, tripTotals, expensesCSV, emailTrip, matchTrip, datesIn, normalizeRead, fromDayKey, autoCaption, captionFor, expenseWorkbook, paidWithLabel, paidWithId } from './expenses.js';
+import { expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisTotals, groupExpenseAnalysis, expenseAnalysisOptions, groupExpenseTrips, searchExpenseTrips, tripDays, perDiemDays, businessAmount, expenseFlags, possibleExpenseDuplicates, possibleEmailDuplicates, tripTotals, expensesCSV, emailTrip, matchTrip, bookingGuests, bookingOwner, datesIn, normalizeRead, fromDayKey, autoCaption, captionFor, expenseWorkbook, paidWithLabel, paidWithId } from './expenses.js';
 import { xlsxBytes, colName } from './xlsx.js';
 describe('expense reports', () => {
   const d = (s) => fromDayKey(s);
@@ -799,6 +799,15 @@ describe('expense reports', () => {
     expect(matchTrip(mail('Your flight to Las Vegas', '2026-11-20', 'Departs Feb 20, 2027'), [trip], [])).toBeNull();
     // A booking that only shows the day it was bought still matches on the city.
     expect(matchTrip(mail('Your flight to Las Vegas', '2026-11-22', 'Booked Nov 22, 2026'), [trip], [])?.why).toMatch(/6 weeks before/);
+  });
+
+  it('shows the named guest and blocks a colleague booking even when it matches the trip', () => {
+    const mail = { subject: 'Horseshoe reservation confirmation', text: 'Hello Sola,\nGuest Name: Rodney Feldman\nCheck-in: Jan 5, 2027\nHorseshoe Las Vegas', date: d('2026-12-03') };
+    expect(matchTrip(mail, [trip], [])?.trip.id).toBe('t1');
+    expect(bookingGuests(mail)).toEqual(['Rodney Feldman']);
+    expect(bookingOwner(mail, ['Sola Olaode', 'Olusola Olaode'])).toMatchObject({ status: 'other', guests: ['Rodney Feldman'] });
+    expect(bookingOwner({ ...mail, text: 'Guest Name: Olusola Olaode\nCheck-in: Jan 5, 2027' }, ['Sola Olaode']).status).toBe('mine');
+    expect(bookingOwner({ ...mail, text: 'Your stay starts Jan 5' }, ['Sola Olaode']).status).toBe('unknown');
   });
 
   it('reads dates written in an email', () => {
@@ -1037,7 +1046,8 @@ describe('daily AI read limit', () => {
   });
 });
 
-import { fmtAdded } from './format.js';
+import { fmtAdded, fmtRenewalDate } from './format.js';
+import { decodeGmailText, gmailMessage } from './gmailScan.js';
 import { headsUpText, whatsAppUrl, smsUrl, HEADS_UP_MAX_LINES, phoneDigits, fmtPhone, loadSendPrefs } from './headsUp.js';
 describe('item added date', () => {
   const now = new Date(2026, 10, 29, 15, 0).getTime();
@@ -1051,6 +1061,25 @@ describe('item added date', () => {
   it('shows nothing without a date', () => {
     expect(fmtAdded(undefined, now)).toBe('');
     expect(fmtAdded(0, now)).toBe('');
+  });
+});
+describe('lookup renewal date', () => {
+  it('keeps the plan calendar date and omits unavailable dates', () => {
+    expect(fmtRenewalDate('2026-12-15')).toBe('December 15, 2026');
+    expect(fmtRenewalDate('2026-12-15T00:00:00Z')).toBe('December 15, 2026');
+    expect(fmtRenewalDate(null)).toBe('');
+    expect(fmtRenewalDate('2026-02-30')).toBe('');
+  });
+});
+describe('personal Gmail receipt scan', () => {
+  it('decodes message text and keeps a separate id without changing Gmail labels', () => {
+    const raw = { id: 'abc123', internalDate: '1796200000000', labelIds: ['INBOX', 'UNREAD'], payload: {
+      headers: [{ name: 'From', value: 'Store <orders@example.com>' }, { name: 'Subject', value: 'Your receipt' }],
+      parts: [{ mimeType: 'text/plain', body: { data: 'TWlsayBhbmQgYnJlYWQ' } }],
+    } };
+    expect(decodeGmailText('TWlsayBhbmQgYnJlYWQ')).toBe('Milk and bread');
+    expect(gmailMessage(raw, [])).toMatchObject({ id: 'gmail:abc123', from: 'Store <orders@example.com>', subject: 'Your receipt', text: 'Milk and bread' });
+    expect(raw.labelIds).toEqual(['INBOX', 'UNREAD']);
   });
 });
 describe('heads-up message', () => {

@@ -344,7 +344,7 @@ export function expensesCSV(trip, expenses) {
 //     displays, printing) up to 2 weeks ahead.
 //   After the trip: only a final hotel or travel bill naming the city or show, within a week.
 //     Anything bought more than a week after the trip ended is left alone.
-const TRAVEL = /\b(flights?|airlines?|airways|airfare|itinerary|boarding pass|e-?ticket|folio|hotels?|resort|suites|inn|lodging|marriott|hilton|hyatt|ihg|holiday inn|hampton|courtyard|westin|sheraton|wyndham|best western|caesars|mgm|airbnb|vrbo|expedia|booking\.com|hotels\.com|delta|united|american airlines|southwest|alaska airlines|jetblue|spirit|frontier|hertz|avis|enterprise rent|national car|alamo|sixt|uber|lyft|taxi|parking|toll|amtrak|rental car|car rental|registration|badge|exhibitor|conference|expo|summit)\b/i;
+const TRAVEL = /\b(flights?|airlines?|airways|airfare|itinerary|boarding pass|e-?ticket|folio|hotels?|resort|suites|inn|lodging|marriott|hilton|hyatt|ihg|holiday inn|hampton|courtyard|westin|sheraton|wyndham|best western|caesars|horseshoe|mgm|airbnb|vrbo|expedia|booking\.com|hotels\.com|delta|united|american airlines|southwest|alaska airlines|jetblue|spirit|frontier|hertz|avis|enterprise rent|national car|alamo|sixt|uber|lyft|taxi|parking|toll|amtrak|rental car|car rental|registration|badge|exhibitor|conference|expo|summit)\b/i;
 const ON_TRIP = /\b(receipt|restaurant|grill|cafe|coffee|bistro|kitchen|bar|starbucks|toast|square|doordash|grubhub|gratuity|tip|meal|dinner|lunch|breakfast)\b/i;
 const GEAR = /\b(network(ing)?|router|switch(es)?|ethernet|cat ?6a?|cables?|adapters?|chargers?|power strip|extension cord|surge|monitors?|displays?|tv|projector|hdmi|usb-?c|wi-?fi|hotspot|e?sim|banners?|booth|backdrop|tablecloth|signage|brochures?|flyers?|business cards|printing|prints|lanyards?|badge holders?|shipping|freight|crates?|staples|fedex office|ups store|vistaprint|micro ?center|best buy|b&h|newegg|cdw)\b/i;
 const DAY = 864e5;
@@ -438,6 +438,34 @@ export function emailTrip(m, trips = [], expenses = []) {
   return matchTrip(m, trips, expenses)?.trip || null;
 }
 
+// A booking's recipient can be different from its guest. Only labeled guest or
+// traveler fields count; a greeting to the mailbox owner is not evidence.
+export function bookingGuests(m) {
+  const lines = String(m?.text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const label = /^(?:primary\s+)?(?:guests?|travelers?|travellers?|passengers?|name on reservation|reservation (?:for|under)|booked for|attendees?)(?:\s+(?:name|details))?\s*[:\-]\s*(.*)$/i;
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const found = lines[i].match(label);
+    if (!found) continue;
+    const value = (found[1] || lines[i + 1] || '').split(/\s{3,}|\s+\|\s+|<|\b(?:check-in|confirmation|email|phone|reservation number)\b/i)[0].trim();
+    if (value.length > 3 && value.length < 80 && /^[\p{L}][\p{L}.' -]+[\p{L}.]$/u.test(value) && value.split(/\s+/).length >= 2) out.push(value);
+  }
+  return [...new Set(out)];
+}
+
+export function bookingOwner(m, allowedNames = []) {
+  if (!/\b(reservation|booking|confirmation|itinerary|ticket|folio)\b/i.test(`${m?.subject || ''} ${String(m?.text || '').slice(0, 500)}`)) return { status: 'ordinary', guests: [] };
+  const guests = bookingGuests(m);
+  if (!guests.length) return { status: 'unknown', guests };
+  const clean = (s) => String(s).toLowerCase().replace(/[^\p{L} ]/gu, '').replace(/\s+/g, ' ').trim();
+  const owned = (guest) => allowedNames.some((name) => {
+    const [first, ...last] = clean(name).split(' ');
+    const [guestFirst, ...guestLast] = clean(guest).split(' ');
+    return first?.length >= 3 && last.length && last.join(' ') === guestLast.join(' ') && (first === guestFirst || (first.length >= 4 && guestFirst.endsWith(first)));
+  });
+  return { status: guests.every(owned) ? 'mine' : 'other', guests };
+}
+
 // Emails someone said aren't travel, kept on this device so they go back to the Receipts page.
 const NOT_TRAVEL = 'sla-not-travel';
 export function notTravelIds() {
@@ -445,6 +473,9 @@ export function notTravelIds() {
 }
 export function markNotTravel(id) {
   try { localStorage.setItem(NOT_TRAVEL, JSON.stringify([...new Set([...notTravelIds(), id])].slice(-200))); } catch { /* storage blocked */ }
+}
+export function unmarkNotTravel(id) {
+  try { localStorage.setItem(NOT_TRAVEL, JSON.stringify(notTravelIds().filter((x) => x !== id))); } catch { /* storage blocked */ }
 }
 
 // Reading a receipt photo or email with Gemini. It only fills the form; nothing is saved

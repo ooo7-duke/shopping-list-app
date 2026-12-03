@@ -4,6 +4,7 @@ import { DEMO_MODE } from '../lib/config.js';
 import { useApp } from '../AppContext.jsx';
 import { LOOKS } from '../lib/looks.js';
 import { GUIDE_PATH } from '../lib/appShare.js';
+import { fmtRenewalDate } from '../lib/format.js';
 
 const HOUSEHOLD_LIMIT = 150;
 
@@ -15,7 +16,7 @@ export function LookupMeter() {
   if (!hasPriceProvider() || !quota || quota.used == null) return null;
   return (
     <p className="lookup-meter">
-      {quota.used} of {quota.total} lookups this month{quota.paused ? ' · paused for everyone' : ''}
+      {quota.used} of {quota.total} lookups this month{quota.paused ? ' · paused for everyone' : ''}{fmtRenewalDate(quota.renews) ? ` · Resets ${fmtRenewalDate(quota.renews)}` : ''}
     </p>
   );
 }

@@ -54,8 +54,31 @@ export async function signIn() {
   }
 }
 
-export const signOut = () => { forgetSendPrefs(); return fbSignOut(auth); };
+export const signOut = () => { forgetSendPrefs(); gmailGrant = null; return fbSignOut(auth); };
 export const idToken = async () => { init(); return auth.currentUser ? auth.currentUser.getIdToken() : null; };
+
+// A short-lived, read-only Gmail token obtained only when the person taps Scan Email.
+// It stays in memory and is never stored with the shopping list or sent to our server.
+let gmailGrant = null;
+export async function gmailAccessToken() {
+  init();
+  if (!auth.currentUser) throw new Error('Sign in before scanning Gmail.');
+  if (gmailGrant?.uid === auth.currentUser.uid && gmailGrant.expires > Date.now()) return gmailGrant.token;
+  const provider = new GoogleAuthProvider();
+  provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
+  provider.setCustomParameters({ login_hint: auth.currentUser.email, prompt: 'consent' });
+  let result;
+  try { result = await reauthenticateWithPopup(auth.currentUser, provider); }
+  catch (e) {
+    if (e?.code === 'auth/popup-closed-by-user' || e?.code === 'auth/cancelled-popup-request') throw new Error('Gmail scan canceled.');
+    if (e?.code === 'auth/popup-blocked') throw new Error('Allow the Google permission window, then tap Scan Email again.');
+    throw e;
+  }
+  const token = GoogleAuthProvider.credentialFromResult(result)?.accessToken;
+  if (!token) throw new Error('Google did not grant read-only Gmail access.');
+  gmailGrant = { uid: auth.currentUser.uid, token, expires: Date.now() + 45 * 60_000 };
+  return token;
+}
 
 const snapList = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 

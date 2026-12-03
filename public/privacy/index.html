@@ -12,7 +12,7 @@
 <a class="back" href="/">Back to the app</a>
 <div class="card">
 <h1>Privacy policy</h1>
-<p class="muted">Shopping List, by Loye 10 Ventures, LLC. Effective November 29, 2026.</p>
+<p class="muted">Shopping List, by Loye 10 Ventures, LLC. Effective December 3, 2026.</p>
 
 <p>Shopping List is a shared shopping list for households and organizations. This policy explains what the app stores, why, who else handles it, and how to delete it. "We" means Loye 10 Ventures, LLC.</p>
 
@@ -37,13 +37,16 @@
 <li>receipt photos and PDFs you scan or add to an expense report, to pull out the store, items and prices;</li>
 <li>product photos you take when adding an item, to suggest its name;</li>
 <li>item names, to sort them into categories;</li>
-<li>receipt emails, for the household that uses the emailed receipts inbox (see below).</li>
+<li>receipt emails from the forwarded inbox or a Gmail scan, to identify receipts and pull out purchase details (see below).</li>
 </ul>
 <p>The app uses Gemini's free service. Under Google's terms for that service, Google may use what it receives to improve its products, and people at Google may review it. Don't scan anything you wouldn't want Google to see. Gemini doesn't receive your name or Google account details from the app, but it does see whatever is printed on a receipt, written in a receipt email or shown in a photo.</p>
 <p>Each person can have Gemini read up to 30 receipts, PDFs and product photos in any 24 hours, so the free service stays available to everyone. To keep count, the app stores only the number of reads and when the 24 hours began, under your account. Sorting item names isn't counted.</p>
 
 <h2>Emailed receipts</h2>
-<p>The app's own Gmail inbox accepts forwarded receipts from one household only: the household of the app's operator. A script in that Gmail account sends on only email that Gmail confirms came from one of that household's addresses. Any other email is never sent to the app and is never shown to anyone. Everyone else adds receipts with a photo, a screenshot or a file.</p>
+<p>When you tap Scan Email, the app checks its forwarded receipt inbox and searches the Google account you use to sign in. Receipts searches up to 30 recent receipt-related messages from the last 30 days. Expense Report searches up to 60 travel-related messages from the last year, including reservation confirmations. Google asks you to grant read-only Gmail access. The app reads those messages and supported receipt attachments on your device. It does not mark messages as read, change their labels, send messages, or delete them from Gmail. The access token stays in device memory for up to 45 minutes and is not sent to our server.</p>
+<p>On the Receipts page, likely receipt emails and supported attachments are sent to Google Gemini through Firebase AI Logic to identify purchase details for your review. On the Expense Report page, an email is sent to Gemini when you choose Include. A receipt or expense is saved to the app only after you review it and save it. Direct Gmail messages are not kept in the app's forwarded receipt queue. Dismissed message IDs are kept on your device so they do not reappear in later scans.</p>
+<p>Expense Report checks booking confirmations for a named guest or traveler. You can save additional family traveler names on your device to help identify your own bookings. These names are used for matching and are not sent to our server.</p>
+<p>The app's own Gmail inbox accepts forwarded receipts from one household only: the household of the app's operator. A script in that Gmail account sends on only email that Gmail confirms came from one of that household's addresses. Any other forwarded email is never sent to the app and is never shown to anyone. Other users can still scan their own Gmail or add receipts from a photo, screenshot or file.</p>
 <p>A forwarded receipt waits on our server (Netlify) until its sender saves or dismisses it in the app, for up to 30 days. After that it is deleted. A short record of the email's ID is kept so the same email isn't added twice.</p>
 
 <h2>Who else handles it</h2>

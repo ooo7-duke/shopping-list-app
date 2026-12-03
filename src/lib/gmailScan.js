@@ -1,0 +1,97 @@
+// A manual scan of the signed-in person's Gmail. Only a short-lived, read-only token is used.
+// GET requests do not change the message's read or unread state.
+import backend from '../data/backend.js';
+import { DEMO_MODE } from './config.js';
+import { fetchInbox } from './emailReceipts.js';
+
+const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
+const RECEIPT_QUERY = 'newer_than:30d {receipt order invoice confirmation itinerary reservation booking}';
+const TRAVEL_QUERY = 'newer_than:1y {hotel reservation confirmation itinerary folio flight ticket caesars horseshoe}';
+const FILE_TYPES = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif|gif))$/i;
+const MAX_FILE = 4_300_000;
+const DISMISSED = 'sla-gmail-dismissed';
+
+const dismissedIds = () => { try { return JSON.parse(localStorage.getItem(DISMISSED) || '[]'); } catch { return []; } };
+export function dismissGmail(id) {
+  try { localStorage.setItem(DISMISSED, JSON.stringify([...new Set([...dismissedIds(), id])].slice(-300))); } catch { /* storage blocked */ }
+}
+export function restoreGmail(id) {
+  try { localStorage.setItem(DISMISSED, JSON.stringify(dismissedIds().filter((x) => x !== id))); } catch { /* storage blocked */ }
+}
+
+const base64 = (s) => String(s || '').replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(String(s || '').length / 4) * 4, '=');
+export function decodeGmailText(data) {
+  if (!data) return '';
+  try { return new TextDecoder().decode(Uint8Array.from(atob(base64(data)), (c) => c.charCodeAt(0))); }
+  catch { return ''; }
+}
+
+const partsOf = (part) => [part, ...(part.parts || []).flatMap(partsOf)];
+export function gmailMessage(raw, files = []) {
+  const parts = partsOf(raw.payload || {});
+  const header = (name) => raw.payload?.headers?.find((h) => h.name?.toLowerCase() === name)?.value || '';
+  const plain = parts.find((p) => p.mimeType === 'text/plain' && p.body?.data);
+  const html = parts.find((p) => p.mimeType === 'text/html' && p.body?.data);
+  const htmlText = html ? new DOMParser().parseFromString(decodeGmailText(html.body.data)
+    .replace(/<\/t[dh]>\s*<t[dh]\b[^>]*>/gi, ': ')
+    .replace(/<br\s*\/?\s*>|<\/(?:p|div|tr|li|h[1-6])\s*>/gi, '\n$&'), 'text/html').body.textContent : '';
+  return {
+    id: `gmail:${raw.id}`, gmail: true, from: header('from'), subject: header('subject'),
+    date: Number(raw.internalDate) || Date.now(),
+    text: (plain ? decodeGmailText(plain.body.data) : htmlText || raw.snippet || '').slice(0, 40_000),
+    pdfs: files, files: [],
+  };
+}
+
+async function getJson(url, token) {
+  const r = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  if (!r.ok) {
+    if (r.status === 403) throw new Error('Gmail access was denied. The Gmail API may need to be enabled for this app.');
+    if (r.status === 401) throw new Error('Gmail permission expired. Tap Scan Email to grant access again.');
+    throw new Error(`Couldn't scan Gmail (${r.status}). Try again.`);
+  }
+  return r.json();
+}
+
+async function readMessage(id, token) {
+  const raw = await getJson(`${API}/${encodeURIComponent(id)}?format=full`, token);
+  const attachments = partsOf(raw.payload || {}).filter((p) => FILE_TYPES.test(p.mimeType || '') && p.filename && p.body?.size <= MAX_FILE).slice(0, 2);
+  let room = MAX_FILE;
+  const files = [];
+  for (const p of attachments) {
+    if (p.body.size > room) continue;
+    const body = p.body.data ? p.body : await getJson(`${API}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(p.body.attachmentId)}`, token);
+    if (!body.data) continue;
+    room -= p.body.size;
+    files.push({ name: p.filename, type: p.mimeType, data: base64(body.data) });
+  }
+  return gmailMessage(raw, files);
+}
+
+export async function scanPersonalGmail(travel = false) {
+  if (DEMO_MODE) return [];
+  const token = await backend.gmailAccessToken();
+  const search = await getJson(`${API}?q=${encodeURIComponent(travel ? TRAVEL_QUERY : RECEIPT_QUERY)}&maxResults=${travel ? 60 : 30}`, token);
+  const dismissed = new Set(dismissedIds());
+  const messages = (search.messages || []).filter((m) => !dismissed.has(`gmail:${m.id}`));
+  const results = [];
+  // Keep the number of simultaneous Gmail requests small, especially on a phone.
+  for (let i = 0; i < messages.length; i += 4) {
+    results.push(...await Promise.all(messages.slice(i, i + 4).map((m) => readMessage(m.id, token))));
+  }
+  return results;
+}
+
+// Start Gmail while the button tap can still open Google's permission window.
+// The forwarded queue is independent, so one source can succeed if the other fails.
+export async function scanBothEmailSources({ travel = false } = {}) {
+  const [gmail, forwarded] = await Promise.allSettled([scanPersonalGmail(travel), fetchInbox()]);
+  return {
+    gmail: gmail.status === 'fulfilled' ? gmail.value : [],
+    forwarded: forwarded.status === 'fulfilled' ? forwarded.value : null,
+    errors: [
+      ...(gmail.status === 'rejected' ? [`Gmail: ${gmail.reason?.message || 'Scan failed.'}`] : []),
+      ...(forwarded.status === 'rejected' ? [`Forwarded inbox: ${forwarded.reason?.message || 'Scan failed.'}`] : []),
+    ],
+  };
+}
