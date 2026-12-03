@@ -756,38 +756,46 @@ async function attachmentPictures(files = []) {
 
 function TravelInbox({ tripId, onReview }) {
   const { expenseTrips, expenses, backend, showToast } = useApp();
-  const [mail, setMail] = useState(null);
+  const [inbox, setInbox] = useState({ loading: true, items: [] });
+  const scanning = useRef(false);
   const [reading, setReading] = useState('');
   const [sheet, setSheet] = useState(null);
   const [hidden] = useState(() => notTravelIds());
   const [dismissOpen, setDismissOpen] = useState('');
   const [dismissing, setDismissing] = useState('');
 
-  useEffect(() => {
-    let live = true;
-    fetchInbox().then((d) => {
-      if (!live) return;
-      setMail(d.items || []);
-    }).catch(() => live && setMail([]));
-    return () => { live = false; };
-  }, []);
+  async function scan(manual = false) {
+    if (scanning.current) return;
+    scanning.current = true;
+    setInbox((old) => ({ ...old, loading: true, error: '' }));
+    try {
+      const data = await fetchInbox();
+      setInbox({ ...data, loading: false });
+      if (manual) showToast('Email scan finished. Review any travel receipts below.', null, 6000);
+    } catch (e) {
+      setInbox((old) => ({ ...old, loading: false, error: e.message }));
+    } finally { scanning.current = false; }
+  }
+  useEffect(() => { scan(); }, []);
+
+  const mail = inbox.items || [];
 
   const matches = (mail || [])
     .filter((m) => m.routing !== 'not-travel' && !hidden.includes(m.id))
     .map((m) => ({ m, ...matchTrip(m, expenseTrips, expenses), duplicates: possibleEmailDuplicates(m, expenses) }))
     .filter((x) => x.trip && (!tripId || x.trip.id === tripId) && !expenses.some((e) => e.emailId === x.m.id));
-  if (!matches.length) return null;
+  if (inbox.eligible !== true && !matches.length && !inbox.error) return null;
 
   async function dismiss(m, reason) {
     setDismissing(m.id);
     try {
       await reviewInbox(m.id, 'dismiss', reason);
-      setMail((list) => (list || []).filter((x) => x.id !== m.id));
+      setInbox((old) => ({ ...old, items: old.items.filter((x) => x.id !== m.id) }));
       setDismissOpen('');
       showToast(reason === 'not-travel' ? 'Moved back to Receipts' : reason === 'duplicate' ? 'Duplicate receipt dismissed' : 'Receipt dismissed', async () => {
         try {
           await reviewInbox(m.id, 'restore');
-          setMail((list) => [...(list || []).filter((x) => x.id !== m.id), m]);
+          setInbox((old) => ({ ...old, items: [...old.items.filter((x) => x.id !== m.id), m] }));
           showToast('Receipt restored');
         } catch (e) { showToast(e.message || 'Could not restore the receipt.'); }
       }, 12000);
@@ -811,7 +819,10 @@ function TravelInbox({ tripId, onReview }) {
 
   return (
     <>
-      <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><span className="small muted">{matches.length}</span></div>
+      <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><button type="button" className="btn" onClick={() => scan(true)} disabled={inbox.loading} aria-busy={inbox.loading}>{inbox.loading ? 'Scanning…' : 'Scan Email'}</button></div>
+      <p className="tiny muted">Scans forwarded email already received by the app. New forwards can take up to 5 minutes to arrive.</p>
+      {inbox.error && <p role="alert" className="small">{inbox.error}</p>}
+      {!matches.length && <p className="small muted">No travel receipts waiting.</p>}
       <div className="list">
         {matches.map(({ m, trip, why, duplicates }) => (
           <div key={m.id} className="item email-item">
@@ -838,7 +849,7 @@ function TravelInbox({ tripId, onReview }) {
         ))}
       </div>
       <p className="tiny muted" style={{ marginTop: 6 }}>Include to review and save. Dismiss a duplicate or other unwanted receipt, or choose Not a travel expense to send it to Receipts.</p>
-      {sheet && <ExpenseSheet initial={sheet} trip={sheet._trip} all={expenses.filter((e) => e.tripId === sheet._trip.id)} onClose={() => setSheet(null)} onSaved={() => { setMail((x) => (x || []).filter((m) => m.id !== sheet.emailId)); setSheet(null); }} />}
+      {sheet && <ExpenseSheet initial={sheet} trip={sheet._trip} all={expenses.filter((e) => e.tripId === sheet._trip.id)} onClose={() => setSheet(null)} onSaved={() => { setInbox((old) => ({ ...old, items: old.items.filter((m) => m.id !== sheet.emailId) })); setSheet(null); }} />}
     </>
   );
 }

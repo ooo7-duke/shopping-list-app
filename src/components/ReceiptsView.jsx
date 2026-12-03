@@ -360,6 +360,7 @@ function EmailedReceipts() {
   const [review, setReview] = useState(null);
   const [opened, setOpened] = useState(null);
   const ran = useRef(false);
+  const scanning = useRef(false);
   const account = ctx?.account;
   const cats = isHouseholdList(account) ? householdCategories(account?.categories) : account?.categories || HOUSEHOLD_CATEGORIES;
   const setOne = (id, v) => setState((s) => ({ ...s, [id]: v }));
@@ -371,27 +372,43 @@ function EmailedReceipts() {
     run();
   }, [ctx?.accountId, expenseReady]);
 
-  async function run() {
+  async function run(manual = false) {
+    if (scanning.current) return;
+    scanning.current = true;
+    setInbox((old) => ({ ...old, loading: true, error: '' }));
     let data;
-    try { data = await fetchInbox(); } catch (e) { setInbox({ loading: false, error: e.message, items: [] }); return; }
-    setInbox({ loading: false, ...data });
-    const out = { found: 0, travel: 0 };
-    const notTravel = notTravelIds();
-    const kept = keptIds();
-    const aside = [];
-    for (const m of data.items || []) {
-      const keep = kept.includes(m.id);
-      // Mail that isn't a receipt waits in a skipped list, out of the way, where the person can
-      // pull one back. Words alone rule most of it out without an AI read.
-      if (!keep && !looksLikeReceipt(m)) { aside.push({ m, by: 'words' }); continue; }
-      if (!keep && m.routing !== 'not-travel' && !notTravel.includes(m.id) && emailTrip(m, latest.current.expenseTrips, latest.current.expenses)) { out.travel++; continue; }
-      const r = await readOne(m, keep);
-      if (r === 'cap') break; // the rest wait in the inbox until more reads are available
-      if (r === 'other') aside.push({ m, by: 'ai' });
-      else if (r === 'found') out.found++;
+    try { data = await fetchInbox(); } catch (e) {
+      setInbox((old) => ({ ...old, loading: false, error: e.message }));
+      scanning.current = false;
+      return;
     }
-    setSkipped(aside);
-    if (out.found || out.travel || aside.length) setDone(out);
+    setInbox({ ...data, loading: true });
+    try {
+      const ids = new Set((data.items || []).map((m) => m.id));
+      setState((old) => Object.fromEntries(Object.entries(old).filter(([id]) => ids.has(id))));
+      setDone(null);
+      const out = { found: 0, travel: 0 };
+      const notTravel = notTravelIds();
+      const kept = keptIds();
+      const aside = [];
+      for (const m of data.items || []) {
+        const keep = kept.includes(m.id);
+        // Mail that isn't a receipt waits in a skipped list, out of the way, where the person can
+        // pull one back. Words alone rule most of it out without an AI read.
+        if (!keep && !looksLikeReceipt(m)) { aside.push({ m, by: 'words' }); continue; }
+        if (!keep && m.routing !== 'not-travel' && !notTravel.includes(m.id) && emailTrip(m, latest.current.expenseTrips, latest.current.expenses)) { out.travel++; continue; }
+        const r = await readOne(m, keep);
+        if (r === 'cap') break; // the rest wait in the inbox until more reads are available
+        if (r === 'other') aside.push({ m, by: 'ai' });
+        else if (r === 'found') out.found++;
+      }
+      setSkipped(aside);
+      if (out.found || out.travel || aside.length) setDone(out);
+      if (manual) showToast(out.found || out.travel ? 'Email scan finished. Review the receipts below or in Expense Report.' : 'No new emailed receipts found. Forwarded mail can take up to 5 minutes to arrive.', null, 7000);
+    } finally {
+      scanning.current = false;
+      setInbox((old) => ({ ...old, loading: false }));
+    }
   }
 
   // Reads one email and puts it in the list to include or exclude. A pulled-back email stays in
@@ -447,12 +464,13 @@ function EmailedReceipts() {
 
   // The receipts inbox serves one household only. Everyone else adds receipts with a photo or
   // a file, so for them this section doesn't appear at all.
-  if (inbox.eligible !== true && !waiting.length) return null;
+  if (inbox.eligible !== true && !waiting.length && !inbox.error) return null;
 
   return (
     <>
-      <div className="section-h"><h2>Emailed receipts</h2>{waiting.length > 0 && <span className="small muted">{waiting.length} waiting</span>}</div>
+      <div className="section-h"><h2>Emailed receipts</h2><button type="button" className="btn" onClick={() => run(true)} disabled={inbox.loading} aria-busy={inbox.loading}>{inbox.loading ? 'Scanning…' : 'Scan Email'}</button></div>
       <div className="card email-card">
+        <p className="tiny muted" style={{ marginBottom: 8 }}>Scans forwarded email already received by the app. New forwards can take up to 5 minutes to arrive.</p>
         <AiNote what="emails you send here" style={{ marginTop: 0, marginBottom: 8 }} />
         {inbox.loading && <p className="small">Checking for emailed receipts…</p>}
         {inbox.error && <p className="small">{inbox.error}</p>}
@@ -517,7 +535,7 @@ function EmailedReceipts() {
               {inbox.email ? <>Send it from the address you sign in with:<FitText as="span" className="inbox-addr" lines={1} min={0.6}>{inbox.email}</FitText></> : 'Send it from the address you sign in with.'}</li>
             <li>To skip forwarding by hand, set up a Gmail filter that forwards order emails there.</li>
             <li>A photo of a paper receipt can be attached to the email too.</li>
-            <li>Within about 5 minutes, open this tab. Each email it finds waits here: tap Include to check it and add it to the record, or Exclude to drop it. Nothing is added without you.</li>
+            <li>Tap Scan Email to check for forwarded receipts. A new forward can take up to 5 minutes to arrive. Tap Include to review and save one, or Exclude to drop it. Nothing is added without you.</li>
           </ol>
           {!inbox.loading && inbox.configured === false && <p className="tiny muted">The inbox isn't switched on yet.</p>}
         </details>
