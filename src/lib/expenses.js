@@ -446,6 +446,9 @@ export function notTravelIds() {
 export function markNotTravel(id) {
   try { localStorage.setItem(NOT_TRAVEL, JSON.stringify([...new Set([...notTravelIds(), id])].slice(-200))); } catch { /* storage blocked */ }
 }
+export function unmarkNotTravel(id) {
+  try { localStorage.setItem(NOT_TRAVEL, JSON.stringify(notTravelIds().filter((x) => x !== id))); } catch { /* storage blocked */ }
+}
 
 // Reading a receipt photo or email with Gemini. It only fills the form; nothing is saved
 // until the person checks it and taps Save.

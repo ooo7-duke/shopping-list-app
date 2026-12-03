@@ -1038,6 +1038,7 @@ describe('daily AI read limit', () => {
 });
 
 import { fmtAdded, fmtRenewalDate } from './format.js';
+import { decodeGmailText, gmailMessage } from './gmailScan.js';
 import { headsUpText, whatsAppUrl, smsUrl, HEADS_UP_MAX_LINES, phoneDigits, fmtPhone, loadSendPrefs } from './headsUp.js';
 describe('item added date', () => {
   const now = new Date(2026, 10, 29, 15, 0).getTime();
@@ -1059,6 +1060,17 @@ describe('lookup renewal date', () => {
     expect(fmtRenewalDate('2026-12-15T00:00:00Z')).toBe('December 15, 2026');
     expect(fmtRenewalDate(null)).toBe('');
     expect(fmtRenewalDate('2026-02-30')).toBe('');
+  });
+});
+describe('personal Gmail receipt scan', () => {
+  it('decodes message text and keeps a separate id without changing Gmail labels', () => {
+    const raw = { id: 'abc123', internalDate: '1796200000000', labelIds: ['INBOX', 'UNREAD'], payload: {
+      headers: [{ name: 'From', value: 'Store <orders@example.com>' }, { name: 'Subject', value: 'Your receipt' }],
+      parts: [{ mimeType: 'text/plain', body: { data: 'TWlsayBhbmQgYnJlYWQ' } }],
+    } };
+    expect(decodeGmailText('TWlsayBhbmQgYnJlYWQ')).toBe('Milk and bread');
+    expect(gmailMessage(raw, [])).toMatchObject({ id: 'gmail:abc123', from: 'Store <orders@example.com>', subject: 'Your receipt', text: 'Milk and bread' });
+    expect(raw.labelIds).toEqual(['INBOX', 'UNREAD']);
   });
 });
 describe('heads-up message', () => {

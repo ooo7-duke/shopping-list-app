@@ -115,7 +115,7 @@ export async function extractReceipt(dataUrl, knownNames, app) {
 
 // Emailed receipts: an order confirmation or e-receipt as plain text, with any PDF receipt or
 // a photo of a paper receipt attached to the email.
-const EMAIL_PROMPT = (known, cats) => `You read emails that were forwarded to a household shopping list app.
+const EMAIL_PROMPT = (known, cats) => `You read receipt emails for a household shopping list app.
 First decide whether this email is a receipt or order confirmation listing products that were bought (isReceipt true). A photo or PDF of a store receipt attached to the email counts: read the products from it.
 Shipping, delivery, return, refund, survey, account and marketing emails are not receipts (isReceipt false, no items).
 For a receipt, return every purchased product. Skip subtotal, tax, shipping fee, total, payment and loyalty lines; fold a discount into the line it applies to.

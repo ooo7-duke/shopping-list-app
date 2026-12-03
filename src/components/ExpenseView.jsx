@@ -7,7 +7,7 @@ import { isPdfFile, readPdf } from '../lib/pdfPages.js';
 import {
   EXPENSE_CATEGORIES, categoryLabel, isMeal, tripDays, perDiemDays, businessAmount, expenseFlags, tripTotals,
   sortExpenses, tripIsArchived, groupExpenseTrips, searchExpenseTrips, ANALYSIS_DIMENSIONS,
-  expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisOptions, expenseAnalysisTotals, groupExpenseAnalysis, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, notTravelIds, possibleExpenseDuplicates, possibleEmailDuplicates,
+  expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisOptions, expenseAnalysisTotals, groupExpenseAnalysis, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, notTravelIds, markNotTravel, unmarkNotTravel, possibleExpenseDuplicates, possibleEmailDuplicates,
   GSA_MIE, hasReceipt, tripPhotos, autoCaption, expenseWorkbook, expensesCSV,
   PAID_WITH, paidWithId, paidWithLabel,
 } from '../lib/expenses.js';
@@ -23,6 +23,8 @@ import { DEMO_MODE } from '../lib/config.js';
 import FitText, { FitTable } from './FitText.jsx';
 import AiNote from './AiNote.jsx';
 import ExpenseCharts from './ExpenseCharts.jsx';
+import { scanBothEmailSources, dismissGmail, restoreGmail } from '../lib/gmailScan.js';
+import { looksLikeReceipt } from '../lib/inbox.js';
 
 const OPEN_KEY = 'sla-open-trip';
 // The longest trip name you can type. At this length a name still fits in two lines of its folder
@@ -760,18 +762,25 @@ function TravelInbox({ tripId, onReview }) {
   const scanning = useRef(false);
   const [reading, setReading] = useState('');
   const [sheet, setSheet] = useState(null);
-  const [hidden] = useState(() => notTravelIds());
+  const hidden = notTravelIds();
   const [dismissOpen, setDismissOpen] = useState('');
   const [dismissing, setDismissing] = useState('');
+  const [chosenTrips, setChosenTrips] = useState({});
 
   async function scan(manual = false) {
     if (scanning.current) return;
     scanning.current = true;
     setInbox((old) => ({ ...old, loading: true, error: '' }));
     try {
-      const data = await fetchInbox();
-      setInbox({ ...data, loading: false });
-      if (manual) showToast('Email scan finished. Review any travel receipts below.', null, 6000);
+      const data = manual ? await scanBothEmailSources() : await fetchInbox();
+      if (manual) {
+        setInbox((old) => ({ ...old, ...(data.forwarded || {}), loading: false,
+          error: data.errors.join(' '), items: [
+            ...(data.forwarded?.items || (data.errors.some((e) => e.startsWith('Forwarded inbox:')) ? old.items.filter((m) => !m.gmail) : [])),
+            ...(data.errors.some((e) => e.startsWith('Gmail:')) ? old.items.filter((m) => m.gmail) : data.gmail),
+          ] }));
+        showToast(data.errors.length ? 'One email source could not be scanned. See the message below.' : data.gmail.length || data.forwarded?.items?.length ? 'Email scan finished. Review travel receipts below.' : 'No new receipts found in either email source.', null, 6000);
+      } else setInbox((old) => ({ ...data, loading: false, items: [...(data.items || []), ...old.items.filter((m) => m.gmail)] }));
     } catch (e) {
       setInbox((old) => ({ ...old, loading: false, error: e.message }));
     } finally { scanning.current = false; }
@@ -783,18 +792,19 @@ function TravelInbox({ tripId, onReview }) {
   const matches = (mail || [])
     .filter((m) => m.routing !== 'not-travel' && !hidden.includes(m.id))
     .map((m) => ({ m, ...matchTrip(m, expenseTrips, expenses), duplicates: possibleEmailDuplicates(m, expenses) }))
-    .filter((x) => x.trip && (!tripId || x.trip.id === tripId) && !expenses.some((e) => e.emailId === x.m.id));
-  if (inbox.eligible !== true && !matches.length && !inbox.error) return null;
-
+    .map((x) => ({ ...x, trip: x.trip || expenseTrips.find((t) => t.id === chosenTrips[x.m.id]) || (tripId ? expenseTrips.find((t) => t.id === tripId) : null) }))
+    .filter((x) => (x.trip || (x.m.gmail && looksLikeReceipt(x.m))) && (!tripId || x.trip?.id === tripId) && !expenses.some((e) => e.emailId === x.m.id));
   async function dismiss(m, reason) {
     setDismissing(m.id);
     try {
-      await reviewInbox(m.id, 'dismiss', reason);
+      if (m.gmail) { if (reason === 'not-travel') markNotTravel(m.id); else dismissGmail(m.id); }
+      else await reviewInbox(m.id, 'dismiss', reason);
       setInbox((old) => ({ ...old, items: old.items.filter((x) => x.id !== m.id) }));
       setDismissOpen('');
       showToast(reason === 'not-travel' ? 'Moved back to Receipts' : reason === 'duplicate' ? 'Duplicate receipt dismissed' : 'Receipt dismissed', async () => {
         try {
-          await reviewInbox(m.id, 'restore');
+          if (m.gmail) { if (reason === 'not-travel') unmarkNotTravel(m.id); else restoreGmail(m.id); }
+          else await reviewInbox(m.id, 'restore');
           setInbox((old) => ({ ...old, items: [...old.items.filter((x) => x.id !== m.id), m] }));
           showToast('Receipt restored');
         } catch (e) { showToast(e.message || 'Could not restore the receipt.'); }
@@ -819,8 +829,8 @@ function TravelInbox({ tripId, onReview }) {
 
   return (
     <>
-      <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><button type="button" className="btn" onClick={() => scan(true)} disabled={inbox.loading} aria-busy={inbox.loading}>{inbox.loading ? 'Scanning…' : 'Scan Email'}</button></div>
-      <p className="tiny muted">Scans forwarded email already received by the app. New forwards can take up to 5 minutes to arrive.</p>
+      <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><button type="button" className="btn" onClick={() => scan(true)} disabled={DEMO_MODE || inbox.loading} aria-busy={inbox.loading}>{inbox.loading ? 'Scanning…' : 'Scan Email'}</button></div>
+      <p className="tiny muted">{DEMO_MODE ? 'Email scanning is available after you sign in to the app.' : 'Scan Email checks forwarded receipts and up to 30 recent receipt-related Gmail messages. Google will ask for read-only access. Your unread emails stay unread.'}</p>
       {inbox.error && <p role="alert" className="small">{inbox.error}</p>}
       {!matches.length && <p className="small muted">No travel receipts waiting.</p>}
       <div className="list">
@@ -828,22 +838,28 @@ function TravelInbox({ tripId, onReview }) {
           <div key={m.id} className="item email-item">
             <div className="grow" style={{ minWidth: 0 }}>
               <FitText className="name" lines={2}>{m.subject || '(no subject)'}</FitText>
-              <div className="meta"><span>{String(m.from || '').replace(/<.*>/, '').trim()}</span>{m.date && <span>{fmtDate(m.date, { withYear: true })}</span>}{!tripId && <span className="chip blue trip-chip" title={trip.name}>{trip.name}</span>}</div>
+              <div className="meta"><span>{String(m.from || '').replace(/<.*>/, '').trim()}</span>{m.date && <span>{fmtDate(m.date, { withYear: true })}</span>}{!tripId && trip && <span className="chip blue trip-chip" title={trip.name}>{trip.name}</span>}</div>
               {why && <div className="meta">{why}</div>}
+              {!trip && !tripId && <label className="field small" style={{ marginTop: 6 }}><span>Trip for this receipt</span>
+                <select className="input" value={chosenTrips[m.id] || ''} onChange={(ev) => setChosenTrips((old) => ({ ...old, [m.id]: ev.target.value }))}>
+                  <option value="">Choose a trip</option>
+                  {expenseTrips.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </label>}
               {duplicates.length > 0 && <div className="small" style={{ marginTop: 4 }}>
                 <span className="chip warn">Possible duplicate</span>
                 {duplicates.map((e) => <div key={e.id} className="tiny muted">{e.merchant} · {e.date && fmtDate(e.date, { withYear: true })} · {fmtMoney(e.amount)} · {expenseTrips.find((t) => t.id === e.tripId)?.name || 'Existing expense'}</div>)}
               </div>}
             </div>
             <div className="row" style={{ gap: 6, flex: 'none' }}>
-              <button type="button" className="btn primary" disabled={!!reading || !!dismissing} onClick={() => review({ m, trip })}>{reading === m.id ? 'Reading…' : 'Include'}</button>
+              <button type="button" className="btn primary" disabled={!trip || !!reading || !!dismissing} onClick={() => review({ m, trip })}>{reading === m.id ? 'Reading…' : 'Include'}</button>
               <button type="button" className="btn ghost" disabled={!!reading || !!dismissing} aria-expanded={dismissOpen === m.id} onClick={() => setDismissOpen((id) => id === m.id ? '' : m.id)}>Dismiss ▾</button>
             </div>
             {dismissOpen === m.id && <div className="stack" role="group" aria-label="Dismissal reason" style={{ flex: '1 1 100%', gap: 6 }}>
               <button type="button" className="btn block" disabled={!!dismissing || !!reading} onClick={() => dismiss(m, 'duplicate')}>Duplicate receipt</button>
               <button type="button" className="btn block" disabled={!!dismissing || !!reading} onClick={() => dismiss(m, 'not-travel')}>Not a travel expense</button>
               <button type="button" className="btn block" disabled={!!dismissing || !!reading} onClick={() => dismiss(m, 'other')}>Other reason</button>
-              <p className="tiny muted">Duplicate and other dismissals remove this email from the app's receipt queue. Your original email and saved expenses stay unchanged.</p>
+              <p className="tiny muted">Dismissed emails stop appearing in this app. Your original email and saved expenses stay unchanged.</p>
             </div>}
           </div>
         ))}
