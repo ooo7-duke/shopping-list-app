@@ -24,7 +24,7 @@ import FitText, { FitTable } from './FitText.jsx';
 import AiNote from './AiNote.jsx';
 import ExpenseCharts from './ExpenseCharts.jsx';
 import { scanBothEmailSources, dismissGmail, restoreGmail } from '../lib/gmailScan.js';
-import { looksLikeReceipt } from '../lib/inbox.js';
+import { isExpenseCandidate } from '../lib/emailCandidates.js';
 
 const OPEN_KEY = 'sla-open-trip';
 // The longest trip name you can type. At this length a name still fits in two lines of its folder
@@ -758,7 +758,7 @@ async function attachmentPictures(files = []) {
 
 function TravelInbox({ tripId, onReview }) {
   const { ctx, expenseTrips, expenses, backend, showToast } = useApp();
-  const [inbox, setInbox] = useState({ loading: true, items: [] });
+  const [inbox, setInbox] = useState({ loading: false, items: [] });
   const scanning = useRef(false);
   const [reading, setReading] = useState('');
   const [sheet, setSheet] = useState(null);
@@ -789,30 +789,27 @@ function TravelInbox({ tripId, onReview }) {
   async function scan(manual = false) {
     if (scanning.current) return;
     scanning.current = true;
-    setInbox((old) => ({ ...old, loading: true, error: '' }));
+    setInbox({ loading: true, error: '', items: [] });
     try {
       const data = manual ? await scanBothEmailSources({ travel: true }) : await fetchInbox();
       if (manual) {
         setInbox((old) => ({ ...old, ...(data.forwarded || {}), loading: false,
           error: data.errors.join(' '), items: [
-            ...(data.forwarded?.items || (data.errors.some((e) => e.startsWith('Forwarded inbox:')) ? old.items.filter((m) => !m.gmail) : [])),
-            ...(data.errors.some((e) => e.startsWith('Gmail:')) ? old.items.filter((m) => m.gmail) : data.gmail),
-          ] }));
+            ...(data.forwarded?.items || []), ...data.gmail,
+          ].filter(isExpenseCandidate) }));
         showToast(data.errors.length ? 'One email source could not be scanned. See the message below.' : data.gmail.length || data.forwarded?.items?.length ? 'Email scan finished. Review travel receipts below.' : 'No new receipts found in either email source.', null, 6000);
       } else setInbox((old) => ({ ...data, loading: false, items: [...(data.items || []), ...old.items.filter((m) => m.gmail)] }));
     } catch (e) {
       setInbox((old) => ({ ...old, loading: false, error: e.message }));
     } finally { scanning.current = false; }
   }
-  useEffect(() => { scan(); }, []);
-
   const mail = inbox.items || [];
 
   const matches = (mail || [])
-    .filter((m) => m.routing !== 'not-travel' && !hidden.includes(m.id))
+    .filter((m) => m.routing !== 'not-travel' && !hidden.includes(m.id) && isExpenseCandidate(m))
     .map((m) => ({ m, owner: bookingOwner(m, allowedNames), ...matchTrip(m, expenseTrips, expenses), duplicates: possibleEmailDuplicates(m, expenses) }))
     .map((x) => ({ ...x, trip: x.trip || expenseTrips.find((t) => t.id === chosenTrips[x.m.id]) || (tripId ? expenseTrips.find((t) => t.id === tripId) : null) }))
-    .filter((x) => (x.trip || (x.m.gmail && looksLikeReceipt(x.m))) && (!tripId || x.trip?.id === tripId) && !expenses.some((e) => e.emailId === x.m.id));
+    .filter((x) => (x.trip || x.m.gmail) && (!tripId || x.trip?.id === tripId) && !expenses.some((e) => e.emailId === x.m.id));
   const ownMatches = matches.filter((x) => x.owner.status !== 'other');
   const otherBookings = matches.filter((x) => x.owner.status === 'other');
   async function dismiss(m, reason) {
@@ -858,6 +855,7 @@ function TravelInbox({ tripId, onReview }) {
         <button type="button" className="btn" onClick={saveNames}>Save traveler names</button>
       </details>}
       {inbox.error && <p role="alert" className="small">{inbox.error}</p>}
+      {mail.length > 0 && !inbox.loading && <button type="button" className="btn" onClick={() => { setInbox({ loading: false, items: [] }); setChosenTrips({}); setConfirmed({}); showToast('Email matches cleared. Saved expenses are unchanged.'); }}>Clear email matches</button>}
       {!ownMatches.length && <p className="small muted">No travel receipts for you or your family waiting.</p>}
       <div className="list">
         {ownMatches.map(({ m, trip, why, duplicates, owner }) => (

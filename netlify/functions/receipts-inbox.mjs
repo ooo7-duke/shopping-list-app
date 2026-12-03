@@ -25,6 +25,7 @@ import { getStore } from '@netlify/blobs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { signedIn } from '../lib/auth.mjs';
 import { canonicalEmail, isForwardingConfirmation, keyPart, looksLikeReceipt } from '../../src/lib/inbox.js';
+import { isReceiptCandidate } from '../../src/lib/emailCandidates.js';
 
 const KEEP_DAYS = 30;
 const MAX_TEXT = 60_000;
@@ -96,7 +97,7 @@ export default async (req) => {
       // Only mail Gmail proved came from someone in the household. Nothing else is stored.
       if (m.auth !== 'pass' || !who || !members.has(fingerprint(who))) { notHousehold++; continue; }
       // Mail that can't be a receipt (when all mail is forwarded, most of it) is never stored.
-      if (!looksLikeReceipt(m)) { notReceipts++; continue; }
+      if (!looksLikeReceipt(m) || !isReceiptCandidate(m)) { notReceipts++; continue; }
       if (await store.get(`done/${id}`) || await store.get(`pending/${keyPart(who)}/${id}`)) { skipped++; continue; }
       const { blobs } = await store.list({ prefix: `pending/${keyPart(who)}/` });
       if (blobs.length >= MAX_PER_PERSON) { full++; continue; }
