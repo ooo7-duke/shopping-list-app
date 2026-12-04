@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CUISINES, DINNERS, LUNCHES, LOW_CARB_DINNERS, LOW_CARB_LUNCHES, findRecipe, ingredientShop, mealDays, suggestedMeals, weekKey } from './mealRecipes.js';
-import { addEntries } from '../data/actions.js';
+import { addEntries, saveSchoolLunch } from '../data/actions.js';
 
 describe('meal planning', () => {
   it('suggests seven dinners, five cold lunches and Nigerian choices first', () => {
@@ -12,12 +12,28 @@ describe('meal planning', () => {
     expect(plan.lunches.every((id) => findRecipe(id).minutes <= 20)).toBe(true);
     expect(CUISINES).toEqual(['Nigerian', 'American', 'Thai', 'Korean', 'Indian', 'Mediterranean', 'Middle Eastern']);
     expect(DINNERS.every((r) => r.source && r.image && r.ingredients.length)).toBe(true);
-    expect(LUNCHES).toHaveLength(5);
+    expect(LUNCHES.length).toBeGreaterThan(5);
     expect(LOW_CARB_DINNERS.length).toBeGreaterThanOrEqual(7);
     expect(LOW_CARB_LUNCHES).toHaveLength(5);
     expect([...LOW_CARB_DINNERS, ...LOW_CARB_LUNCHES].every((r) => r.ingredients.length && r.source && !r.ingredients.some((i) => /^(rice|bread|pasta|noodles|pita|potatoes)$/i.test(i.name)))).toBe(true);
     expect(weekKey(date)).toBe('2026-11-30');
     expect(mealDays(date)).toHaveLength(7);
+  });
+  it('rotates five different lunch formats each week without reusing photos', () => {
+    for (let i = 0; i < 8; i++) {
+      const menu = suggestedMeals(new Date(2026, 11, 4 + i * 7)).lunches.map(findRecipe);
+      expect(new Set(menu.map((m) => m.format)).size).toBe(5);
+      expect(new Set(menu.map((m) => m.image)).size).toBe(5);
+    }
+    expect(LUNCHES.some((meal) => meal.id === 'pizzapinwheel')).toBe(false);
+  });
+  it('saves or removes a custom lunch without replacing the rest of the week', async () => {
+    const calls = [];
+    const ctx = { account: { id: 'home' }, backend: { updateAccount: async (...args) => calls.push(args) } };
+    await saveSchoolLunch(ctx, '2026-11-30', 'l4', { name: '  Tuna rice bowl ', note: ' Sauce on the side ' });
+    await saveSchoolLunch(ctx, '2026-11-30', 'l4', null);
+    const field = 'settings.schoolLunches.2026-11-30.l4';
+    expect(calls).toEqual([['home', { [field]: { name: 'Tuna rice bowl', note: 'Sauce on the side' } }], ['home', { [field]: null }]]);
   });
   it('opens a real store page and a product search', () => {
     const shop = ingredientShop({ name: 'Plantain', market: 'Nelia African Market' });

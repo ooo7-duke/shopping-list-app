@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../AppContext.jsx';
-import { addEntries, rememberNamedStores, saveMealPlan } from '../data/actions.js';
+import { addEntries, rememberNamedStores, saveMealPlan, saveSchoolLunch } from '../data/actions.js';
+import Sheet from './Sheet.jsx';
 import { can } from '../lib/config.js';
 import { CUISINES, DINNERS, LUNCHES, LOW_CARB_DINNERS, LOW_CARB_LUNCHES, findRecipe, ingredientShop, mealDays, suggestedMeals, weekKey } from '../lib/mealRecipes.js';
 
@@ -12,16 +13,13 @@ const COMPANION = {
   butterchicken: ['lc_butter', 'Make one pan of butter chicken. Serve it with naan or cauliflower rice.'],
   souvlaki: ['lc_greek', 'Cook the lemon chicken once. Serve it with pita or over salad.'],
   shawarma: ['lc_shawarma', 'Roast the shawarma chicken once. Serve it in pita wraps or over salad.'],
-  turkeywrap: ['lc_turkey', 'Use the same turkey and cheese. Roll it in tortillas or lettuce leaves.'],
-  panini: ['lc_ham', 'Use the same ham and cheese. Toast a panini or pack cold rollups.'],
-  tuna: ['lc_tuna', 'Mix one bowl of tuna salad. Fill tortillas or cucumber boats.'],
 };
 const LOW_CARB_DINNER_DEFAULTS = ['lc_suya', 'lc_egg', 'lc_lettuce', 'lc_efo', 'lc_butter', 'lc_greek', 'lc_shawarma'];
 
 function RecipeCard({ slot, title, recipe, choices, accepted, onSwap, onAccept, busy, editor }) {
   const [imageFailed, setImageFailed] = useState(false);
   return <article className="meal-card card">
-    {recipe.image && !imageFailed && <div className="meal-photo"><img src={recipe.image} alt={recipe.name} loading="lazy" onError={() => setImageFailed(true)} /></div>}
+    {recipe.image && !imageFailed && <div className={recipe.format ? 'meal-photo lunch-photo' : 'meal-photo'}><img src={recipe.image} alt={recipe.name} loading="lazy" onError={() => setImageFailed(true)} /></div>}
     <div className="meal-content">
       <div className="small muted">{title} · {recipe.cuisine} · {recipe.minutes} min</div>
       <h3>{recipe.name}</h3>
@@ -46,6 +44,36 @@ function RecipeCard({ slot, title, recipe, choices, accepted, onSwap, onAccept, 
   </article>;
 }
 
+function SchoolLunchSheet({ date, lunch, hadIngredients, onSave, onClose }) {
+  const [name, setName] = useState(lunch?.name || '');
+  const [note, setNote] = useState(lunch?.note || '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function save(value) {
+    if (saving || (value && !value.name.trim())) return;
+    setSaving(true);
+    setError('');
+    try { await onSave(value); }
+    catch { setError('Could not save this lunch. Try again.'); }
+    finally { setSaving(false); }
+  }
+
+  return <Sheet title={lunch ? 'Edit your lunch' : 'Add your own lunch'} onClose={() => { if (!saving) onClose(); }}>
+    <form className="stack" onSubmit={(event) => { event.preventDefault(); save({ name, note }); }}>
+      <p className="small muted">{dayLabel(date)}</p>
+      <label className="field"><span>Lunch name</span><input className="input" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="e.g., Turkey and avocado pita" required /></label>
+      <label className="field"><span>Packing note (optional)</span><textarea className="input" value={note} onChange={(event) => setNote(event.target.value)} maxLength={240} rows={3} placeholder="e.g., Pack the dressing separately" /></label>
+      {hadIngredients && <p className="small muted">Ingredients already added from a recipe will stay on your List.</p>}
+      {error && <p className="small" role="alert">{error}</p>}
+      <div className="row wrap">
+        <button type="submit" className="btn primary" disabled={saving || !name.trim()}>{saving ? 'Saving…' : 'Save lunch'}</button>
+        {lunch && <button type="button" className="btn" disabled={saving} onClick={() => save(null)}>Use suggested lunch</button>}
+      </div>
+    </form>
+  </Sheet>;
+}
+
 export default function MealPlanView() {
   const { ctx, account, role, showToast } = useApp();
   const key = weekKey();
@@ -62,6 +90,7 @@ export default function MealPlanView() {
   const [dinnerDay, setDinnerDay] = useState(todayIndex);
   const [lunchDay, setLunchDay] = useState(todayIndex < 5 ? todayIndex : null);
   const [weekOpen, setWeekOpen] = useState(false);
+  const [editingLunch, setEditingLunch] = useState(null);
   const isDinner = mealType === 'dinner';
   const selectedDay = isDinner ? dinnerDay : lunchDay;
   const dateChoices = isDinner ? days : days.slice(0, 5);
@@ -72,11 +101,12 @@ export default function MealPlanView() {
     const slot = (isDinner ? 'd' : 'l') + day;
     const lowerSlot = (isDinner ? 'c' : 'k') + day;
     const suggested = (isDinner ? proposed.dinners : proposed.lunches)[day];
-    const regular = findRecipe(current.accepted[slot] || current.selections[slot]) || findRecipe(suggested);
+    const regular = findRecipe(current.accepted[slot]) || findRecipe(current.selections[slot]) || findRecipe(suggested);
     const companion = COMPANION[regular.id];
     const lowerDefault = companion?.[0] || (isDinner ? LOW_CARB_DINNER_DEFAULTS[day] : LOW_CARB_LUNCHES[day].id);
     const lower = findRecipe(current.accepted[lowerSlot] || current.selections[lowerSlot]) || findRecipe(lowerDefault);
-    return { slot, lowerSlot, regular, lower, sharedMain: companion?.[0] === lower.id ? companion[1] : '' };
+    const custom = isDinner ? null : account.settings?.schoolLunches?.[key]?.[slot];
+    return { slot, lowerSlot, regular, lower, custom, sharedMain: companion?.[0] === lower.id ? companion[1] : '' };
   }
 
   function chooseType(type) {
@@ -96,12 +126,12 @@ export default function MealPlanView() {
     catch (e) { setLocal(null); throw e; }
   }
   async function swap(slot, id) {
-    if (busy || current.accepted[slot]) return;
+    if (busy || findRecipe(current.accepted[slot])) return;
     try { await persist({ ...current, selections: { ...current.selections, [slot]: id } }); }
     catch { showToast('Could not save the meal choice. Try again.'); }
   }
   async function accept(slot, recipe, pairedSlot, pairedRecipe) {
-    if (busy || current.accepted[slot]) return;
+    if (busy || findRecipe(current.accepted[slot])) return;
     setBusy(slot);
     const dinner = slot.startsWith('d') || slot.startsWith('c');
     const tag = { id: `${key}-${slot}-${recipe.id}`, title: `${slot.startsWith('c') || slot.startsWith('k') ? 'Low carb: ' : ''}${recipe.name}`, day: days[Number(slot.slice(1))].toLocaleDateString('en-US', { weekday: 'long' }) + (dinner ? '' : ' lunch') };
@@ -128,7 +158,7 @@ export default function MealPlanView() {
   const title = selectedDay === todayIndex ? 'Today' : (selectedDay === null ? '' : dayLabel(days[selectedDay]));
   const renderRecipe = (slot, recipe, options, pairedSlot, pairedRecipe) => (
     <RecipeCard key={`${key}-${slot}-${recipe.id}`} slot={slot} title={dayLabel(days[selectedDay])} recipe={recipe}
-      choices={options} accepted={!!current.accepted[slot]} busy={busy === slot} editor={editor}
+      choices={options} accepted={current.accepted[slot] === recipe.id} busy={busy === slot} editor={editor}
       onSwap={swap} onAccept={() => accept(slot, recipe, pairedSlot, pairedRecipe)} />
   );
 
@@ -150,21 +180,39 @@ export default function MealPlanView() {
           const meal = mealFor(i);
           return <li key={i}><button type="button" className="meal-week-day" onClick={() => chooseDay(i)}>
             <span><strong>{i === todayIndex ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'long' })}</strong><small>{date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</small></span>
-            <span>{meal.regular.name}<small>Lower carb · {meal.lower.name}</small></span>
+            <span>{meal.custom ? meal.custom.name : meal.regular.name}<small>{meal.custom ? 'Your lunch' : `Lower carb · ${meal.lower.name}`}</small></span>
             <span aria-hidden="true">›</span>
           </button></li>;
         })}
       </ul>
     ) : (
       <>
-        {renderRecipe(selected.slot, selected.regular, choices, selected.sharedMain && selected.lowerSlot, selected.lower)}
-        <details className="low-carb-option" key={selected.lowerSlot}>
-          <summary>Lower carb · {selected.lower.name}</summary>
-          {selected.sharedMain && <p className="small meal-shared">{selected.sharedMain} If you add both versions, shared ingredients are counted once.</p>}
-          {renderRecipe(selected.lowerSlot, selected.lower, lowerChoices, selected.sharedMain && selected.slot, selected.regular)}
-        </details>
+        {!isDinner && editor && <button type="button" className="btn" onClick={() => setEditingLunch(selectedDay)}>{selected.custom ? 'Edit your lunch' : 'Add your own lunch'}</button>}
+        {selected.custom ? (
+          <article className="card custom-school-lunch">
+            <div className="small muted">Your lunch</div>
+            <h3>{selected.custom.name}</h3>
+            {selected.custom.note && <p>{selected.custom.note}</p>}
+          </article>
+        ) : (
+          <>
+            {renderRecipe(selected.slot, selected.regular, choices, selected.sharedMain && selected.lowerSlot, selected.lower)}
+            <details className="low-carb-option" key={selected.lowerSlot}>
+              <summary>Lower carb · {selected.lower.name}</summary>
+              {selected.sharedMain && <p className="small meal-shared">{selected.sharedMain} If you add both versions, shared ingredients are counted once.</p>}
+              {renderRecipe(selected.lowerSlot, selected.lower, lowerChoices, selected.sharedMain && selected.slot, selected.regular)}
+            </details>
+          </>
+        )}
       </>
     )}
-    {!isDinner && <p className="small muted">Cold lunches take 10 to 15 minutes to assemble. Pack perishable foods with a cold pack.</p>}
+    {!isDinner && <p className="small muted">Pack perishable foods in an insulated lunch bag with two cold sources.</p>}
+    {!isDinner && editingLunch !== null && <SchoolLunchSheet date={days[editingLunch]}
+      lunch={account.settings?.schoolLunches?.[key]?.[`l${editingLunch}`]} hadIngredients={!!current.accepted[`l${editingLunch}`]}
+      onClose={() => setEditingLunch(null)} onSave={async (value) => {
+        await saveSchoolLunch(ctx, key, `l${editingLunch}`, value);
+        setEditingLunch(null);
+        showToast(value ? 'Your lunch is saved.' : 'Suggested lunch restored.');
+      }} />}
   </div>;
 }

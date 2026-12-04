@@ -9,7 +9,7 @@ import MealPlanView from './components/MealPlanView.jsx';
 import AccountSheet from './components/AccountSheet.jsx';
 import { SignIn, Onboarding, InviteBanner } from './components/Welcome.jsx';
 import { LookupMeter, BackToTop, LookPicker, SiteFooter } from './components/PageExtras.jsx';
-import { ListIcon, CartIcon, ReceiptIcon, ChartIcon, BriefcaseIcon, ChevronDown, LogoMark, MenuIcon } from './components/Icons.jsx';
+import { ListIcon, CartIcon, ReceiptIcon, ChartIcon, BriefcaseIcon, ChevronDown, LogoMark, MenuIcon, ArrowLeftIcon, ArrowRightIcon } from './components/Icons.jsx';
 import { isOnList } from './data/actions.js';
 import { can, DEMO_MODE, APP_NAME } from './lib/config.js';
 import { initials } from './lib/format.js';
@@ -23,20 +23,63 @@ const TABS = [
   { id: 'expenses', label: 'Expense Report', Icon: BriefcaseIcon },
 ];
 
+const readTab = () => location.hash.replace(/^#\//, '') || 'list';
+const navState = 'shoppingPage';
+const navKey = (trail) => `shopping-page-end:${trail}`;
+
 function useHashTab() {
-  const read = () => (location.hash.replace('#/', '') || 'list');
-  const [tab, setTab] = useState(read);
-  useEffect(() => {
-    const on = () => setTab(read());
-    window.addEventListener('hashchange', on);
-    return () => window.removeEventListener('hashchange', on);
+  const [view, setView] = useState(() => ({ tab: readTab(), back: false, forward: false }));
+  const trail = useRef(null);
+  const moving = useRef(false);
+
+  function updateView() {
+    let entry = history.state?.[navState];
+    if (!entry) {
+      entry = { id: crypto.randomUUID(), index: 0 };
+      history.replaceState({ ...history.state, [navState]: entry }, '');
+    }
+    let end = trail.current?.id === entry.id ? trail.current.end : entry.index;
+    try { end = Math.max(end, Number(sessionStorage.getItem(navKey(entry.id))) || 0); } catch { /* use memory */ }
+    trail.current = { id: entry.id, end };
+    moving.current = false;
+    setView({ tab: readTab(), back: entry.index > 0, forward: entry.index < end });
+  }
+
+  useLayoutEffect(() => {
+    updateView();
+    window.addEventListener('popstate', updateView);
+    window.addEventListener('hashchange', updateView);
+    return () => {
+      window.removeEventListener('popstate', updateView);
+      window.removeEventListener('hashchange', updateView);
+    };
   }, []);
-  return [tab, (t) => { location.hash = `/${t}`; window.scrollTo(0, 0); }];
+
+  function go(tab) {
+    if (moving.current || readTab() === tab) return;
+    const previous = history.state?.[navState];
+    if (!previous) return;
+    const entry = { id: previous.id, index: previous.index + 1 };
+    history.pushState({ ...history.state, [navState]: entry }, '', `#/${tab}`);
+    trail.current = { id: entry.id, end: entry.index };
+    try { sessionStorage.setItem(navKey(entry.id), String(entry.index)); } catch { /* use memory */ }
+    updateView();
+    window.scrollTo(0, 0);
+  }
+
+  function step(direction) {
+    const entry = history.state?.[navState];
+    if (!entry || moving.current || (direction < 0 ? entry.index === 0 : entry.index >= (trail.current?.end ?? 0))) return;
+    moving.current = true;
+    history.go(direction);
+  }
+
+  return { ...view, go, step };
 }
 
 function Shell() {
   const { user, accounts, account, role, items, toast, dismissToast } = useApp();
-  const [tab, go] = useHashTab();
+  const { tab, go, step, back, forward } = useHashTab();
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState(false);
   const headRef = useRef();
@@ -75,6 +118,10 @@ function Shell() {
             <MenuIcon />
             {listCount > 0 && <span className="badge">{listCount}</span>}
           </button>
+          <div className="page-history" role="group" aria-label="Page navigation">
+            <button type="button" className="icon-btn" aria-label="Previous page" title="Previous page" disabled={!back} onClick={() => step(-1)}><ArrowLeftIcon /></button>
+            <button type="button" className="icon-btn" aria-label="Next page" title="Next page" disabled={!forward} onClick={() => step(1)}><ArrowRightIcon /></button>
+          </div>
           <button type="button" className="acct grow" onClick={() => setSheet(true)} aria-label="Accounts and people">
             <h1 className="ellipsis">{account.name}</h1>
             <span className={`page-name${current !== 'list' ? ' has-heading' : ''}`}>· {tabs.find((t) => t.id === current)?.label}</span>
@@ -101,7 +148,7 @@ function Shell() {
 
       <main className={current === 'insights' || current === 'trips' ? 'wide' : ''}>
         <InviteBanner />
-        {current === 'list' ? <ListView integratedStores={!classicShopping} /> : <View />}
+        {current === 'list' ? <ListView integratedStores={!classicShopping} /> : <View key={current === 'meals' ? account.id : current} />}
         <LookPicker />
         <LookupMeter />
         <SiteFooter />

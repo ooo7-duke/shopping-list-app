@@ -59,7 +59,7 @@
       ],
       [
         "Open the menu",
-        "On a phone, tap the three horizontal lines at the top left."
+        "Tap the menu at the top left to choose a page. Use the arrows beside it to go back or forward a page."
       ],
       [
         "Choose a page",
@@ -124,7 +124,7 @@
       ],
       [
         "Change a suggestion",
-        "Tap Try another to change the recipe. Open the named lower carb option below the meal to see the other version."
+        "Tap Try another to switch recipes. In School lunches, tap Add your own lunch to save a lunch name and optional packing note."
       ],
       [
         "Review the recipe",
@@ -135,7 +135,7 @@
         "Tap Add ingredients to List. Each item is labeled with the recipe and day. Check quantities and adjust for your family."
       ]
     ],
-    "tip": "Cold lunches take 10 to 15 minutes with ingredients prepared ahead. Use a cold pack. Some dinner options share a main so you can make it once and change the side."
+    "tip": "Tap Edit your lunch to change it or return to the suggestion. For perishable foods, use an insulated lunch bag with two cold sources."
   },
   {
     "title": "Receipts: save a purchase",

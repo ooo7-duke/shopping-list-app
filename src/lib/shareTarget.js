@@ -3,7 +3,7 @@
 export async function takeSharedFile() {
   if (typeof caches === 'undefined') return null;
   try {
-    if (new URLSearchParams(location.search).has('shared')) history.replaceState(null, '', location.pathname + location.hash);
+    if (new URLSearchParams(location.search).has('shared')) history.replaceState(history.state, '', location.pathname + location.hash);
     if (!(await caches.has('shared-receipt'))) return null;
     const cache = await caches.open('shared-receipt');
     const res = await cache.match('/shared-receipt');
