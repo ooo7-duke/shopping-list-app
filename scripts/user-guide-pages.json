@@ -63,7 +63,7 @@
       ],
       [
         "Choose a page",
-        "List is for shopping. Trips plans store visits. Receipts logs purchases. Insights shows shopping spending. Expense Report tracks business travel."
+        "List is for shopping and store runs. Meal planning suggests dinners and school lunches. Receipts logs purchases. Insights shows spending. Expense Report tracks business travel."
       ]
     ],
     "tip": "The screenshot is from demo mode. Sign in with Google in the live app. Use the same Google account on other devices."
@@ -74,11 +74,11 @@
     "steps": [
       [
         "Add an item",
-        "Tap Add an item, type Milk, then tap the plus (+). Use commas to add several items. The microphone and camera are optional."
+        "Tap Add an item, type Milk, choose an existing store or add a new one, then tap Add. Use commas for several items."
       ],
       [
         "Set priority if needed",
-        "Tap Set priority on an item. Urgent moves it to the top. Low Priority and no priority are treated the same."
+        "Tap the item and choose its priority. Tap Save. Urgent items move to the top."
       ],
       [
         "Check off a purchase",
@@ -92,12 +92,12 @@
     "tip": "To send your shopping list to someone, tap Send near the top of List. That is different from sharing the app itself."
   },
   {
-    "title": "Trips: plan a shopping run",
-    "sub": "Trips means shopping trips and online orders, not business travel.",
+    "title": "List: shop by store",
+    "sub": "Store runs and online orders now live inside List.",
     "steps": [
       [
         "Save nearby stores",
-        "Tap Add your stores or Edit stores. Choose the stores you use, enter the location and tap Save stores."
+        "Open Store runs and orders below the shopping items or from List options. Tap Add your stores or Edit stores."
       ],
       [
         "Review suggested store runs",
@@ -112,7 +112,30 @@
         "Tap Ordered for a group you have ordered online. When the order arrives, tap It arrived to log the purchases."
       ]
     ],
-    "tip": "Add items on List first. If no shopping trips are needed, the Trips page may be empty."
+    "tip": "Assign a store when adding or editing an item on List. For an older layout, the owner can restore the separate Trips page in Accounts and people."
+  },
+  {
+    "title": "Meal planning: dinners and lunches",
+    "sub": "Suggestions refresh each week and can be changed.",
+    "steps": [
+      [
+        "Choose a meal",
+        "Meal planning opens to today’s dinner. Tap School lunches for lunch ideas or Week view to pick another day."
+      ],
+      [
+        "Change a suggestion",
+        "Tap Try another to change the recipe. Open the named lower carb option below the meal to see the other version."
+      ],
+      [
+        "Review the recipe",
+        "Open Recipe, ingredients and where to buy to see short steps, an image, local store links, product searches and the full recipe link."
+      ],
+      [
+        "Add ingredients",
+        "Tap Add ingredients to List. Each item is labeled with the recipe and day. Check quantities and adjust for your family."
+      ]
+    ],
+    "tip": "Cold lunches take 10 to 15 minutes with ingredients prepared ahead. Use a cold pack. Some dinner options share a main so you can make it once and change the side."
   },
   {
     "title": "Receipts: save a purchase",
@@ -124,7 +147,7 @@
       ],
       [
         "Check the information",
-        "Wait for the receipt reader, then review the store, date, total, items, quantities and prices. Correct any mistakes."
+        "Check the date, items and quantities. If a line was already marked bought, confirm the existing purchase so it counts once."
       ],
       [
         "Save the receipt",
@@ -135,7 +158,7 @@
         "Scroll to Past receipts and tap a receipt to view its details. For forwarded email receipts, use Include only for receipts you want to record."
       ]
     ],
-    "tip": "Use Expense Report instead of Receipts for business travel expenses. Check for duplicates before saving."
+    "tip": "A receipt for part of the requested quantity leaves the rest on List. Receipts dated before an item was added only update purchase history for that item."
   },
   {
     "title": "Insights: understand spending",
@@ -143,7 +166,7 @@
     "steps": [
       [
         "Choose a date range",
-        "Open Insights and choose a period, such as Last 30 days, This year or Custom."
+        "Insights opens to spending this month. Open Filters and change Dates to choose another period."
       ],
       [
         "Narrow the results",
@@ -151,7 +174,7 @@
       ],
       [
         "Read the charts",
-        "Scroll through spending over time, By category, Top items and By store. Read the values shown in the charts."
+        "The first chart shows spending over time. Open Spending breakdowns for charts by category, item and store."
       ],
       [
         "Review or export",
@@ -235,7 +258,7 @@
     "steps": [
       [
         "Filter expense records",
-        "Tap Filters near the top of Expense Report. Choose location, category, merchant, dates, trip status or other dimensions."
+        "Tap Analysis in Expense Report, then Filters. Choose location, category, merchant, dates or trip status."
       ],
       [
         "Examine the details",
@@ -243,7 +266,7 @@
       ],
       [
         "Scroll down to the charts",
-        "Below Active trips and Past trips, Expense intelligence shows monthly spending, claims and ranked cost drivers. Tap a bar to filter."
+        "In Analysis, scroll down to Expense intelligence for monthly spending and claims. Tap a group to inspect its records."
       ],
       [
         "Check receipts and reset",

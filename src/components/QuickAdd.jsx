@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { parseQuickAdd, normalizeName } from '../lib/parse.js';
-import { addEntries, isOnList } from '../data/actions.js';
+import { addEntries, isOnList, rememberNamedStores } from '../data/actions.js';
+import { storeLabel, COMMON_STORES } from '../lib/tripPlan.js';
 import { fmtMoney, fmtQty } from '../lib/format.js';
-import { MicIcon, PlusIcon, CameraIcon, CloseIcon } from './Icons.jsx';
+import { MicIcon, CameraIcon, CloseIcon } from './Icons.jsx';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
 import { saveErrorMessage, aiErrorMessage } from '../lib/errors.js';
 import { findDuplicates, listMatches } from '../lib/dupes.js';
@@ -19,6 +20,8 @@ export default function QuickAdd({ onJump }) {
   const { ctx, items, showToast } = useApp();
   const [text, setText] = useState('');
   const [priority, setPriority] = useState('');
+  const [storeChoice, setStoreChoice] = useState('');
+  const [newStore, setNewStore] = useState('');
   const [sel, setSel] = useState(-1);
   const [listening, setListening] = useState(false);
   const [pending, setPending] = useState(null); // entries held back because some look like duplicates
@@ -31,6 +34,9 @@ export default function QuickAdd({ onJump }) {
   const [photoBusy, setPhotoBusy] = useState(false);
 
   const parsed = useMemo(() => parseQuickAdd(text), [text]);
+  const storeOptions = [...new Set([...(ctx.account?.settings?.stores || []).map(storeLabel), ...items.map((it) => it.store).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
+  const commonStores = COMMON_STORES.filter((name) => !storeOptions.some((saved) => saved.toLowerCase() === name.toLowerCase()));
+  const selectedStore = storeChoice === '__new__' ? newStore.trim() : storeChoice;
   const first = parsed[0];
   // Items this device just added are left out of the checks for a few seconds. The list updates the
   // moment an item is saved, and a phone keyboard can put the typed word back in the box right after
@@ -119,6 +125,7 @@ export default function QuickAdd({ onJump }) {
     let result;
     try {
       result = await addEntries(ctx, withTypes(entries));
+      try { await rememberNamedStores(ctx, entries.map((e) => e.store)); } catch (e) { console.warn('Could not remember stores', e); }
     } catch (e) {
       console.error('Add failed', e);
       showToast(saveErrorMessage(e, 'add that'));
@@ -127,6 +134,8 @@ export default function QuickAdd({ onJump }) {
     const { added, undo } = result;
     if (entries.some((e) => e.photo)) setPhoto(null);
     setPriority('');
+    setStoreChoice('');
+    setNewStore('');
     justAdded.current = { ids: new Set(added.map((a) => a.id)), names: new Set(entries.map((e) => normalizeName(e.name))), at: Date.now() };
     setTimeout(() => refresh((x) => x + 1), 4100);
     // Prices are looked up only when someone taps Look up prices on the item, to save searches.
@@ -141,6 +150,8 @@ export default function QuickAdd({ onJump }) {
   // If the save fails, the typed text comes back.
   async function tryAdd(entries, { clear = false } = {}) {
     if (priority) entries = entries.map((e) => ({ ...e, priority }));
+    if (storeChoice === '__new__' && !selectedStore) { showToast('Enter a name for the new store.'); return false; }
+    if (selectedStore) entries = entries.map((e) => ({ ...e, store: e.store || selectedStore }));
     // Only an exact match holds the add. A look-alike ("milk" and "almond milk") is shown while
     // typing but never stops the add, since it is often a different item.
     const found = findDuplicates(entries, onList).filter((d) => d.kind === 'same');
@@ -304,8 +315,8 @@ export default function QuickAdd({ onJump }) {
           <MicIcon />
         </button>
         {text.trim() && (
-          <button type="submit" className="icon-btn" aria-label="Add" style={{ background: 'var(--bb)', color: 'var(--cream)' }}>
-            <PlusIcon />
+          <button type="submit" className="btn primary qa-submit">
+            Add
           </button>
         )}
       </form>
@@ -370,6 +381,17 @@ export default function QuickAdd({ onJump }) {
           {!priority && first.urgent && <span className="chip priority-urgent">Urgent</span>}
         </div>
       )}
+      <div className="qa-store">
+        <label className="field"><span>Where to buy (optional)</span>
+          <select className="input" value={storeChoice} onChange={(e) => setStoreChoice(e.target.value)}>
+            <option value="">Any store</option>
+            {storeOptions.length > 0 && <optgroup label="Your saved stores">{storeOptions.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>}
+            <option value="__new__">+ Add a new store</option>
+            <optgroup label="Common stores">{commonStores.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>
+          </select>
+        </label>
+        {storeChoice === '__new__' && <label className="field"><span>New store name</span><input className="input" value={newStore} maxLength={30} onChange={(e) => setNewStore(e.target.value)} placeholder="e.g., Giant" /></label>}
+      </div>
       {suggestions.length > 0 && (
         <div className="qa-suggest" id="qa-suggest" role="listbox" aria-label="Items you've bought before">
           {suggestions.map((it, i) => (

@@ -23,7 +23,7 @@ import { DEMO_MODE } from '../lib/config.js';
 import FitText, { FitTable } from './FitText.jsx';
 import AiNote from './AiNote.jsx';
 import ExpenseCharts from './ExpenseCharts.jsx';
-import { scanBothEmailSources, dismissGmail, restoreGmail } from '../lib/gmailScan.js';
+import { scanBothEmailSources, dismissGmail, restoreGmail, getPersonalGmailMessage } from '../lib/gmailScan.js';
 import { isExpenseCandidate } from '../lib/emailCandidates.js';
 
 const OPEN_KEY = 'sla-open-trip';
@@ -49,8 +49,15 @@ export default function ExpenseView() {
   const { ctx, expenseTrips, expenses, expenseError, showToast } = useApp();
   const [openId, setOpenId] = useState(() => { try { return sessionStorage.getItem(OPEN_KEY); } catch { return null; } });
   const [tripForm, setTripForm] = useState(null);
+  const [section, setSection] = useState('trips');
   const [analysisFilters, setAnalysisFilters] = useState({});
   const [analysisGroup, setAnalysisGroup] = useState('category');
+  const [drill, setDrill] = useState(null);
+  const drillGroup = (key, value, label, sourceRows) => {
+    const rows = (sourceRows || filterExpenseAnalysis(expenseAnalysisRows(expenseTrips, expenses), analysisFilters))
+      .filter((r) => String(r[key] ?? '').toLowerCase() === String(value).toLowerCase());
+    setDrill({ label, rows });
+  };
   const open = expenseTrips.find((t) => t.id === openId);
   const go = (id) => {
     setOpenId(id);
@@ -83,7 +90,8 @@ export default function ExpenseView() {
         </div>
       )}
       {open ? (
-        <TripDetail trip={open} expenses={expenses.filter((e) => e.tripId === open.id)} onBack={() => go(null)} onEdit={() => setTripForm(open)} />
+        <TripDetail trip={open} expenses={expenses.filter((e) => e.tripId === open.id)} onBack={() => go(null)} onEdit={() => setTripForm(open)}
+          onOpenCategory={(category) => drillGroup('category', category, category, expenseAnalysisRows([open], expenses.filter((e) => e.tripId === open.id)))} />
       ) : (
         <>
           <div className="section-h" style={{ marginTop: 4 }}>
@@ -92,28 +100,41 @@ export default function ExpenseView() {
               <p className="small muted">One folder per trip. Only you can see these, even on a shared list.</p>
             </div>
           </div>
-          <TripSearch active={active} past={past} onOpen={go} />
-          <button type="button" className="btn primary block" onClick={() => setTripForm({})}><PlusIcon width="20" height="20" /> New trip folder</button>
-          <TravelInbox />
-          <ExpenseAnalysis trips={expenseTrips} expenses={expenses} filters={analysisFilters} setFilters={setAnalysisFilters}
-            groupBy={analysisGroup} setGroupBy={setAnalysisGroup} onOpenTrip={go} />
-          <TripSection title="Active trips" trips={active} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="No active trips. Create a trip or reopen a past trip." />
-          <TripSection title="Past trips" trips={past} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="Archived trips appear here with their expenses and receipt photos intact." />
-          <ExpenseCharts trips={expenseTrips} expenses={expenses} filters={analysisFilters} setFilters={setAnalysisFilters} />
+          <div className="seg seg-fill" role="group" aria-label="Expense report view">
+            <button type="button" aria-pressed={section === 'trips'} onClick={() => setSection('trips')}>Trip folders</button>
+            <button type="button" aria-pressed={section === 'analysis'} onClick={() => setSection('analysis')}>Analysis</button>
+          </div>
+          {section === 'trips' ? (
+            <>
+              {(active.length > 0 || past.length > 0) && <TripSearch active={active} past={past} onOpen={go} />}
+              <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={() => setTripForm({})}><PlusIcon width="20" height="20" /> New trip folder</button>
+              <TripSection title="Active trips" trips={active} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="No active trips. Create a trip or reopen a past trip." />
+              <TravelInbox />
+              <TripSection title="Past trips" trips={past} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="Archived trips appear here with their expenses and receipt photos intact." />
+            </>
+          ) : (
+            <>
+              <ExpenseAnalysis trips={expenseTrips} expenses={expenses} filters={analysisFilters} setFilters={setAnalysisFilters}
+                groupBy={analysisGroup} setGroupBy={setAnalysisGroup}
+                onDrilldown={(g, rows) => drillGroup(analysisGroup, g.value, g.label, rows)}
+                onOpenRecord={(r) => setDrill({ label: r.category, rows: [r], selectedId: r.id })} />
+              <ExpenseCharts trips={expenseTrips} expenses={expenses} filters={analysisFilters} setFilters={setAnalysisFilters} onDrilldown={drillGroup} />
+            </>
+          )}
         </>
       )}
       {tripForm && <TripForm trip={tripForm} onClose={() => setTripForm(null)} onSaved={(id) => { setTripForm(null); go(id); }} />}
+      {drill && <ExpenseDrilldown key={drill.label + ':' + drill.rows.map((r) => r.id).join(',')} drill={drill} trips={expenseTrips} expenses={expenses} onClose={() => setDrill(null)} />}
     </>
   );
 }
 
 // Landing-page analysis is independent of the folder list and never changes saved data.
-function ExpenseAnalysis({ trips, expenses, filters, setFilters, groupBy, setGroupBy, onOpenTrip }) {
+function ExpenseAnalysis({ trips, expenses, filters, setFilters, groupBy, setGroupBy, onDrilldown, onOpenRecord }) {
   const [showFilters, setShowFilters] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [showRows, setShowRows] = useState(false);
   const [limit, setLimit] = useState(30);
-  const [editingId, setEditingId] = useState(null);
   const rows = useMemo(() => expenseAnalysisRows(trips, expenses), [trips, expenses]);
   const matched = useMemo(() => filterExpenseAnalysis(rows, filters), [rows, filters]);
   const totals = useMemo(() => expenseAnalysisTotals(matched), [matched]);
@@ -121,8 +142,6 @@ function ExpenseAnalysis({ trips, expenses, filters, setFilters, groupBy, setGro
   const options = useMemo(() => Object.fromEntries(ANALYSIS_DIMENSIONS.map(([id]) => [id, expenseAnalysisOptions(rows, id)])), [rows]);
   const activeFilters = Object.entries(filters).filter(([, v]) => !!v);
   const badDates = filters.from && filters.to && filters.from > filters.to;
-  const edited = expenses.find((e) => e.id === editingId);
-  const editTrip = edited && trips.find((t) => t.id === edited.tripId);
   const change = (key, value) => { setFilters((old) => ({ ...old, [key]: value })); setLimit(30); };
   const reset = () => { setFilters({}); setLimit(30); };
   const label = (key, value) => options[key]?.find((o) => o.value === value)?.label || value;
@@ -175,13 +194,13 @@ function ExpenseAnalysis({ trips, expenses, filters, setFilters, groupBy, setGro
         {groups.length > 0 ? <div className="analysis-breakdown">
           <div className="analysis-breakdown-head"><span>{ANALYSIS_DIMENSIONS.find(([id]) => id === groupBy)?.[1]}</span><span>Spent</span><span>Claim</span></div>
           {groups.map((g) => <button key={g.value} type="button" className="analysis-breakdown-row"
-            aria-label={'Filter by ' + g.label + ', spent ' + fmtMoney(g.spent) + ', claim ' + fmtMoney(g.totalClaim)}
-            onClick={() => { change(groupBy, g.value); setShowRows(true); }}>
+            aria-label={'Show expenses for ' + g.label + ', spent ' + fmtMoney(g.spent) + ', claim ' + fmtMoney(g.totalClaim)}
+            onClick={() => onDrilldown(g, matched)}>
             <span><strong>{g.label}</strong><small>{g.count} expense{g.count === 1 ? '' : 's'}</small></span>
             <span>{fmtMoney(g.spent)}</span><span>{fmtMoney(g.totalClaim)}</span>
           </button>)}
         </div> : <p className="small muted" style={{ marginTop: 10 }}>{rows.length ? 'No expenses match these filters.' : 'No expenses recorded yet.'}</p>}
-        {groups.length > 0 && <p className="tiny muted" style={{ marginTop: 6 }}>Select a group to filter the matching records.</p>}
+        {groups.length > 0 && <p className="tiny muted" style={{ marginTop: 6 }}>Select a group to see every expense behind its total.</p>}
         <button className="btn block" type="button" aria-expanded={showRows} onClick={() => setShowRows((v) => !v)} style={{ marginTop: 12 }}>
           {showRows ? 'Hide matching records' : 'View matching records'} ({matched.length})
         </button>
@@ -190,7 +209,7 @@ function ExpenseAnalysis({ trips, expenses, filters, setFilters, groupBy, setGro
           {matched.slice(0, limit).map((r) => {
             const trip = trips.find((t) => t.id === r.tripId);
             return <button key={r.id} type="button" className="analysis-record" disabled={!trip}
-              onClick={() => r.kind === 'perDiem' ? onOpenTrip(r.tripId) : setEditingId(r.expenseId)}>
+              onClick={() => onOpenRecord(r)}>
               <span className="grow"><strong>{r.kind === 'perDiem' ? 'Meals per diem' : r.merchant}</strong>
                 <small>{r.date ? fmtDate(fromDayKey(r.date), { withYear: true }) : 'No date'} · {r.tripName} · {r.category}</small>
                 <small>{r.location} · {r.status}{r.kind === 'expense' ? ' · Receipt: ' + r.receipt : ''}</small>
@@ -201,10 +220,79 @@ function ExpenseAnalysis({ trips, expenses, filters, setFilters, groupBy, setGro
           {matched.length > limit && <button className="btn block" type="button" onClick={() => setLimit((n) => n + 30)}>Show more ({matched.length - limit} remaining)</button>}
         </div>}
       </div>
-      {edited && editTrip && <ExpenseSheet key={edited.id} initial={edited} trip={editTrip} all={expenses.filter((e) => e.tripId === editTrip.id)}
-        onClose={() => setEditingId(null)} onSaved={() => setEditingId(null)} />}
     </section>
   );
+}
+
+// One total leads to its contributing records, then to the receipt or email retained with
+// each expense. The row snapshot keeps the displayed total and its records in agreement.
+function ExpenseDrilldown({ drill, trips, expenses, onClose }) {
+  const [selectedId, setSelectedId] = useState(drill.selectedId || '');
+  const [email, setEmail] = useState(null);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailError, setEmailError] = useState('');
+  const row = drill.rows.find((r) => r.id === selectedId);
+  const expense = row?.expenseId && expenses.find((e) => e.id === row.expenseId);
+  const trip = row && trips.find((t) => t.id === row.tripId);
+  const total = expenseAnalysisTotals(drill.rows);
+  async function loadOldEmail() {
+    setEmailBusy(true);
+    setEmailError('');
+    try { setEmail(await getPersonalGmailMessage(expense.emailId)); }
+    catch (e) { setEmailError(e.message || 'Could not open the original email.'); }
+    finally { setEmailBusy(false); }
+  }
+  const evidence = expense?.emailEvidence || email;
+  return (
+    <Sheet title={row ? (expense?.merchant || row.category) : drill.label} onClose={onClose} wide>
+      {row ? <>
+        {drill.rows.length > 1 && <button type="button" className="btn ghost" onClick={() => { setSelectedId(''); setEmail(null); setEmailError(''); }}>‹ All {drill.label} records</button>}
+        <div className="card" style={{ marginTop: 8 }}>
+          <strong>{row.kind === 'perDiem' ? 'Meals per diem' : expense?.merchant || row.merchant}</strong>
+          <p className="small">{row.date ? fmtDate(fromDayKey(row.date), { withYear: true }) : 'No date'} · {trip?.name || row.tripName} · {row.category}</p>
+          <p className="small">Spent {fmtMoney(row.spent)} · Claim {fmtMoney(row.claimed + row.perDiem)}</p>
+          {expense?.receiptNumber && <p className="small">Receipt number: {expense.receiptNumber}</p>}
+          {expense?.notes && <p className="small">{expense.notes}</p>}
+        </div>
+        {row.kind === 'perDiem' ? (
+          <p className="small" style={{ marginTop: 12 }}>This is a daily allowance from the trip's per diem settings. There is no individual receipt.</p>
+        ) : <>
+          {(expense?.imageIds || []).length > 0 && <section className="expense-evidence"><h3>Receipt photo</h3>
+            {expense.imageIds.map((id, i) => <EvidencePhoto key={id} id={id} label={`Receipt page ${i + 1}`} />)}
+          </section>}
+          {expense?.emailId && <section className="expense-evidence"><h3>Source email</h3>
+            {evidence ? <>
+              <p className="small"><strong>From:</strong> {evidence.from || 'Unknown sender'}</p>
+              <p className="small"><strong>Subject:</strong> {evidence.subject || 'No subject'}</p>
+              {evidence.date && <p className="small"><strong>Sent:</strong> {fmtDate(evidence.date, { withYear: true })}</p>}
+              <div className="email-body">{evidence.text || 'No email body was available.'}</div>
+            </> : expense.emailId.startsWith('gmail:') ? <>
+              <p className="small">This older expense has no saved email text. You can load the original from Gmail with read-only access.</p>
+              <button type="button" className="btn" disabled={emailBusy} onClick={loadOldEmail}>{emailBusy ? 'Opening…' : 'Open original email'}</button>
+              {emailError && <p className="small" role="alert">{emailError}</p>}
+            </> : <p className="small">This older expense has no saved email text. The forwarded copy was removed from the app inbox after it was saved; check your original mailbox.</p>}
+          </section>}
+          {!expense?.emailId && !(expense?.imageIds || []).length && <p className="small" style={{ marginTop: 12 }}>No photo or email is attached to this expense.</p>}
+        </>}
+      </> : <>
+        <p className="small muted">{drill.rows.length} record{drill.rows.length === 1 ? '' : 's'} · Spent {fmtMoney(total.spent)} · Claim {fmtMoney(total.totalClaim)}</p>
+        <div className="analysis-records">
+          {drill.rows.map((r) => <button key={r.id} type="button" className="analysis-record" onClick={() => setSelectedId(r.id)}>
+            <span className="grow"><strong>{r.kind === 'perDiem' ? 'Meals per diem' : r.merchant}</strong>
+              <small>{r.date ? fmtDate(fromDayKey(r.date), { withYear: true }) : 'No date'} · {r.tripName}</small>
+              <small>{r.kind === 'perDiem' ? 'Daily allowance' : `Source: ${r.receipt}`}</small>
+            </span>
+            <span className="analysis-record-value">{fmtMoney(r.kind === 'perDiem' ? r.perDiem : r.spent)}<small>Open ›</small></span>
+          </button>)}
+        </div>
+      </>}
+    </Sheet>
+  );
+}
+
+function EvidencePhoto({ id, label }) {
+  const src = usePhoto(id);
+  return src ? <img className="expense-evidence-photo" src={src} alt={label} /> : <p className="small muted">Loading {label.toLowerCase()}…</p>;
 }
 
 function TripSearch({ active, past, onOpen }) {
@@ -353,7 +441,7 @@ function TripForm({ trip, onClose, onSaved }) {
   );
 }
 
-function TripDetail({ trip, expenses, onBack, onEdit }) {
+function TripDetail({ trip, expenses, onBack, onEdit, onOpenCategory }) {
   const { ctx, backend, showToast } = useApp();
   const [busy, setBusy] = useState('');
   const [over, setOver] = useState(false);
@@ -495,7 +583,7 @@ function TripDetail({ trip, expenses, onBack, onEdit }) {
             <table className="data xtable">
               <thead><tr><th>Category</th><th className="num">Spent</th><th className="num">Claimed</th></tr></thead>
               <tbody>
-                {totals.byCategory.map((c) => <tr key={c.id}><td>{c.label}</td><td className="num">{fmtMoney(c.spent)}</td><td className="num">{fmtMoney(c.business)}</td></tr>)}
+                {totals.byCategory.map((c) => <tr key={c.id}><td><button type="button" className="expense-chart-link" onClick={() => onOpenCategory(c.label)}>{c.label}</button></td><td className="num">{fmtMoney(c.spent)}</td><td className="num">{fmtMoney(c.business)}</td></tr>)}
                 {totals.perDiem > 0 && <tr><td>Meals per diem</td><td className="num" /><td className="num">{fmtMoney(totals.perDiem)}</td></tr>}
                 <tr><td><strong>Total</strong></td><td className="num"><strong>{fmtMoney(totals.spent)}</strong></td><td className="num"><strong>{fmtMoney(totals.business + totals.perDiem)}</strong></td></tr>
               </tbody>
@@ -837,7 +925,10 @@ function TravelInbox({ tripId, onReview }) {
       const full = await withAttachments(m);
       const read = await extractExpenseText(full, backend.getApp());
       const newImages = await attachmentPictures(full.pdfs);
-      const draft = { ...read, tripId: trip.id, paidWith: 'personal', source: 'email', emailId: m.id, date: read.date || m.date || Date.now(), _trip: trip, ...(newImages.length ? { newImages } : {}) };
+      const draft = { ...read, tripId: trip.id, paidWith: 'personal', source: 'email', emailId: m.id,
+        emailEvidence: { from: String(m.from || '').slice(0, 200), subject: String(m.subject || '').slice(0, 300),
+          date: m.date || null, text: String(full.text || m.text || '').slice(0, 20000) },
+        date: read.date || m.date || Date.now(), _trip: trip, ...(newImages.length ? { newImages } : {}) };
       if (onReview && trip.id === tripId) onReview({ ...draft, _trip: undefined }); else setSheet(draft);
     } catch (e) {
       console.error(e);
@@ -847,8 +938,8 @@ function TravelInbox({ tripId, onReview }) {
 
   return (
     <>
-      <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><button type="button" className="btn" onClick={() => scan(true)} disabled={DEMO_MODE || inbox.loading} aria-busy={inbox.loading}>{inbox.loading ? 'Scanning…' : 'Scan Email'}</button></div>
-      <p className="tiny muted">{DEMO_MODE ? 'Email scanning is available after you sign in to the app.' : 'Scan Email checks forwarded receipts and up to 60 travel-related Gmail messages from the last year. Google will ask for read-only access. Your unread emails stay unread.'}</p>
+      <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><button type="button" className="btn" onClick={() => scan(true)} disabled={DEMO_MODE || inbox.loading} aria-busy={inbox.loading}>{inbox.loading ? 'Scanning…' : 'Scan for travel receipts'}</button></div>
+      <p className="tiny muted">{DEMO_MODE ? 'Email scanning is available after you sign in to the app.' : 'The travel scan checks forwarded receipts and up to 60 travel-related Gmail messages from the last year. Google will ask for read-only access. Your unread emails stay unread.'}</p>
       {!DEMO_MODE && <details className="email-how"><summary>Traveler names for booking matches</summary>
         <p className="tiny muted">Your sign-in name is included. Add full names of family travelers, including any name you use on bookings. Names stay on this device.</p>
         <textarea className="input" rows={3} value={namesText} onChange={(ev) => setNamesText(ev.target.value)} placeholder="One full name per line" aria-label="Other traveler names" />

@@ -5,9 +5,10 @@ import Sheet from './Sheet.jsx';
 import { compressImage, extractReceipt, isImageFile, toReadableImage } from '../lib/receipts.js';
 import { decodeQr, parseQr, qrHost } from '../lib/qr.js';
 import { bestMatch } from '../lib/match.js';
-import { saveReceipt, deleteReceipt, deleteReceipts, isOnList } from '../data/actions.js';
+import { saveReceipt, deleteReceipt, deleteReceipts, isOnList, receiptCheckCandidates } from '../data/actions.js';
 import { useHold, usePick, PickHeader, PickBar, PickBox, ConfirmDelete, plural } from './Pick.jsx';
-import { fmtMoney, fmtDate, toInputDate, fromInputDate } from '../lib/format.js';
+import { fmtMoney, fmtDate, toInputDate, fromInputDate, fmtQty } from '../lib/format.js';
+import { normalizeName } from '../lib/parse.js';
 import { DEMO_MODE } from '../lib/config.js';
 import { aiErrorMessage } from '../lib/errors.js';
 import { CameraIcon } from './Icons.jsx';
@@ -106,7 +107,7 @@ export default function ReceiptsView() {
       });
       setReview({
         store: res?.store || qr?.store || '',
-        date: res?.date || qr?.date || Date.now(),
+        date: res?.date || qr?.date || null,
         total: res?.total ?? qr?.total ?? null,
         tax: res?.tax ?? null,
         image, lines, qr,
@@ -146,7 +147,7 @@ export default function ReceiptsView() {
         const m = bestMatch(ln, items);
         return { ...ln, itemId: m.item?.id || '', newName: ln.name, skip: false };
       });
-      setReview({ store: res.store || '', date: res.date || Date.now(), total: res.total ?? null, tax: res.tax ?? null, image: pdf.images[0] || '', lines, qr: null, orderId: res.orderId || '' });
+      setReview({ store: res.store || '', date: res.date || null, total: res.total ?? null, tax: res.tax ?? null, image: pdf.images[0] || '', lines, qr: null, orderId: res.orderId || '' });
     } catch (e) {
       console.error(e);
       showToast(aiErrorMessage(e, 'Receipt reading'));
@@ -214,35 +215,63 @@ export default function ReceiptsView() {
       <PickBar pick={rPick} label="Selected receipts" onDelete={() => setDelAsk(true)} />
       {delAsk && rPick.count > 0 && (
         <ConfirmDelete title={`Delete ${plural(rPick.count, 'receipt')}?`} count={rPick.count} onCancel={() => setDelAsk(false)} onConfirm={deletePicked}>
-          <p>This deletes {rPick.count === 1 ? 'the receipt' : `these ${rPick.count} receipts`}, {rPick.count === 1 ? 'its photo and the purchases it logged' : 'their photos and the purchases they logged'}, for everyone who shares the list.</p>
+          <p>This deletes {rPick.count === 1 ? 'the receipt' : `these ${rPick.count} receipts`}, their photos, and purchases added from them for everyone who shares the list. Purchases you logged before scanning stay in history.</p>
           <p className="small muted">Items stay on or off your list as they are now. You can tap Undo for a few seconds after.</p>
         </ConfirmDelete>
       )}
 
       <Inventory purchases={purchases} />
 
-      {review && <ReceiptReview data={review} onClose={() => setReview(null)} onSaved={(n) => { setReview(null); showToast(`Saved ${n} purchase${n === 1 ? '' : 's'} from the receipt`); }} />}
-      {viewing && <ReceiptDetail receipt={viewing} onClose={() => setViewing(null)} onDelete={async () => { await deleteReceipt(ctx, viewing, purchases); setViewing(null); showToast('Receipt and its purchases deleted'); }} />}
+      {review && <ReceiptReview data={review} onClose={() => setReview(null)} onSaved={(n) => { setReview(null); showToast(n ? `Saved receipt with ${plural(n, 'purchase')}.` : 'Receipt saved.'); }} />}
+      {viewing && <ReceiptDetail receipt={viewing} onClose={() => setViewing(null)} onDelete={async () => { await deleteReceipt(ctx, viewing, purchases); setViewing(null); showToast('Receipt deleted.'); }} />}
     </>
   );
 }
 
 function ReceiptReview({ data, onClose, onSaved }) {
-  const { ctx, items } = useApp();
+  const { ctx, items, purchases } = useApp();
   const [head, setHead] = useState({ store: data.store, date: data.date, total: data.total });
   const [lines, setLines] = useState(data.lines);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const savingRef = useRef(false);
+  const receiptId = useRef(null);
   const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name));
   const set = (i, patch) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const kept = lines.filter((l) => !l.skip);
   const sum = kept.reduce((s, l) => s + (Number(l.lineTotal) || (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1)), 0);
+  const checks = receiptCheckCandidates(purchases, head.date);
+  const reconciliation = lines.map((line) => {
+    const candidates = !line.skip && line.itemId ? checks.filter((p) => p.itemId === line.itemId) : [];
+    if (!candidates.length) return { candidates, choice: 'new' };
+    if (line.purchaseChoice === 'new' || candidates.some((p) => p.id === line.purchaseChoice)) {
+      return { candidates, choice: line.purchaseChoice };
+    }
+    const only = candidates.length === 1 ? candidates[0] : null;
+    const sameStore = only && (!only.store || !head.store || normalizeName(only.store) === normalizeName(head.store));
+    const uniqueLine = kept.filter((l) => l.itemId === line.itemId).length === 1;
+    const choice = uniqueLine && sameStore && Number(only.qty) === (Number(line.quantity) || 1) ? only.id : '';
+    return { candidates, choice };
+  });
+  const links = reconciliation.map(({ choice }) => choice).filter((choice) => choice && choice !== 'new');
+  const repeatedLink = new Set(links).size !== links.length;
+  const needsChoice = reconciliation.some(({ choice }) => !choice);
+  const validDate = head.date && toInputDate(head.date) <= toInputDate();
 
   async function save() {
+    if (savingRef.current || !validDate || needsChoice || repeatedLink) return;
+    savingRef.current = true;
     setSaving(true);
+    setError('');
     try {
-      await saveReceipt(ctx, { ...head, tax: data.tax ?? null, image: data.image, qrText: data.qr?.raw || '', qrUrl: data.qr?.url || '', source: data.source, emailId: data.emailId, orderId: data.orderId }, lines);
+      receiptId.current ||= ctx.backend.newId(ctx.accountId, 'receipts');
+      const reviewedLines = lines.map((line, i) => ({ ...line, purchaseId: reconciliation[i].choice === 'new' ? null : reconciliation[i].choice }));
+      await saveReceipt(ctx, { ...head, id: receiptId.current, tax: data.tax ?? null, image: data.image, qrText: data.qr?.raw || '', qrUrl: data.qr?.url || '', source: data.source, emailId: data.emailId, orderId: data.orderId }, reviewedLines, purchases);
       onSaved(kept.length);
+    } catch (err) {
+      setError(err?.message || 'Could not save the receipt. Try again.');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -254,7 +283,7 @@ function ReceiptReview({ data, onClose, onSaved }) {
         : "Each line is matched to an item on your list. Fix any wrong matches, skip lines you don't want tracked, then save."}</p>
       <div className="grid2">
         <label className="field"><span>Store</span><input className="input" value={head.store} onChange={(e) => setHead({ ...head, store: e.target.value })} /></label>
-        <label className="field"><span>Date on receipt</span><input type="date" className="input" value={toInputDate(head.date)} max={toInputDate()} onChange={(e) => setHead({ ...head, date: fromInputDate(e.target.value) })} /></label>
+        <label className="field"><span>Date on receipt</span><input type="date" className="input" value={head.date ? toInputDate(head.date) : ''} max={toInputDate()} onChange={(e) => setHead({ ...head, date: fromInputDate(e.target.value) })} /></label>
         <label className="field"><span>Receipt total</span><input className="input" inputMode="decimal" value={head.total ?? ''} onChange={(e) => setHead({ ...head, total: e.target.value === '' ? null : Number(e.target.value) })} /></label>
       </div>
 
@@ -275,13 +304,24 @@ function ReceiptReview({ data, onClose, onSaved }) {
             </label>
             {!ln.skip && (
               <div className="controls">
-                <select className="input" value={ln.itemId} onChange={(e) => set(i, { itemId: e.target.value })} aria-label={`Match for ${ln.rawText}`}>
+                <select className="input" value={ln.itemId} onChange={(e) => set(i, { itemId: e.target.value, purchaseChoice: undefined })} aria-label={`Match for ${ln.rawText}`}>
                   <option value="">Add as a new item</option>
                   {sorted.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
                 </select>
                 <label className="ctl"><span className="ctl-label">Qty</span><input className="input" inputMode="decimal" aria-label="Quantity" value={ln.quantity} onChange={(e) => set(i, { quantity: e.target.value })} /></label>
                 <label className="ctl"><span className="ctl-label">Line total $</span><input className="input" inputMode="decimal" aria-label="Line total" value={ln.lineTotal ?? ''} onChange={(e) => set(i, { lineTotal: e.target.value === '' ? null : Number(e.target.value), unitPrice: null })} /></label>
               </div>
+            )}
+            {!!reconciliation[i].candidates.length && (
+              <label className="field receipt-purchase-choice"><span>Already marked bought?</span>
+                <select className="input" value={reconciliation[i].choice} onChange={(e) => set(i, { purchaseChoice: e.target.value })} aria-label={`Purchase record for ${ln.rawText}`}>
+                  <option value="" disabled>Choose how to record this purchase</option>
+                  {reconciliation[i].candidates.map((p) => <option key={p.id} value={p.id}>
+                    {`Attach to purchase · ${fmtQty(p.qty, p.unit) || '1'} · ${p.store || 'Store not recorded'}${p.total == null ? '' : ` · ${fmtMoney(p.total)}`} · ${new Date(p.purchasedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`}
+                  </option>)}
+                  <option value="new">Record as a separate purchase</option>
+                </select>
+              </label>
             )}
           </div>
         ))}
@@ -290,7 +330,11 @@ function ReceiptReview({ data, onClose, onSaved }) {
       <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
         <span className="small">Tracked lines: <strong>{fmtMoney(sum)}</strong>{head.total != null && Math.abs(sum - head.total) > 0.05 ? <span className="muted"> (receipt says {fmtMoney(head.total)}, tax and skipped lines account for the gap)</span> : null}</span>
       </div>
-      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || (!kept.length && !data.qr && !(data.source === 'email' && head.total != null))}>{saving ? 'Saving…' : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
+      {!validDate && <p className="small">Enter the date printed on the receipt.</p>}
+      {needsChoice && <p className="small">Choose whether each flagged line belongs to an existing purchase.</p>}
+      {repeatedLink && <p className="small" role="alert">Each existing purchase can be linked to one receipt line.</p>}
+      {error && <p className="small" role="alert">{error}</p>}
+      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || !validDate || needsChoice || repeatedLink || (!kept.length && !data.qr && !(data.source === 'email' && head.total != null))}>{saving ? 'Saving…' : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
     </Sheet>
   );
 }
@@ -328,7 +372,7 @@ function ReceiptDetail({ receipt, onClose, onDelete }) {
         </div>,
         document.body,
       )}
-      <button type="button" className="btn danger block" style={{ marginTop: 14 }} onClick={() => (confirm ? onDelete() : setConfirm(true))}>{confirm ? 'Tap again to delete the receipt and its purchases' : 'Delete receipt'}</button>
+      <button type="button" className="btn danger block" style={{ marginTop: 14 }} onClick={() => (confirm ? onDelete() : setConfirm(true))}>{confirm ? 'Tap again to delete the receipt' : 'Delete receipt'}</button>
     </Sheet>
   );
 }
@@ -412,7 +456,7 @@ function EmailedReceipts() {
       }
       setSkipped((old) => manual && data.errors?.length ? [...old.filter((x) => data.errors.some((e) => e.startsWith(x.m.gmail ? 'Gmail:' : 'Forwarded inbox:'))), ...aside] : manual ? aside : [...old.filter((x) => x.m.gmail), ...aside]);
       if (out.found || out.travel || aside.length) setDone(out);
-      if (manual) showToast(data.errors?.length ? 'One email source could not be scanned. See the message below.' : out.found ? 'Email scan finished. Review the receipts below.' : out.travel ? 'Travel receipts found. Scan Email in Expense Report to review them.' : 'No new receipts found in either email source.', null, 7000);
+      if (manual) showToast(data.errors?.length ? 'One email source could not be scanned. See the message below.' : out.found ? 'Email scan finished. Review the receipts below.' : out.travel ? 'Travel receipts found. Scan for travel receipts in Expense Report to review them.' : 'No new receipts found in either email source.', null, 7000);
     } finally {
       scanning.current = false;
       if (manual) setGmailBusy(false);
@@ -493,7 +537,7 @@ function EmailedReceipts() {
           <p className="small" style={{ marginBottom: waiting.length ? 10 : 0 }}>
             {[
               done.found ? `Found ${plural(done.found, 'email')}. Include the ones you want on the record and exclude the rest.` : '',
-              done.travel ? `${done.travel} look${done.travel === 1 ? 's' : ''} like travel. Use Scan Email in Expense Report to review them.` : '',
+              done.travel ? `${done.travel} look${done.travel === 1 ? 's' : ''} like travel. Use Scan for travel receipts in Expense Report to review them.` : '',
             ].filter(Boolean).join(' ')}
           </p>
         ) : null}
@@ -570,7 +614,7 @@ function EmailedReceipts() {
         <ReceiptReview
           data={review.data}
           onClose={() => setReview(null)}
-          onSaved={(n) => { finish(review.id, true); showToast(`Saved ${n} purchase${n === 1 ? '' : 's'} from the email`); }}
+          onSaved={(n) => { finish(review.id, true); showToast(n ? `Saved email receipt with ${plural(n, 'purchase')}.` : 'Email receipt saved.'); }}
         />
       )}
     </>
@@ -700,7 +744,7 @@ function EmailDetail({ m, read, onClose, onInclude, onExclude, onPullBack }) {
 }
 
 function receiptOf(res, m) {
-  return { store: res.store || storeFromSubject(m.subject), date: res.date || m.date || Date.now(), total: res.total ?? null, tax: res.tax ?? null, source: 'email', emailId: m.id, orderId: res.orderId || '' };
+  return { store: res.store || storeFromSubject(m.subject), date: res.date || null, total: res.total ?? null, tax: res.tax ?? null, source: 'email', emailId: m.id, orderId: res.orderId || '' };
 }
 function storeFromSubject(subject) {
   const m = String(subject || '').match(/\b(amazon|target|walmart|costco|giant|instacart|kroger|safeway|aldi|best buy|home depot|lowe'?s|cvs|walgreens)\b/i);

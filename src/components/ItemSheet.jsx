@@ -12,6 +12,8 @@ import { HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
 import { can, DEMO_MODE } from '../lib/config.js';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
 import { itemPriority, priorityPatch, PRIORITY_OPTIONS } from '../lib/priority.js';
+import { rememberNamedStore } from '../data/actions.js';
+import { storeLabel } from '../lib/tripPlan.js';
 
 const draftOf = (item, pred) => ({
   name: item.name || '', qty: String(item.qty ?? 1), unit: item.unit || '', store: item.store || '',
@@ -20,7 +22,7 @@ const draftOf = (item, pred) => ({
   cadenceMode: item.cadence?.mode || 'auto', days: Number(item.cadence?.days || Math.round(pred?.intervalDays || 14)),
 });
 
-export default function ItemSheet({ item, focus, onClose }) {
+export default function ItemSheet({ item, onClose }) {
   const { ctx, backend, account, purchases, predictions, role, items, showToast } = useApp();
   const editor = can(role, 'edit');
   const [logDate, setLogDate] = useState(toInputDate());
@@ -33,10 +35,9 @@ export default function ItemSheet({ item, focus, onClose }) {
   const dirty = Object.keys(draft).some((key) => draft[key] !== savedDraft.current[key]);
   const change = (key, value) => setDraft((before) => ({ ...before, [key]: value }));
   const cats = account?.categories || HOUSEHOLD_CATEGORIES;
-  const stores = useMemo(() => [...new Set(items.map((i) => i.store).filter(Boolean))].sort(), [items]);
+  const stores = useMemo(() => [...new Set([...(account?.settings?.stores || []).map(storeLabel), ...items.map((i) => i.store).filter(Boolean)])].sort(), [items, account]);
   const history = purchases.filter((p) => p.itemId === item.id).sort((a, b) => b.purchasedAt - a.purchasedAt);
   const cadence = { mode: draft.cadenceMode, days: draft.days };
-  const pricesRef = useRef(null);
   const [quota, setQuota] = useState(currentQuota());
   useEffect(() => {
     if (!hasPriceProvider()) return undefined;
@@ -44,7 +45,6 @@ export default function ItemSheet({ item, focus, onClose }) {
     refreshQuota();
     return off;
   }, []);
-  useEffect(() => { if (focus === 'prices') pricesRef.current?.scrollIntoView({ block: 'start' }); }, [focus]);
   const last = lastBuy(item, lastPurchaseMap(history)[item.id]);
   const links = storeLinks(item);
   const { best } = seenPrices(item);
@@ -108,7 +108,8 @@ export default function ItemSheet({ item, focus, onClose }) {
     setSaving(true);
     try {
       await save(patch);
-      savedDraft.current = { ...draft, name, qty: String(qty), lastPrice: String(price ?? ''), note: patch.note };
+      if (patch.store) await rememberNamedStore(ctx, patch.store).catch((e) => console.warn('Could not remember store', e));
+      savedDraft.current = { ...draft, name, qty: String(qty), lastPrice: String(price ?? ''), note: draft.note.trim() };
       setDraft((current) => current === draft ? savedDraft.current : current);
       showToast('Item saved.');
       return { ...item, ...patch };
@@ -216,8 +217,49 @@ export default function ItemSheet({ item, focus, onClose }) {
                 <p className="tiny muted" style={{ marginTop: 6 }}>Changed your mind? This takes it off the list without logging a purchase.</p>
               </div>
             )}
-            <div className="card" style={{ background: '#fff' }}>
-              <h3 style={{ marginBottom: 6 }}>Last time</h3>
+            <div className="grid2">
+              <div className="field">
+                <span className="small muted" style={{ display: 'block', marginBottom: 4 }}>Quantity</span>
+                <div className="stepper">
+                  <button type="button" aria-label="Less" onClick={() => change('qty', String(Math.max(1, (Number(draft.qty) || 1) - 1)))}>−</button>
+                  <input aria-label="Quantity" inputMode="decimal" value={draft.qty} onChange={(e) => change('qty', e.target.value)} />
+                  <button type="button" aria-label="More" onClick={() => change('qty', String((Number(draft.qty) || 1) + 1))}>+</button>
+                </div>
+              </div>
+              <label className="field"><span>Unit</span>
+                <input className="input" value={draft.unit} onChange={(e) => change('unit', e.target.value)} />
+              </label>
+            </div>
+            {!!item.recipeTags?.length && <p className="small">For: {item.recipeTags.map((tag) => tag.title + (tag.day ? ` (${tag.day})` : '')).join(', ')}</p>}
+            {/* Keep category names at full width on phones. */}
+            <div className="grid2">
+              <label className="field"><span>Where to buy</span>
+                <input className="input" list="stores" value={draft.store} onChange={(e) => change('store', e.target.value)} />
+                <datalist id="stores">{stores.map((s) => <option key={s} value={s} />)}</datalist>
+              </label>
+              <label className="field"><span>Last price paid (each)</span>
+                <input className="input" inputMode="decimal" value={draft.lastPrice} placeholder="0.00" onChange={(e) => change('lastPrice', e.target.value)} />
+              </label>
+            </div>
+            <label className="field"><span>Type</span>
+              <select className="input" value={draft.category} onChange={(e) => change('category', e.target.value)}>
+                {[...new Set([...cats, item.category || 'Other'])].map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </label>
+            <label className="field"><span>Priority (optional)</span>
+              <select className="input" value={draft.priority} onChange={(e) => change('priority', e.target.value)}>
+                {PRIORITY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <span className="tiny muted">Urgent: get first. Low Priority or no priority: get whenever.</span>
+            </label>
+
+            <label className="field item-note-field"><span>Note</span>
+              <textarea className="input" value={draft.note} placeholder="Brand, size, color, or anything else to remember"
+                onChange={(e) => change('note', e.target.value)} />
+            </label>
+
+            <details className="card ux-disclosure">
+              <summary>Last purchase</summary>
               {last ? (
                 <dl className="facts small">
                   <div><dt>Date</dt><dd>{fmtDate(last.at, { withYear: true })}</dd></div>
@@ -226,10 +268,10 @@ export default function ItemSheet({ item, focus, onClose }) {
                 </dl>
               ) : <p className="small muted">Not bought yet. Check it off or log a receipt and the date, quantity and price show here.</p>}
               {last?.store && <p className="tiny muted" style={{ marginTop: 6 }}>Bought at {last.store}</p>}
-            </div>
+            </details>
 
-            <div className="card" style={{ background: '#fff', scrollMarginTop: 12 }} ref={pricesRef}>
-              <h3 style={{ marginBottom: 4 }}>Today's prices</h3>
+            <details className="card ux-disclosure">
+              <summary>Compare prices</summary>
               <p className="small muted" style={{ marginBottom: 8 }}>
                 {hasPriceProvider() ? 'Tap Look up prices to check stores. ' : ''}Tap a store to open it, or type a price you see.
                 {refurb ? ` Certified refurbished: ${fmtMoney(refurb.price)} at ${refurb.storeName}.` : ''}
@@ -291,42 +333,7 @@ export default function ItemSheet({ item, focus, onClose }) {
                 </>
               )}
               <a className="small" href={links.find((l) => l.id === 'any').href} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', marginTop: 8, minHeight: 44 }}>Compare more stores on Google Shopping&nbsp;↗</a>
-            </div>
-
-            <div className="grid2">
-              <div className="field">
-                <span className="small muted" style={{ display: 'block', marginBottom: 4 }}>Quantity</span>
-                <div className="stepper">
-                  <button type="button" aria-label="Less" onClick={() => change('qty', String(Math.max(1, (Number(draft.qty) || 1) - 1)))}>−</button>
-                  <input aria-label="Quantity" inputMode="decimal" value={draft.qty} onChange={(e) => change('qty', e.target.value)} />
-                  <button type="button" aria-label="More" onClick={() => change('qty', String((Number(draft.qty) || 1) + 1))}>+</button>
-                </div>
-              </div>
-              <label className="field"><span>Unit</span>
-                <input className="input" value={draft.unit} onChange={(e) => change('unit', e.target.value)} />
-              </label>
-            </div>
-            {/* Keep category names at full width on phones. */}
-            <div className="grid2">
-              <label className="field"><span>Where to buy</span>
-                <input className="input" list="stores" value={draft.store} onChange={(e) => change('store', e.target.value)} />
-                <datalist id="stores">{stores.map((s) => <option key={s} value={s} />)}</datalist>
-              </label>
-              <label className="field"><span>Last price paid (each)</span>
-                <input className="input" inputMode="decimal" value={draft.lastPrice} placeholder="0.00" onChange={(e) => change('lastPrice', e.target.value)} />
-              </label>
-            </div>
-            <label className="field"><span>Type</span>
-              <select className="input" value={draft.category} onChange={(e) => change('category', e.target.value)}>
-                {[...new Set([...cats, item.category || 'Other'])].map((c) => <option key={c}>{c}</option>)}
-              </select>
-            </label>
-            <label className="field"><span>Priority (optional)</span>
-              <select className="input" value={draft.priority} onChange={(e) => change('priority', e.target.value)}>
-                {PRIORITY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-              <span className="tiny muted">Urgent: get first. Low Priority or no priority: get whenever.</span>
-            </label>
+            </details>
 
             {(['needed', 'requested', 'snoozed'].includes(item.status)) && (
               <details className="card snooze-card" style={{ background: '#fff' }} open={item.status === 'snoozed' && (item.snoozeUntil || 0) > Date.now()}>
@@ -371,12 +378,12 @@ export default function ItemSheet({ item, focus, onClose }) {
             }}>Add to list</button>}
           </>
         ) : (
-          <p className="muted">{[fmtQty(item.qty, item.unit), item.store, item.category].filter(Boolean).join(' · ')}</p>
+          <div><p className="muted">{[fmtQty(item.qty, item.unit), item.store, item.category].filter(Boolean).join(' · ')}</p>{item.note && <p className="small">{item.note}</p>}</div>
         )}
 
         {history.length > 0 && (
-          <div>
-            <h3 style={{ marginBottom: 4 }}>Purchase history</h3>
+          <details className="card ux-disclosure">
+            <summary>Purchase history</summary>
             <ul className="hist-list small">
               {history.slice(0, 8).map((p) => (
                 <li key={p.id}>
@@ -388,14 +395,8 @@ export default function ItemSheet({ item, focus, onClose }) {
                 </li>
               ))}
             </ul>
-          </div>
+          </details>
         )}
-
-        <label className="field item-note-field"><span>Note</span>
-          {editor ? <textarea className="input" value={draft.note} placeholder="Brand, size, color, or anything else to remember"
-            onChange={(e) => change('note', e.target.value)} />
-            : <p className="small">{item.note || 'No note yet.'}</p>}
-        </label>
 
         {editor && (
           <button type="button" className="btn danger block" onClick={remove}>{confirmDelete ? 'Tap again to delete this item' : 'Delete item'}</button>

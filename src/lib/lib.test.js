@@ -926,6 +926,14 @@ describe('Batch delete with Undo', () => {
     const apply = (ops) => { for (const o of ops) { const c = (db[o.coll] ||= {}); if (o.type === 'remove') delete c[o.id]; else c[o.id] = { ...(o.type === 'update' ? c[o.id] : {}), ...o.data }; } };
     return { db, backend: { commit: async (_a, ops) => apply(ops), commitMine: async (_u, ops) => apply(ops), getDocData: async (_a, coll, id) => db[coll]?.[id] || null, getMine: async (_u, coll, id) => db[coll]?.[id] || null } };
   };
+  it('keeps the source email with a private saved expense for later drilldown', async () => {
+    const { db, backend } = store();
+    backend.newMineId = () => 'e1';
+    const evidence = { from: 'Horseshoe <reservations@example.com>', subject: 'Horseshoe Las Vegas reservation confirmation', date: Date.UTC(2026, 11, 3), text: 'Guest Name: Sola Olaode' };
+    await saveExpense({ backend, user: { uid: 'u' } }, { tripId: 't1', category: 'lodging', merchant: 'Horseshoe Las Vegas', amount: 210, date: evidence.date, emailId: 'gmail:abc', emailEvidence: evidence });
+    expect(db.expenses.e1.emailEvidence).toEqual(evidence);
+    expect(db.expenses.e1.emailId).toBe('gmail:abc');
+  });
   it('deletes receipts with their photos and purchases, and Undo brings them back', async () => {
     const { db, backend } = store();
     db.receipts = { r1: { store: 'Giant' }, r2: { store: 'Target' }, r3: { store: 'Keep' } };

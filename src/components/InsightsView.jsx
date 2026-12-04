@@ -40,7 +40,7 @@ function BarChart({ labels, data, color = BB, horizontal, label }) {
   return <canvas ref={ref} role="img" aria-label={label} />;
 }
 
-const RANGES = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['182', 'Last 6 months'], ['365', 'Last 12 months'], ['ytd', 'This year'], ['all', 'All time'], ['custom', 'Custom']];
+const RANGES = [['month', 'This month'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['182', 'Last 6 months'], ['365', 'Last 12 months'], ['ytd', 'This year'], ['all', 'All time'], ['custom', 'Custom']];
 
 const sumBy = (list, key) => {
   const m = new Map();
@@ -50,7 +50,7 @@ const sumBy = (list, key) => {
 
 export default function InsightsView() {
   const { purchases, items, predictions, role } = useApp();
-  const [range, setRange] = useState('90');
+  const [range, setRange] = useState('month');
   const [from, setFrom] = useState(toInputDate(Date.now() - 90 * DAY));
   const [to, setTo] = useState(toInputDate());
   const [cat, setCat] = useState('');
@@ -69,6 +69,11 @@ export default function InsightsView() {
     const now = Date.now();
     if (range === 'custom') return [fromInputDate(from) - DAY / 2, fromInputDate(to) + DAY / 2];
     if (range === 'all') return [0, now + DAY];
+    if (range === 'month') {
+      const today = new Date(now);
+      const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+      return [new Date(today.getFullYear(), today.getMonth(), 1).getTime(), tomorrow.getTime() - 1];
+    }
     if (range === 'ytd') return [new Date(new Date().getFullYear(), 0, 1).getTime(), now + DAY];
     return [now - Number(range) * DAY, now + DAY];
   }, [range, from, to]);
@@ -151,8 +156,9 @@ export default function InsightsView() {
     a.click();
   }
 
-  const clear = () => { setCat(''); setStore(''); setMinCost(''); setMaxCost(''); setMinQty(''); setMaxQty(''); setQ(''); };
-  const filtersOn = cat || store || minCost || maxCost || minQty || maxQty || q;
+  const clear = () => { setRange('month'); setCat(''); setStore(''); setMinCost(''); setMaxCost(''); setMinQty(''); setMaxQty(''); setQ(''); };
+  const filtersOn = Boolean(cat || store || minCost || maxCost || minQty || maxQty || q);
+  const customizedView = filtersOn || range !== 'month';
   const th = (key, label, num) => (
     <th className={num ? 'num' : ''} onClick={() => setSort((s) => ({ key, dir: s.key === key ? -s.dir : -1 }))} aria-sort={sort.key === key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}>
       {label}{sort.key === key ? (sort.dir > 0 ? ' ▴' : ' ▾') : ''}
@@ -164,54 +170,68 @@ export default function InsightsView() {
   return (
     <>
       <div className="section-h" style={{ marginTop: 4 }}>
-        <div><h1>Insights</h1><p className="small muted">Spending and buying patterns. Every chart follows the filters.</p></div>
+        <h1>Insights</h1>
         <button type="button" className="btn" onClick={exportCsv}><DownloadIcon width="20" height="20" /> CSV</button>
       </div>
 
-      <div className="card">
-        <div className="filters">
-          <label className="field"><span>Dates</span>
-            <select className="input" value={range} onChange={(e) => setRange(e.target.value)}>{RANGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          </label>
-          {range === 'custom' && <>
-            <label className="field"><span>From</span><input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label className="field"><span>To</span><input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-          </>}
-          <label className="field"><span>Category</span>
-            <select className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}</select>
-          </label>
-          <label className="field"><span>Store</span>
-            <select className="input" value={store} onChange={(e) => setStore(e.target.value)}><option value="">All stores</option>{stores.map((c) => <option key={c}>{c}</option>)}</select>
-          </label>
-          <label className="field"><span>Item search</span><input className="input" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-          <div className="field"><span className="small muted" style={{ display: 'block', marginBottom: 4 }}>Cost per purchase ($)</span>
-            <div className="row" style={{ gap: 6 }}><input className="input" inputMode="decimal" aria-label="Minimum cost" placeholder="Min" value={minCost} onChange={(e) => setMinCost(e.target.value)} /><input className="input" inputMode="decimal" aria-label="Maximum cost" placeholder="Max" value={maxCost} onChange={(e) => setMaxCost(e.target.value)} /></div>
+      <div className="stack">
+        <section className="card spending-summary" aria-label="Spending summary">
+          <h2>{filtersOn ? 'Spent for these filters' : range === 'month' ? 'Spent this month' : 'Spent in selected period'}</h2>
+          <strong>{fmtMoney(total)}</strong>
+          <p className="small muted">{filtered.length} {filtered.length === 1 ? 'purchase' : 'purchases'}</p>
+        </section>
+        {filtered.length > 0 && (
+          <div className="card"><h2 style={{ marginBottom: 2 }}>{overTime.title}</h2><p className="tiny muted" style={{ marginBottom: 8 }}>{overTime.note}</p><div className="chart-box"><BarChart labels={overTime.labels} data={overTime.data} label={overTime.title} /></div></div>
+        )}
+        <details className="card ux-disclosure">
+          <summary>Filters{customizedView ? ' (active)' : ''}</summary>
+          <div className="filters">
+            <label className="field"><span>Dates</span>
+              <select className="input" value={range} onChange={(e) => setRange(e.target.value)}>{RANGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            </label>
+            {range === 'custom' && <>
+              <label className="field"><span>From</span><input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+              <label className="field"><span>To</span><input type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+            </>}
+            <label className="field"><span>Category</span>
+              <select className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}</select>
+            </label>
+            <label className="field"><span>Store</span>
+              <select className="input" value={store} onChange={(e) => setStore(e.target.value)}><option value="">All stores</option>{stores.map((c) => <option key={c}>{c}</option>)}</select>
+            </label>
+            <label className="field"><span>Item search</span><input className="input" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+            <div className="field"><span className="small muted" style={{ display: 'block', marginBottom: 4 }}>Cost per purchase ($)</span>
+              <div className="row" style={{ gap: 6 }}><input className="input" inputMode="decimal" aria-label="Minimum cost" placeholder="Min" value={minCost} onChange={(e) => setMinCost(e.target.value)} /><input className="input" inputMode="decimal" aria-label="Maximum cost" placeholder="Max" value={maxCost} onChange={(e) => setMaxCost(e.target.value)} /></div>
+            </div>
+            <div className="field"><span className="small muted" style={{ display: 'block', marginBottom: 4 }}>Quantity</span>
+              <div className="row" style={{ gap: 6 }}><input className="input" inputMode="decimal" aria-label="Minimum quantity" placeholder="Min" value={minQty} onChange={(e) => setMinQty(e.target.value)} /><input className="input" inputMode="decimal" aria-label="Maximum quantity" placeholder="Max" value={maxQty} onChange={(e) => setMaxQty(e.target.value)} /></div>
+            </div>
           </div>
-          <div className="field"><span className="small muted" style={{ display: 'block', marginBottom: 4 }}>Quantity</span>
-            <div className="row" style={{ gap: 6 }}><input className="input" inputMode="decimal" aria-label="Minimum quantity" placeholder="Min" value={minQty} onChange={(e) => setMinQty(e.target.value)} /><input className="input" inputMode="decimal" aria-label="Maximum quantity" placeholder="Max" value={maxQty} onChange={(e) => setMaxQty(e.target.value)} /></div>
-          </div>
-        </div>
-        {filtersOn && <button type="button" className="btn ghost" style={{ marginTop: 8, paddingLeft: 0 }} onClick={clear}>Clear filters</button>}
-      </div>
+          {customizedView && <button type="button" className="btn ghost" style={{ marginTop: 8, paddingLeft: 0 }} onClick={clear}>Clear filters</button>}
+        </details>
 
-      <div className="kpis">
-        <div className="kpi"><div className="v">{fmtMoney0(total)}</div><div className="l">Spent</div></div>
-        <div className="kpi"><div className="v">{filtered.length}</div><div className="l">Purchases</div></div>
-        <div className="kpi"><div className="v">{trips}</div><div className="l">Trips · {fmtMoney0(trips ? total / trips : 0)} each</div></div>
-        <div className="kpi"><div className="v">{fmtMoney0((total / spanDays) * 30)}</div><div className="l">Per month, on average</div></div>
-        <div className="kpi" style={{ borderColor: GOLD, background: 'var(--gold-soft)' }}><div className="v">{fmtMoney0(forecast)}</div><div className="l">Predicted, next 30 days</div></div>
+        <details className="card ux-disclosure">
+          <summary>More spending details</summary>
+          <div className="kpis">
+            <div className="kpi"><div className="v">{trips}</div><div className="l">Trips · {fmtMoney0(trips ? total / trips : 0)} each</div></div>
+            <div className="kpi"><div className="v">{fmtMoney0((total / spanDays) * 30)}</div><div className="l">Per month, on average</div></div>
+            <div className="kpi" style={{ borderColor: GOLD, background: 'var(--gold-soft)' }}><div className="v">{fmtMoney0(forecast)}</div><div className="l">Predicted, next 30 days</div></div>
+          </div>
+        </details>
       </div>
 
       {filtered.length === 0 ? (
         <div className="card empty"><h2>No purchases match</h2><p>Check items off your list or add a receipt, and the charts fill in.</p></div>
       ) : (
         <>
-          <div className="charts">
-            <div className="card"><h2 style={{ marginBottom: 2 }}>{overTime.title}</h2><p className="tiny muted" style={{ marginBottom: 8 }}>{overTime.note}</p><div className="chart-box"><BarChart labels={overTime.labels} data={overTime.data} label={overTime.title} /></div></div>
-            <div className="card"><h2 style={{ marginBottom: 8 }}>By category</h2><div className="chart-box"><BarChart horizontal labels={byCat.map((x) => x[0])} data={byCat.map((x) => Math.round(x[1] * 100) / 100)} label="Spending by category" /></div></div>
-            <div className="card"><h2 style={{ marginBottom: 8 }}>Top items</h2><div className="chart-box"><BarChart horizontal color={GOLD} labels={byItem.map((x) => x[0])} data={byItem.map((x) => Math.round(x[1] * 100) / 100)} label="Top items by spending" /></div></div>
-            <div className="card"><h2 style={{ marginBottom: 8 }}>By store</h2><div className="chart-box"><BarChart labels={byStore.map((x) => x[0])} data={byStore.map((x) => Math.round(x[1] * 100) / 100)} label="Spending by store" /></div></div>
-          </div>
+          <details className="card ux-disclosure insight-breakdowns">
+            <summary>Spending breakdowns</summary>
+            <div className="charts">
+              <div className="card"><h2 style={{ marginBottom: 8 }}>By category</h2><div className="chart-box"><BarChart horizontal labels={byCat.map((x) => x[0])} data={byCat.map((x) => Math.round(x[1] * 100) / 100)} label="Spending by category" /></div></div>
+              <div className="card"><h2 style={{ marginBottom: 8 }}>Top items</h2><div className="chart-box"><BarChart horizontal color={GOLD} labels={byItem.map((x) => x[0])} data={byItem.map((x) => Math.round(x[1] * 100) / 100)} label="Top items by spending" /></div></div>
+              <div className="card"><h2 style={{ marginBottom: 8 }}>By store</h2><div className="chart-box"><BarChart labels={byStore.map((x) => x[0])} data={byStore.map((x) => Math.round(x[1] * 100) / 100)} label="Spending by store" /></div></div>
+            </div>
+          </details>
 
           <div className="card" style={{ marginTop: 14 }}>
             <h2 style={{ marginBottom: 8 }}>Purchases <span className="small muted">({rows.length})</span></h2>

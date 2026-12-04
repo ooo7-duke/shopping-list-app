@@ -78,13 +78,16 @@ try{
   pics.push(await shot('App navigation',page.locator('#main-menu'),[[3,page.locator('#main-menu')]]));
   await page.keyboard.press('Escape');await pause();
   const add=page.getByPlaceholder('Add an item');
-  pics.push(await shot('List',add,[[1,add],[2,label('Priority for Milk')],[3,label('Mark Milk as bought')]]));
-  await open('trips',()=>page.getByRole('heading',{name:'Trips and orders'}));
-  pics.push(await shot('Trips',b('Shop now'),[[3,b('Shop now')],[4,b('Ordered')]]));
+  pics.push(await shot('List',add,[[1,add],[1,page.locator('.qa-store select')],[2,page.getByRole('group',{name:'Milk',exact:true})],[3,label('Mark Milk as bought')]]));
+  await open('list',()=>page.locator('#store-runs summary'));
+  await page.locator('#store-runs summary').click();await pause();
+  pics.push(await shot('Shop by store',page.getByRole('heading',{name:'Shop by store'}),[[1,page.getByRole('heading',{name:'Shop by store'})]]));
+  await open('meals',()=>page.getByRole('heading',{name:'Meal planning',exact:true}));
+  pics.push(await shot('Meal planning',b('Week view'),[[1,b('School lunches')],[1,b('Week view')],[4,b('Add ingredients to List')]]));
   await open('receipts',()=>page.getByRole('heading',{name:'Receipts',exact:true}));
   pics.push(await shot('Receipts',t('Take photo'),[[1,t('Take photo')],[1,t('Choose photo/file')]]));
   await open('insights',()=>page.getByRole('heading',{name:'Insights',exact:true}));
-  pics.push(await shot('Insights',page.getByRole('heading',{name:'Insights',exact:true}),[[1,page.locator('main select').first()],[2,page.locator('main select').nth(1)],[4,b('CSV')]]));
+  pics.push(await shot('Insights',page.getByRole('heading',{name:'Spent this month',exact:true}),[[1,page.getByRole('heading',{name:'Spent this month',exact:true})],[2,t('Filters')],[4,b('CSV')]]));
   await open('expenses',()=>b('New trip folder'));
   await b('New trip folder').click();await pause();
   pics.push(await shot('New trip folder',page.locator('input[aria-describedby="trip-name-count"]'),[[2,page.locator('input[aria-describedby="trip-name-count"]')],[2,label('Location')],[2,label('First day of travel')]]));
@@ -92,7 +95,8 @@ try{
   await page.getByRole('group',{name:'Training workshop',exact:true}).first().click();await pause();
   pics.push(await shot('Add expenses',b('Manual Entry'),[[1,b('Manual Entry')],[1,t('Take photo')],[1,t('Choose photo/file')]]));
   pics.push(await shot('Generate and archive',b('Generate report'),[[1,b('Generate report')],[3,t('Archive the trip')]]));
-  await open('expenses',()=>b('Filters'));
+  await open('expenses',()=>b('Analysis'));
+  await b('Analysis').click();
   await b('Filters').click();await pause();
   // The wrapping label also contains the select's option text, so an exact
   // accessible-name lookup is not reliable here. Locate the label's own span.
@@ -107,10 +111,14 @@ try{
   if(pics.length!==pages.length)throw new Error('Screenshot/page count mismatch');
   // More real screenshots for controls not visible in the primary walkthrough.
   const extra=[{title:'Expense Report: cost breakdown',body:'Choose Break down by to group expenses by category or another dimension. Tap a group to see the matching records. This is the dropdown described in step 2 of the expense analysis instructions.',pic:breakdownPic}];
-  await open('insights',()=>page.getByRole('heading',{name:'By category',exact:true}));
-  extra.push({title:'Insights: example spending chart',body:'Scroll down to see the actual chart for each category. The numbers are fictional demo purchases.',pic:await shot('Insights chart',page.getByRole('heading',{name:'By category',exact:true}),[[1,page.getByRole('heading',{name:'By category',exact:true})]])});
-  await open('expenses',()=>page.getByRole('heading',{name:'Expense intelligence',exact:true}));
-  extra.push({title:'Expense Report: example charts',body:'Scroll below Active trips and Past trips. These charts use the same expense filters.',pic:await shot('Expense intelligence',page.getByRole('heading',{name:'Expense intelligence',exact:true}),[[1,page.getByRole('heading',{name:'Expense intelligence',exact:true})]])});
+  await open('insights',()=>t('Filters'));
+  await t('Filters').click();
+  await page.locator('main .filters select').first().selectOption('30');
+  await t('Spending breakdowns').click();
+  extra.push({title:'Insights: example spending chart',body:'Open Spending breakdowns to view charts by category, item and store. The numbers are fictional demo purchases.',pic:await shot('Insights chart',page.getByRole('heading',{name:'By category',exact:true}),[[1,page.getByRole('heading',{name:'By category',exact:true})]])});
+  await open('expenses',()=>b('Analysis'));
+  await b('Analysis').click();
+  extra.push({title:'Expense Report: example charts',body:'Open Analysis and scroll down to Expense intelligence. These charts use the same expense filters.',pic:await shot('Expense intelligence',page.getByRole('heading',{name:'Expense intelligence',exact:true}),[[1,page.getByRole('heading',{name:'Expense intelligence',exact:true})]])});
   const doc=new jsPDF({unit:'pt',format:'letter',compress:true});
   doc.setProperties({title:'Shopping List | Illustrated User and Installation Guide',author:'Loye 10 Ventures'});
   const ink='#202B2B',teal='#08766D',muted='#485957',accent='#B74424',line='#CCD9D6';

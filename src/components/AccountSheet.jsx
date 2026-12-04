@@ -59,6 +59,15 @@ export default function AccountSheet({ onClose }) {
 
   const members = Object.entries(account?.members || {});
   const lookahead = account?.settings?.lookaheadDays ?? 10;
+  async function setFeatureVersion(key, value) {
+    const current = account?.settings?.[key] ?? (key === 'shoppingLayoutVersion' ? 2 : 1);
+    if (current === value) return;
+    const history = [...(account.settings?.versionHistory || []), { feature: key, from: current, to: value, at: Date.now(), by: user.uid }].slice(-30);
+    try {
+      await backend.updateAccount(account.id, { [`settings.${key}`]: value, 'settings.versionHistory': history });
+      showToast(value === 1 && key === 'shoppingLayoutVersion' ? 'Classic shopping layout restored.' : 'Page version updated for this list.');
+    } catch (e) { showToast('Could not change the page version. Try again.'); }
+  }
 
   return (
     <Sheet title="Accounts and people" onClose={onClose}>
@@ -139,6 +148,21 @@ export default function AccountSheet({ onClose }) {
             </select>
           </label>
         )}
+        {owner && <div className="card" style={{ background: 'var(--card)' }}>
+          <h3>Page versions for this list</h3>
+          <p className="small muted">Changes here affect this list only. You can switch back without losing shopping items.</p>
+          <label className="field"><span>Shopping layout</span>
+            <select className="input" value={account.settings?.shoppingLayoutVersion === 1 ? 1 : 2} onChange={(e) => setFeatureVersion('shoppingLayoutVersion', Number(e.target.value))}>
+              <option value={2}>Current: stores inside List</option><option value={1}>Classic: separate Trips page</option>
+            </select>
+          </label>
+          {account.type === 'household' && <label className="field"><span>Meal planning</span>
+            <select className="input" value={account.settings?.mealPlannerVersion === 0 ? 0 : 1} onChange={(e) => setFeatureVersion('mealPlannerVersion', Number(e.target.value))}>
+              <option value={1}>Current: weekly meal planning</option><option value={0}>Classic: hide meal planning</option>
+            </select>
+          </label>}
+          <p className="tiny muted">{(account.settings?.versionHistory || []).length} recorded version change{(account.settings?.versionHistory || []).length === 1 ? '' : 's'} for this list.</p>
+        </div>}
 
         {creating ? <CreateAccount onDone={(id) => { switchAccount(id); setCreating(false); onClose(); }} /> : (
           <div className="settings-list">

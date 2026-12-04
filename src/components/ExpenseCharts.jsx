@@ -54,7 +54,7 @@ function ComparisonChart({ title, groups, dimension, horizontal = true, onSelect
           tooltip: { callbacks: {
             title: (items) => items.length ? labelFor(visible[items[0].dataIndex]) : '',
             label: (c) => c.dataset.label + ': ' + fmtMoney(c.parsed[horizontal ? 'x' : 'y']),
-            afterBody: () => 'Select to filter all charts',
+            afterBody: () => 'Select to see the records',
           } },
         },
         scales: {
@@ -72,7 +72,7 @@ function ComparisonChart({ title, groups, dimension, horizontal = true, onSelect
       <div className="expense-chart-legend">{displayedSeries.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}</div>
       <div className={horizontal ? 'expense-chart-scroll' : 'expense-chart-trend-scroll'}>
         <div className="expense-chart-canvas" style={{ height, minWidth: horizontal ? 0 : Math.max(280, visible.length * 58) }}>
-          <canvas ref={ref} role="img" aria-label={title + ' in US dollars. Use View chart data for exact values and keyboard filters.'} />
+          <canvas ref={ref} role="img" aria-label={title + ' in US dollars. Use View chart data for exact values and keyboard access to records.'} />
         </div>
       </div>
       <div className="row expense-chart-controls">
@@ -81,7 +81,7 @@ function ComparisonChart({ title, groups, dimension, horizontal = true, onSelect
       </div>
       {showData && <div className="expense-chart-table">
         <table className="data"><thead><tr><th>{dimensionLabel(dimension)}</th>{displayedSeries.map((s) => <th key={s.key} className="num">{s.label}</th>)}</tr></thead>
-          <tbody>{visible.map((g, i) => <tr key={g.value}><td><button type="button" className="expense-chart-link" disabled={!g.value} aria-pressed={norm(filters[dimension]) === norm(g.value) && !!g.value} onClick={() => onSelect(dimension, g.value)}>{fullLabels[i]}</button></td>{displayedSeries.map((s) => <td key={s.key} className="num">{fmtMoney(g[s.key])}</td>)}</tr>)}</tbody>
+          <tbody>{visible.map((g, i) => <tr key={g.value}><td><button type="button" className="expense-chart-link" disabled={!g.value} onClick={() => onSelect(dimension, g.value)}>{fullLabels[i]}</button></td>{displayedSeries.map((s) => <td key={s.key} className="num">{fmtMoney(g[s.key])}</td>)}</tr>)}</tbody>
         </table>
       </div>}
     </>
@@ -92,7 +92,7 @@ function ChartCard({ title, description, children }) {
   return <article className="card expense-chart-card"><h3>{title}</h3><p className="small muted">{description}</p>{children}</article>;
 }
 
-export default function ExpenseCharts({ trips, expenses, filters, setFilters }) {
+export default function ExpenseCharts({ trips, expenses, filters, setFilters, onDrilldown }) {
   const [driver, setDriver] = useState('category');
   const [metric, setMetric] = useState('spent');
   const [compareBy, setCompareBy] = useState('tripId');
@@ -113,7 +113,10 @@ export default function ExpenseCharts({ trips, expenses, filters, setFilters }) 
   const topCategory = categories.find((g) => g.spent > 0);
   const topLocation = locations.find((g) => g.spent > 0);
   const activeFilters = Object.entries(filters).filter(([, v]) => !!v);
-  const onSelect = useMemo(() => (key, value) => setFilters((old) => ({ ...old, [key]: norm(old[key]) === norm(value) ? '' : value })), [setFilters]);
+  const onSelect = useMemo(() => (key, value) => {
+    const g = groupExpenseAnalysis(rows, key).find((item) => norm(item.value) === norm(value));
+    if (g) onDrilldown(key, value, g.label, rows);
+  }, [rows, onDrilldown]);
   const chartProps = { onSelect, filters };
   const selected = (key, value) => allRows.find((r) => norm(r[key]) === norm(value))?.tripName;
   return (
@@ -125,14 +128,14 @@ export default function ExpenseCharts({ trips, expenses, filters, setFilters }) 
           <button type="button" className="btn ghost" onClick={() => document.getElementById('expense-analysis')?.scrollIntoView({ block: 'start' })}>View analysis</button>
         </div>
         {activeFilters.length > 0 && <div className="analysis-chips">{activeFilters.map(([k, v]) => <button key={k} className="chip" type="button" onClick={() => onSelect(k, v)} aria-label={'Remove ' + k + ' filter'}>{k === 'from' ? 'From' : k === 'to' ? 'To' : dimensionLabel(k)}: {k === 'tripId' ? selected(k, v) || v : v} ×</button>)}<button className="chip" type="button" onClick={() => setFilters({})}>Clear all</button></div>}
-        <p className="tiny muted">{totals.count} expense records across {totals.tripCount} trips. Tap a chart bar to filter the entire analysis; tap it again or remove the filter to reset.</p>
+        <p className="tiny muted">{totals.count} expense records across {totals.tripCount} trips. Tap a chart bar to see the records behind it.</p>
       </div>
       {!rows.length ? <div className="card empty"><p>No expense records match this selection.</p></div> : <>
         <div className="expense-chart-highlights">
           <div className="card"><span className="small muted">Actual spending</span><strong>{fmtMoney(totals.spent)}</strong><small>All matching transactions</small></div>
           <div className="card"><span className="small muted">Total claim</span><strong>{fmtMoney(totals.totalClaim)}</strong><small>{fmtMoney(totals.perDiem)} per diem included</small></div>
-          <div className="card"><span className="small muted">Largest cost category</span><strong className="expense-chart-name">{topCategory?.label || 'None'}</strong><small>{fmtMoney(topCategory?.spent || 0)}</small></div>
-          <div className="card"><span className="small muted">Highest-spend location</span><strong className="expense-chart-name">{topLocation?.label || 'None'}</strong><small>{fmtMoney(topLocation?.spent || 0)}</small></div>
+          <div className="card"><span className="small muted">Largest cost category</span>{topCategory ? <button type="button" className="expense-chart-link" onClick={() => onSelect('category', topCategory.value)}>{topCategory.label}</button> : <strong className="expense-chart-name">None</strong>}<small>{fmtMoney(topCategory?.spent || 0)}</small></div>
+          <div className="card"><span className="small muted">Highest-spend location</span>{topLocation ? <button type="button" className="expense-chart-link" onClick={() => onSelect('location', topLocation.value)}>{topLocation.label}</button> : <strong className="expense-chart-name">None</strong>}<small>{fmtMoney(topLocation?.spent || 0)}</small></div>
         </div>
         <ChartCard title="Monthly spending and claims" description="See how recorded spending and reimbursement claims change across months with activity.">
           <ComparisonChart key="months" title="Monthly spending and claims" groups={months} dimension="month" horizontal={false} limit={120} {...chartProps} />

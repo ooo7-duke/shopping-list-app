@@ -11,7 +11,7 @@ import { CartIcon, TruckIcon } from './Icons.jsx';
 import { planTrips, carries, storeLabel, storeType, rememberStoreKinds, guessStoreType, COMMON_STORES } from '../lib/tripPlan.js';
 import FitText from './FitText.jsx';
 
-export default function TripsView() {
+export default function TripsView({ embedded = false }) {
   const { ctx, items, batches, predictions, account, role, showToast } = useApp();
   const [shopStore, setShopStore] = useState(null);
   const [editStores, setEditStores] = useState(false);
@@ -120,7 +120,7 @@ export default function TripsView() {
     <>
       <div className="section-h" style={{ marginTop: 4 }}>
         <div>
-          <h1>Trips and orders</h1>
+          {embedded ? <h2>Shop by store</h2> : <h1>Trips and orders</h1>}
           <p className="small muted">Your list grouped into store runs, with items due soon that you can pick up on the same trip.</p>
         </div>
       </div>
