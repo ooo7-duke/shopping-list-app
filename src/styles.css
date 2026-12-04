@@ -819,6 +819,10 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .analysis-record { display: flex; align-items: flex-start; gap: 8px; text-align: left; color: inherit; background: var(--card); font: inherit; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
 .analysis-record .grow { overflow-wrap: anywhere; }
 .analysis-record-value { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; flex: 0 0 auto; max-width: 40%; overflow-wrap: anywhere; }
+.expense-evidence { margin-top: 14px; display: grid; gap: 8px; overflow-wrap: anywhere; }
+.expense-evidence h3 { margin: 0; }
+.expense-evidence-photo { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+.xtable .expense-chart-link { min-height: 44px; display: inline-flex; align-items: center; }
 
 /* Expense intelligence: readable on mobile, comparable across cards, and consistent with the app theme. */
 .expense-charts { display: grid; gap: 12px; margin-top: 20px; }

@@ -71,6 +71,15 @@ async function readMessage(id, token, travel) {
   return gmailMessage(raw, files);
 }
 
+// Older saved expenses have an email ID but no saved copy of the message.
+// Fetching one message by ID is read-only and does not mark it as read.
+export async function getPersonalGmailMessage(emailId) {
+  if (!/^gmail:[a-zA-Z0-9_-]+$/.test(emailId || '')) throw new Error('No Gmail message ID is available.');
+  const token = await backend.gmailAccessToken();
+  const raw = await getJson(`${API}/${encodeURIComponent(emailId.slice(6))}?format=full`, token);
+  return gmailMessage(raw);
+}
+
 export async function scanPersonalGmail(travel = false) {
   if (DEMO_MODE) return [];
   const token = await backend.gmailAccessToken();
