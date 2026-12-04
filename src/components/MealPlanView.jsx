@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { addEntries, rememberNamedStores, saveMealPlan, saveCustomMeal } from '../data/actions.js';
 import Sheet from './Sheet.jsx';
 import { can } from '../lib/config.js';
-import { CUISINES, DINNERS, LUNCHES, LOW_CARB_DINNERS, LOW_CARB_LUNCHES, findRecipe, ingredientShop, mealDays, suggestedMeals, weekKey } from '../lib/mealRecipes.js';
+import { CUISINES, DINNERS, LUNCHES, LOW_CARB_DINNERS, LOW_CARB_LUNCHES, rotateMealChoices, findRecipe, ingredientShop, mealDays, suggestedMeals, weekKey } from '../lib/mealRecipes.js';
 
 const dayLabel = (date) => date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 
@@ -75,7 +75,7 @@ function CustomMealSheet({ date, type, meal, hadIngredients, onSave, onClose }) 
   </Sheet>;
 }
 
-export default function MealPlanView() {
+export default function MealPlanView({ mealType, mealDay, onChooseType, onChooseDay, onWeek }) {
   const { ctx, account, role, showToast } = useApp();
   const key = weekKey();
   const proposed = suggestedMeals();
@@ -87,15 +87,12 @@ export default function MealPlanView() {
   const editor = can(role, 'edit');
   const days = mealDays();
   const todayIndex = (new Date().getDay() + 6) % 7;
-  const [mealType, setMealType] = useState('dinner');
-  const [dinnerDay, setDinnerDay] = useState(todayIndex);
-  const [lunchDay, setLunchDay] = useState(todayIndex < 5 ? todayIndex : null);
-  const [weekOpen, setWeekOpen] = useState(false);
-  const [editingMeal, setEditingMeal] = useState(false);
-  const isDinner = mealType === 'dinner';
+  const [editingMeal, setEditingMeal] = useState('');
+  useEffect(() => setEditingMeal(''), [mealType, mealDay]);
+  const isDinner = mealType !== 'lunch';
   const mealName = isDinner ? 'dinner' : 'lunch';
   const customMeals = account.settings?.[isDinner ? 'customDinners' : 'schoolLunches']?.[key];
-  const selectedDay = isDinner ? dinnerDay : lunchDay;
+  const selectedDay = /^[0-6]$/.test(mealDay) && Number(mealDay) < (isDinner ? 7 : 5) ? Number(mealDay) : null;
   const dateChoices = isDinner ? days : days.slice(0, 5);
   const choices = isDinner ? DINNERS : LUNCHES;
   const lowerChoices = isDinner ? LOW_CARB_DINNERS : LOW_CARB_LUNCHES;
@@ -110,19 +107,6 @@ export default function MealPlanView() {
     const lower = findRecipe(current.accepted[lowerSlot] || current.selections[lowerSlot]) || findRecipe(lowerDefault);
     const custom = customMeals?.[slot];
     return { slot, lowerSlot, regular, lower, custom, sharedMain: companion?.[0] === lower.id ? companion[1] : '' };
-  }
-
-  function chooseType(type) {
-    setEditingMeal(false);
-    setMealType(type);
-    setWeekOpen(false);
-  }
-
-  function chooseDay(day) {
-    setEditingMeal(false);
-    if (isDinner) setDinnerDay(day);
-    else setLunchDay(day);
-    setWeekOpen(false);
   }
 
   async function persist(next) {
@@ -159,31 +143,31 @@ export default function MealPlanView() {
     finally { setBusy(''); }
   }
   const selected = selectedDay === null ? null : mealFor(selectedDay);
-  const showWeek = weekOpen || selectedDay === null;
+  const showWeek = selectedDay === null;
   const title = selectedDay === todayIndex ? 'Today' : (selectedDay === null ? '' : dayLabel(days[selectedDay]));
   const renderRecipe = (slot, recipe, options, pairedSlot, pairedRecipe) => (
     <RecipeCard key={`${key}-${slot}-${recipe.id}`} slot={slot} title={dayLabel(days[selectedDay])} recipe={recipe}
-      choices={options} accepted={current.accepted[slot] === recipe.id} busy={busy === slot} editor={editor}
+      choices={rotateMealChoices(options, key)} accepted={current.accepted[slot] === recipe.id} busy={busy === slot} editor={editor}
       onSwap={swap} onAccept={() => accept(slot, recipe, pairedSlot, pairedRecipe)} />
   );
 
   return <div className="stack meal-plan">
     <h2>Meal planning</h2>
     <div className="seg seg-fill" role="group" aria-label="Meal type">
-      <button type="button" aria-pressed={isDinner} onClick={() => chooseType('dinner')}>Dinner</button>
-      <button type="button" aria-pressed={!isDinner} onClick={() => chooseType('lunch')}>School lunches</button>
+      <button type="button" aria-pressed={isDinner} onClick={() => onChooseType('dinner')}>Dinner</button>
+      <button type="button" aria-pressed={!isDinner} onClick={() => onChooseType('lunch')}>School lunches</button>
     </div>
     <div className="row meal-toolbar">
       <h3>{showWeek ? 'This week' : title}</h3>
-      {selectedDay !== null && <button type="button" className="btn" aria-expanded={showWeek} onClick={() => setWeekOpen(!weekOpen)}>
-        {showWeek ? 'Back to meal' : 'Week view'}
+      {selectedDay !== null && <button type="button" className="btn" aria-expanded={showWeek} onClick={onWeek}>
+        Week view
       </button>}
     </div>
     {showWeek ? (
       <ul className="meal-week list">
         {dateChoices.map((date, i) => {
           const meal = mealFor(i);
-          return <li key={i}><button type="button" className="meal-week-day" onClick={() => chooseDay(i)}>
+          return <li key={i}><button type="button" className="meal-week-day" onClick={() => onChooseDay(i)}>
             <span><strong>{i === todayIndex ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'long' })}</strong><small>{date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</small></span>
             <span>{meal.custom ? meal.custom.name : meal.regular.name}<small>{meal.custom ? `Your ${mealName}` : `Lower carb · ${meal.lower.name}`}</small></span>
             <span aria-hidden="true">›</span>
@@ -192,7 +176,7 @@ export default function MealPlanView() {
       </ul>
     ) : (
       <>
-        {editor && <button type="button" className="btn" onClick={() => setEditingMeal(true)}>{selected.custom ? `Edit your ${mealName}` : `Add your own ${mealName}`}</button>}
+        {editor && <button type="button" className="btn" onClick={() => setEditingMeal(selected.slot)}>{selected.custom ? `Edit your ${mealName}` : `Add your own ${mealName}`}</button>}
         {selected.custom ? (
           <article className="card custom-meal">
             <div className="small muted">Your {mealName}</div>
@@ -212,11 +196,11 @@ export default function MealPlanView() {
       </>
     )}
     {!isDinner && <p className="small muted">Pack perishable foods in an insulated lunch bag with two cold sources.</p>}
-    {editingMeal && selected && <CustomMealSheet date={days[selectedDay]} type={mealName}
+    {editingMeal && selected?.slot === editingMeal && <CustomMealSheet date={days[selectedDay]} type={mealName}
       meal={selected.custom} hadIngredients={!!current.accepted[selected.slot]}
-      onClose={() => setEditingMeal(false)} onSave={async (value) => {
+      onClose={() => setEditingMeal('')} onSave={async (value) => {
         await saveCustomMeal(ctx, key, selected.slot, value);
-        setEditingMeal(false);
+        setEditingMeal('');
         showToast(value ? `Your ${mealName} is saved.` : `Suggested ${mealName} restored.`);
       }} />}
   </div>;
