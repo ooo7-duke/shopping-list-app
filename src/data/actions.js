@@ -3,6 +3,7 @@
 import { normalizeName } from '../lib/parse.js';
 import { guessCategory, HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
 import { DAY } from '../lib/predict.js';
+import { toInputDate } from '../lib/format.js';
 import { fetchQuotes, hasPriceProvider, mergeQuotes } from '../lib/prices.js';
 import { paidWithId } from '../lib/expenses.js';
 import { priorityForEntry, priorityPatch, itemPriority } from '../lib/priority.js';
@@ -243,48 +244,105 @@ export function estimate(items) {
   return Math.round(items.reduce((s, it) => s + (Number(it.lastPrice) || 0) * (Number(it.qty) || 1), 0) * 100) / 100;
 }
 
-// Receipt save: one purchase per accepted line, items created or updated, list items checked off.
-export async function saveReceipt(ctx, receipt, lines) {
+export function receiptCheckCandidates(purchases, date) {
+  if (!date) return [];
+  const day = toInputDate(date);
+  return purchases.filter((p) => p.source === 'check' && !p.receiptId && p.purchasedAt && toInputDate(p.purchasedAt) === day);
+}
+
+// Saving a receipt records each line once. Only a current purchase reduces a pending quantity.
+export async function saveReceipt(ctx, receipt, lines, purchases = []) {
   const { backend, accountId, user, items, account } = ctx;
   const cats = account?.categories || HOUSEHOLD_CATEGORIES;
-  const date = receipt.date || Date.now();
+  const date = receipt.date;
+  if (!Number.isFinite(date) || date <= 0 || toInputDate(date) > toInputDate()) throw new Error('Enter the date printed on the receipt.');
+  const day = toInputDate(date);
   const rid = receipt.id || backend.newId(accountId, 'receipts');
   const ops = [];
+  const pending = new Map();
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const checks = new Map(receiptCheckCandidates(purchases, date).map((purchase) => [purchase.id, purchase]));
+  const linkedIds = new Set();
   let matched = 0;
-  for (const ln of lines) {
-    if (ln.skip) continue;
-    let item = ln.itemId ? items.find((i) => i.id === ln.itemId) : null;
-    const qty = Number(ln.quantity) || 1;
-    const unitPrice = ln.unitPrice != null ? Number(ln.unitPrice) : ln.lineTotal != null ? Math.round((Number(ln.lineTotal) / qty) * 100) / 100 : null;
-    if (!item) {
-      const id = backend.newId(accountId, 'items');
-      const name = ln.newName || ln.name || ln.rawText;
-      item = { id, name, category: ln.category && cats.includes(ln.category) ? ln.category : guessCategory(name, cats), store: receipt.store || '', qty: 1, unit: '', cadence: { mode: 'auto' } };
-      ops.push({ type: 'set', coll: 'items', id, data: { ...item, id: undefined, status: 'stocked', addedAt: Date.now(), addedBy: user.uid, addedByName: user.name, lastPrice: unitPrice, lastPurchasedAt: date, lastQty: qty, lastStore: receipt.store || '' } });
-    } else {
-      matched++;
-      const keep = item.status === 'ordered' && item.batchId; // an online order arriving via its receipt
-      const newer = date >= (item.lastPurchasedAt || 0);
-      ops.push({ type: 'update', coll: 'items', id: item.id, data: clean({ lastPrice: newer ? unitPrice ?? item.lastPrice ?? null : item.lastPrice ?? null, lastPurchasedAt: Math.max(item.lastPurchasedAt || 0, date), ...(newer ? { lastQty: qty, lastStore: receipt.store || item.store || '' } : {}), status: keep || isOnList(item) || item.status === 'snoozed' ? 'stocked' : item.status, batchId: null, priority: null, urgent: false, needBy: null }) });
+  for (const line of lines) {
+    if (line.skip) continue;
+    const original = byId.get(line.itemId);
+    const linked = line.purchaseId ? checks.get(line.purchaseId) : null;
+    if (line.purchaseId && (!linked || linked.itemId !== original?.id || linkedIds.has(linked.id))) {
+      throw new Error('A purchase match changed. Review the receipt and try again.');
     }
-    ops.push({
-      type: 'set', coll: 'purchases', id: backend.newId(accountId, 'purchases'),
-      data: clean({ itemId: item.id, name: item.name, category: item.category || 'Other', store: receipt.store || item.store || '', qty, unit: item.unit || '', unitPrice, total: ln.lineTotal != null ? Number(ln.lineTotal) : unitPrice != null ? Math.round(unitPrice * qty * 100) / 100 : null, purchasedAt: date, purchasedBy: user.uid, purchasedByName: user.name, source: 'receipt', receiptId: rid, rawText: ln.rawText || '' }),
+    const numericQty = Number(line.quantity);
+    const qty = Number.isFinite(numericQty) && numericQty !== 0 ? numericQty : 1;
+    const unitPrice = line.unitPrice != null ? Number(line.unitPrice) : line.lineTotal != null ? Math.round((Number(line.lineTotal) / qty) * 100) / 100 : null;
+    let item = original;
+    const store = receipt.store || linked?.store || original?.store || '';
+    const purchasedAt = linked?.purchasedAt || date;
+
+    if (item) {
+      matched++;
+      item = { ...original, ...pending.get(original.id) };
+      const patch = {};
+      if (purchasedAt >= (item.lastPurchasedAt || 0)) {
+        patch.lastPurchasedAt = purchasedAt;
+        patch.lastQty = qty;
+        patch.lastStore = store;
+        if (unitPrice != null) patch.lastPrice = unitPrice;
+      }
+      const canFulfill = !linked && qty > 0 && (isOnList(item) || item.status === 'snoozed')
+        && (!item.addedAt || day >= toInputDate(item.addedAt));
+      if (canFulfill) {
+        const remaining = Number(((Number(item.qty) || 1) - qty).toFixed(6));
+        if (remaining > 0) patch.qty = remaining;
+        else Object.assign(patch, { status: 'stocked', batchId: null, snoozeUntil: null, removedAt: null, ...priorityPatch('') });
+      }
+      if (Object.keys(patch).length) pending.set(original.id, { ...pending.get(original.id), ...patch });
+    } else {
+      const id = backend.newId(accountId, 'items');
+      const name = line.newName || line.name || line.rawText;
+      item = { id, name, category: line.category && cats.includes(line.category) ? line.category : guessCategory(name, cats), store, qty: 1, unit: '', cadence: { mode: 'auto' } };
+      ops.push({ type: 'set', coll: 'items', id, data: clean({ ...item, id: undefined, status: 'stocked', addedAt: Date.now(), addedBy: user.uid, addedByName: user.name, lastPrice: unitPrice, lastPurchasedAt: date, lastQty: qty, lastStore: store }) });
+    }
+
+    const purchase = clean({
+      itemId: item.id, name: item.name, category: item.category || 'Other', store, qty, unit: item.unit || '',
+      unitPrice, total: line.lineTotal != null ? Number(line.lineTotal) : unitPrice != null ? Math.round(unitPrice * qty * 100) / 100 : null,
+      purchasedAt, purchasedBy: linked?.purchasedBy || user.uid, purchasedByName: linked?.purchasedByName || user.name,
+      source: 'receipt', receiptId: rid, rawText: line.rawText || '',
     });
+    if (linked) {
+      const { id, ...before } = linked;
+      linkedIds.add(id);
+      ops.push({ type: 'update', coll: 'purchases', id, expected: { source: 'check', receiptId: null, itemId: item.id, purchasedAt: linked.purchasedAt, qty: linked.qty }, data: { ...purchase, checkBeforeReceipt: clean(before) } });
+    } else {
+      ops.push({ type: 'set', coll: 'purchases', id: backend.newId(accountId, 'purchases'), data: purchase });
+    }
   }
+
+  for (const [id, patch] of pending) {
+    const item = byId.get(id);
+    const expected = Object.fromEntries(['status', 'qty', 'addedAt', 'lastPurchasedAt', 'lastPrice', 'priority', 'urgent', 'needBy', 'batchId', 'snoozeUntil', 'removedAt'].map((key) => [key, item[key] ?? null]));
+    ops.push({ type: 'update', coll: 'items', id, expected, data: patch });
+  }
+
   ops.push({
-    type: 'set', coll: 'receipts', id: rid,
+    type: 'set', coll: 'receipts', id: rid, expected: null,
     data: clean({ store: receipt.store || '', date, total: receipt.total != null ? Number(receipt.total) : null, tax: receipt.tax ?? null, lineCount: lines.filter((l) => !l.skip).length, matched, uploadedBy: user.uid, uploadedByName: user.name, createdAt: Date.now(), hasImage: !!receipt.image, qrText: receipt.qrText || null, qrUrl: receipt.qrUrl || null, source: receipt.source || null, emailId: receipt.emailId || null, orderId: receipt.orderId || null }),
   });
   if (receipt.image) ops.push({ type: 'set', coll: 'receiptImages', id: rid, data: { dataUrl: receipt.image } });
-  // Strip undefined ids from item docs.
-  await backend.commit(accountId, ops.map((o) => (o.data ? { ...o, data: clean(o.data) } : o)));
+  await backend.commit(accountId, ops);
   return rid;
+}
+
+function removeReceiptLine(purchase) {
+  if (purchase.checkBeforeReceipt) {
+    return { type: 'set', coll: 'purchases', id: purchase.id, data: purchase.checkBeforeReceipt };
+  }
+  return { type: 'remove', coll: 'purchases', id: purchase.id };
 }
 
 export async function deleteReceipt(ctx, receipt, purchases) {
   const ops = [{ type: 'remove', coll: 'receipts', id: receipt.id }, { type: 'remove', coll: 'receiptImages', id: receipt.id }];
-  for (const p of purchases.filter((x) => x.receiptId === receipt.id)) ops.push({ type: 'remove', coll: 'purchases', id: p.id });
+  for (const p of purchases.filter((x) => x.receiptId === receipt.id)) ops.push(removeReceiptLine(p));
   await ctx.backend.commit(ctx.accountId, ops);
 }
 
@@ -302,7 +360,7 @@ export async function deleteReceipts(ctx, receipts, purchases) {
   const lines = purchases.filter((p) => ids.has(p.receiptId));
   const ops = [];
   for (const r of receipts) ops.push({ type: 'remove', coll: 'receipts', id: r.id }, { type: 'remove', coll: 'receiptImages', id: r.id });
-  for (const p of lines) ops.push({ type: 'remove', coll: 'purchases', id: p.id });
+  for (const p of lines) ops.push(removeReceiptLine(p));
   await backend.commit(accountId, ops);
   return async () => {
     for (const ph of photos) await backend.commit(accountId, [{ type: 'set', coll: 'receiptImages', id: ph.id, data: ph.data }]);

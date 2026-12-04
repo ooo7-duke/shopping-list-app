@@ -142,6 +142,13 @@ export async function remove(accountId, coll, id) {
 export async function commit(accountId, ops) {
   const d = state.data[accountId];
   for (const op of ops) {
+    if (op.expected === undefined) continue;
+    const before = d[op.coll][op.id];
+    const matches = op.expected === null ? !before : before && Object.entries(op.expected)
+      .every(([key, value]) => (before[key] ?? null) === (value ?? null));
+    if (!matches) throw new Error('The list or purchase history changed. Review the receipt and try again.');
+  }
+  for (const op of ops) {
     const id = op.id || uid();
     if (op.type === 'remove') delete d[op.coll][id];
     else if (op.type === 'update') d[op.coll][id] = { ...d[op.coll][id], ...op.data };

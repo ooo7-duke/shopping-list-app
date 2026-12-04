@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, addDoc, updateDoc, deleteDoc, getDoc, onSnapshot, query, where,
-  orderBy, limit, writeBatch, deleteField, arrayUnion, getDocs,
+  orderBy, limit, writeBatch, runTransaction, deleteField, arrayUnion, getDocs,
 } from 'firebase/firestore';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { firebaseConfig, RECAPTCHA_SITE_KEY } from '../lib/config.js';
@@ -141,8 +141,27 @@ export const update = (accountId, coll, id, patch) => updateDoc(doc(db, 'account
 export const remove = (accountId, coll, id) => deleteDoc(doc(db, 'accounts', accountId, coll, id));
 export const newId = (accountId, coll) => doc(collection(db, 'accounts', accountId, coll)).id;
 
-// ops: [{ type: 'set'|'update'|'remove', coll, id, data }]
+// expected is optional. A null expectation means the document must not exist yet.
 export async function commit(accountId, ops) {
+  const guarded = ops.filter((op) => op.expected !== undefined);
+  if (guarded.length) {
+    if (ops.length > 450) throw new Error('This receipt has too many lines to save at once.');
+    const refFor = (op) => doc(db, 'accounts', accountId, op.coll, op.id);
+    return runTransaction(db, async (transaction) => {
+      const snapshots = await Promise.all(guarded.map((op) => transaction.get(refFor(op))));
+      guarded.forEach((op, i) => {
+        const before = snapshots[i].data();
+        const matches = op.expected === null ? !before : before && Object.entries(op.expected)
+          .every(([key, value]) => (before[key] ?? null) === (value ?? null));
+        if (!matches) throw new Error('The list or purchase history changed. Review the receipt and try again.');
+      });
+      for (const op of ops) {
+        if (op.type === 'remove') transaction.delete(refFor(op));
+        else if (op.type === 'update') transaction.update(refFor(op), op.data);
+        else transaction.set(refFor(op), op.data);
+      }
+    });
+  }
   for (let i = 0; i < ops.length; i += 450) {
     const b = writeBatch(db);
     for (const op of ops.slice(i, i + 450)) {

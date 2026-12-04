@@ -147,7 +147,7 @@
       ],
       [
         "Check the information",
-        "Wait for the receipt reader, then review the store, date, total, items, quantities and prices. Correct any mistakes."
+        "Check the date, items and quantities. If a line was already marked bought, confirm the existing purchase so it counts once."
       ],
       [
         "Save the receipt",
@@ -158,7 +158,7 @@
         "Scroll to Past receipts and tap a receipt to view its details. For forwarded email receipts, use Include only for receipts you want to record."
       ]
     ],
-    "tip": "Use Expense Report instead of Receipts for business travel expenses. Check for duplicates before saving."
+    "tip": "A receipt for part of the requested quantity leaves the rest on List. Receipts dated before an item was added only update purchase history for that item."
   },
   {
     "title": "Insights: understand spending",

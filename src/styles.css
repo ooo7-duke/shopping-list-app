@@ -291,6 +291,7 @@ label.btn.is-disabled { opacity: 0.55; cursor: progress; pointer-events: none; }
 .rline .controls { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 76px 96px; gap: 8px; }
 .rline .controls .ctl { display: block; min-width: 0; }
 .rline .controls .ctl-label { display: none; }
+.receipt-purchase-choice { grid-column: 1 / -1; min-width: 0; }
 /* On a phone the match picker gets its own full-width line, with Qty and Line total under it. */
 @media (max-width: 520px) {
   .rhead { display: none; }
