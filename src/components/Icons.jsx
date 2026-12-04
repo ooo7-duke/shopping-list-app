@@ -11,6 +11,8 @@ export const MicIcon = I(<><rect x="9" y="3" width="6" height="11" rx="3" /><pat
 export const PlusIcon = I(<path d="M12 5v14M5 12h14" />);
 export const MenuIcon = I(<path d="M4 5h16M4 10h16M4 15h16M4 20h16" />);
 export const ChevronDown = I(<path d="M6 9l6 6 6-6" />);
+export const ArrowLeftIcon = I(<path d="M19 12H5m7 7-7-7 7-7" />);
+export const ArrowRightIcon = I(<path d="M5 12h14m-7-7 7 7-7 7" />);
 export const ClockIcon = I(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>);
 export const TrashIcon = I(<><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></>);
 export const CameraIcon = I(<><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>);

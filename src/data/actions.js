@@ -30,6 +30,13 @@ export async function saveMealPlan(ctx, plan) {
   await ctx.backend.updateAccount(ctx.account.id, { 'settings.mealPlan': plan });
 }
 
+export async function saveCustomMeal(ctx, week, slot, meal) {
+  const field = slot.startsWith('d') ? 'customDinners' : 'schoolLunches';
+  const value = meal ? { name: meal.name.trim().slice(0, 80), note: (meal.note || '').trim().slice(0, 240) } : null;
+  if (value && !value.name) throw new Error('Enter a meal name.');
+  await ctx.backend.updateAccount(ctx.account.id, { [`settings.${field}.${week}.${slot}`]: value });
+}
+
 export function findItem(items, name) {
   const key = normalizeName(name);
   return items.find((it) => normalizeName(it.name) === key);

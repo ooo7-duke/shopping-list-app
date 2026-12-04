@@ -83,7 +83,9 @@ try{
   await page.locator('#store-runs summary').click();await pause();
   pics.push(await shot('Shop by store',page.getByRole('heading',{name:'Shop by store'}),[[1,page.getByRole('heading',{name:'Shop by store'})]]));
   await open('meals',()=>page.getByRole('heading',{name:'Meal planning',exact:true}));
-  pics.push(await shot('Meal planning',b('Week view'),[[1,b('School lunches')],[1,b('Week view')],[4,b('Add ingredients to List')]]));
+  await b('School lunches').click();
+  if (await page.locator('.meal-week-day').first().isVisible()) await page.locator('.meal-week-day').first().click();
+  pics.push(await shot('School lunches',b('Add your own lunch'),[[1,b('School lunches')],[1,b('Week view')],[2,b('Add your own lunch')],[4,b('Add ingredients to List')]]));
   await open('receipts',()=>page.getByRole('heading',{name:'Receipts',exact:true}));
   pics.push(await shot('Receipts',t('Take photo'),[[1,t('Take photo')],[1,t('Choose photo/file')]]));
   await open('insights',()=>page.getByRole('heading',{name:'Insights',exact:true}));

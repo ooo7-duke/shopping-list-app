@@ -61,28 +61,65 @@ export const DINNERS = [
     ['Coat chicken with seasoning, yogurt and lemon.', 'Roast or air-fry until cooked through.', 'Slice into pitas with cucumber and yogurt sauce.']),
 ];
 
+const lunch = (format, ...args) => ({ ...recipe(...args), format });
+
 export const LUNCHES = [
-  recipe('turkeywrap', 'Turkey and cheese wrap', 'American', 10, 'Turkey and cheese sandwich.jpg',
-    'https://weelicious.com/10-best-back-to-school-sandwich-recipes/',
-    [ing('Flour tortillas', 1, 'pack'), ing('Turkey slices', 1, 'pack'), ing('Cheddar slices', 1, 'pack'), ing('Romaine lettuce', 1, 'head')],
-    ['Layer turkey, cheese and lettuce in a tortilla.', 'Roll tightly and cut into halves.', 'Pack with fruit and a cold pack.']),
-  recipe('chickenpinwheel', 'Chicken ranch pinwheels', 'American', 12, 'Turkey and cheese sandwich.jpg',
-    'https://weelicious.com/10-best-back-to-school-sandwich-recipes/',
-    [ing('Flour tortillas', 1, 'pack'), ing('Cooked chicken', 1, 'lb'), ing('Cream cheese', 1, 'tub'), ing('Ranch dressing', 1, 'bottle')],
-    ['Spread a thin layer of cream cheese and ranch on tortillas.', 'Add shredded cooked chicken, roll and slice.', 'Chill in the lunchbox with a cold pack.']),
-  recipe('panini', 'Ham and cheese mini panini', 'American', 15, 'Turkey and cheese sandwich.jpg',
-    'https://weelicious.com/10-best-back-to-school-sandwich-recipes/',
-    [ing('Sandwich bread', 1, 'loaf'), ing('Ham slices', 1, 'pack'), ing('Cheddar slices', 1, 'pack')],
-    ['Layer ham and cheese between bread.', 'Toast in a skillet or panini press.', 'Cool fully before packing with a cold pack.']),
-  recipe('pizzapinwheel', 'Pizza pinwheels', 'American', 12, 'Cheese quesadilla.jpg',
-    'https://weelicious.com/10-best-back-to-school-sandwich-recipes/',
-    [ing('Flour tortillas', 1, 'pack'), ing('Pizza sauce', 1, 'jar'), ing('Shredded mozzarella', 1, 'bag'), ing('Turkey pepperoni', 1, 'pack')],
-    ['Spread pizza sauce thinly on tortillas.', 'Add cheese and turkey pepperoni, then roll and slice.', 'Pack cold with fruit and a cold pack.']),
-  recipe('tuna', 'Crunchy tuna wrap', 'American', 15, 'Turkey and cheese sandwich.jpg',
-    'https://www.budgetbytes.com/tuna-wrap/',
-    [ing('Canned tuna', 2, 'can'), ing('Flour tortillas', 1, 'pack'), ing('Mayonnaise', 1, 'jar'), ing('Romaine lettuce', 1, 'head'), ing('Cucumber', 1)],
-    ['Mix drained tuna with a little mayo.', 'Add lettuce and cucumber to a tortilla, then the tuna.', 'Roll and keep chilled until lunch.']),
+  lunch('sandwich', 'cranberrycroissant', 'Cranberry chicken salad croissant', 'American', 12,
+    'Chicken salad croissant at Collage Catering (4670091146).jpg',
+    'https://www.budgetbytes.com/chicken-salad-traditional/',
+    [ing('Mini croissants', 1, 'pack'), ing('Cooked chicken', 1, 'lb'), ing('Dried cranberries', 1, 'bag'), ing('Celery', 1, 'bunch'), ing('Greek yogurt', 1, 'tub')],
+    ['Toss chopped cooked chicken with a spoon of Greek yogurt, sliced celery, and a few dried cranberries.', 'Fill a mini croissant. Pack extra celery sticks for crunch.']),
+  lunch('sandwich', 'caesarwrap', 'Crunchy chicken Caesar wrap', 'American', 10,
+    'Wegmans Chicken Caesar Wheat Wrap.jpeg',
+    'https://www.budgetbytes.com/chicken-caesar-wrap/',
+    [ing('Flour tortillas', 1, 'pack'), ing('Cooked chicken', 1, 'lb'), ing('Romaine lettuce', 1, 'head'), ing('Parmesan', 1, 'pack'), ing('Caesar dressing', 1, 'bottle')],
+    ['Toss dry chopped romaine and cooked chicken with a little dressing and Parmesan.', 'Roll it up in a tortilla, then cut it in half.']),
+  lunch('pasta', 'capresepasta', 'Tomato and mozzarella pasta salad', 'Mediterranean', 10,
+    'Pasta salad with cherry tomatoes.jpg',
+    'https://www.budgetbytes.com/tomato-mozzarella-pasta-salad/',
+    [ing('Bow tie pasta', 1, 'box'), ing('Cherry tomatoes', 1, 'pint'), ing('Mozzarella pearls', 1, 'pack'), ing('Cooked chicken', 1, 'lb'), ing('Italian dressing', 1, 'bottle')],
+    ['Cook and chill the bow tie pasta the night before.', 'In the morning, toss it with halved tomatoes, mozzarella, cooked chicken, and a splash of dressing.'],
+    'The morning time assumes the pasta and chicken are ready.'),
+  lunch('pasta', 'sesamenoodles', 'Sesame chicken noodle cups', 'American', 12,
+    'Cold Sesame Noodles, shredded chicken, pickled cucumbers, crispy garlic, crushed peanuts, scallions, sesame dressing, chicken broth, yu choy (31967905702).jpg',
+    'https://www.budgetbytes.com/cold-peanut-noodle-salad/',
+    [ing('Spaghetti', 1, 'box'), ing('Cooked chicken', 1, 'lb'), ing('Cucumber', 1), ing('Carrots', 1, 'bag'), ing('Soy sauce', 1, 'bottle'), ing('Sesame oil', 1, 'bottle'), ing('Lime', 1)],
+    ['Cook and chill the spaghetti the night before.', 'Toss cold noodles with cooked chicken, cucumber strips, grated carrot, and a little soy sauce, sesame oil, and lime.'],
+    'This version uses a sesame and lime dressing. The linked recipe and photo show peanut versions.'),
+  lunch('snack box', 'crackerstacks', 'Build your own cheddar cracker stacks', 'American', 8,
+    'Lock & Lock bento lunch with puzzle cheese and crackers, salami and grapes (8614512841).jpg',
+    'https://www.budgetbytes.com/the-cheese-board-lunch-box/',
+    [ing('Whole grain crackers', 1, 'box'), ing('Cheddar slices', 1, 'pack'), ing('Salami slices', 1, 'pack'), ing('Grapes', 1, 'bag'), ing('Snap peas', 1, 'bag')],
+    ['Cut cheddar into squares or use a small cookie cutter.', 'Pack salami, grapes, and snap peas in compartments. Keep crackers in their own dry pocket so the kids can stack them at lunch.']),
+  lunch('snack box', 'hummusdunkers', 'Rainbow hummus dunker box', 'Mediterranean', 10,
+    'Vegetables and Hummus (7271118362).jpg',
+    'https://www.budgetbytes.com/the-hummus-lunch-box/',
+    [ing('Hummus', 1, 'tub'), ing('Pita bread', 1, 'pack'), ing('Baby carrots', 1, 'bag'), ing('Mini sweet peppers', 1, 'bag'), ing('Cucumber', 1)],
+    ['Spoon hummus into a small sealed cup.', 'Slice pita into triangles and pack it with orange carrots, red pepper strips, and green cucumber sticks for dipping.']),
+  lunch('bowl', 'tacocrunch', 'Black bean and corn taco crunch bowl', 'American', 10,
+    'Corn and black bean salad.jpg',
+    'https://www.budgetbytes.com/cowboy-caviar/',
+    [ing('Canned black beans', 1, 'can'), ing('Canned corn', 1, 'can'), ing('Red bell pepper', 1), ing('Lime', 1), ing('Shredded cheddar', 1, 'bag'), ing('Tortilla chips', 1, 'bag')],
+    ['Drain and rinse the beans and corn. Toss with diced bell pepper, lime juice, and a pinch of salt.', 'Top with a little cheddar and pack tortilla chips separately for scooping.']),
+  lunch('bowl', 'greekchickpeas', 'Greek chickpea crunch bowl', 'Mediterranean', 10,
+    'Colorful healthy Chickpea Salad.jpg',
+    'https://www.budgetbytes.com/chimichurri-chickpea-salad/',
+    [ing('Canned chickpeas', 1, 'can'), ing('Cucumber', 1), ing('Cherry tomatoes', 1, 'pint'), ing('Feta', 1, 'pack'), ing('Lemon', 1), ing('Pita bread', 1, 'pack')],
+    ['Toss rinsed chickpeas with cucumber, halved tomatoes, feta, and a squeeze of lemon.', 'Pack pita triangles separately. Skip onions or spicy dressing for a milder bowl.']),
+  lunch('breakfast', 'berrycrunch', 'Berry crumble yogurt cup and egg', 'American', 8,
+    'Yogurt parfait with granola and blueberries in shot glasses with silverware spoons (17098581522).jpg',
+    'https://weelicious.com/top-10-snacks/',
+    [ing('Greek yogurt', 1, 'tub'), ing('Blueberries', 1, 'pint'), ing('Strawberries', 1, 'pint'), ing('Granola', 1, 'bag'), ing('Eggs', 1, 'dozen')],
+    ['Layer yogurt with berries in a small container.', 'Pack granola separately to sprinkle on at lunch. Add a hard-boiled egg prepared the night before.']),
+  lunch('breakfast', 'mangooats', 'Mango and coconut overnight oats', 'American', 5,
+    'Tropical Fruit & Nut Overnight Oats Bowl.jpg',
+    'https://www.budgetbytes.com/overnight-oats-base-recipe-plus-variations/',
+    [ing('Rolled oats', 1, 'canister'), ing('Milk', 1, 'carton'), ing('Greek yogurt', 1, 'tub'), ing('Frozen mango', 1, 'bag'), ing('Unsweetened shredded coconut', 1, 'bag'), ing('Cheese sticks', 1, 'pack')],
+    ['The night before, stir rolled oats, milk, yogurt, and chopped mango together and refrigerate.', 'In the morning, add coconut and pack a cheese stick on the side.'],
+    'Allow five minutes for assembly the night before.'),
 ];
+
+const LUNCH_FORMATS = ['sandwich', 'pasta', 'snack box', 'bowl', 'breakfast'];
 
 // Lower-carb companions are served alongside the household's regular meal. They
 // replace the rice, bread or starchy side; they are culinary options, not measured macros.
@@ -182,7 +219,13 @@ export function suggestedMeals(date = new Date()) {
     count[c] = n + 1;
     return list[(week + n) % list.length].id;
   });
-  return { dinners, lunches: Array.from({ length: 5 }, (_, i) => LUNCHES[(i + week) % LUNCHES.length].id) };
+  const lunches = LUNCH_FORMATS.map((_, i) => {
+    const formatIndex = (i + week) % LUNCH_FORMATS.length;
+    const format = LUNCH_FORMATS[formatIndex];
+    const options = LUNCHES.filter((meal) => meal.format === format);
+    return options[(week + formatIndex) % options.length].id;
+  });
+  return { dinners, lunches };
 }
 
 export const findRecipe = (id) => [...DINNERS, ...LUNCHES, ...LOW_CARB_DINNERS, ...LOW_CARB_LUNCHES].find((r) => r.id === id);
