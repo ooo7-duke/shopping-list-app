@@ -49,6 +49,7 @@ export default function ExpenseView() {
   const { ctx, expenseTrips, expenses, expenseError, showToast } = useApp();
   const [openId, setOpenId] = useState(() => { try { return sessionStorage.getItem(OPEN_KEY); } catch { return null; } });
   const [tripForm, setTripForm] = useState(null);
+  const [section, setSection] = useState('trips');
   const [analysisFilters, setAnalysisFilters] = useState({});
   const [analysisGroup, setAnalysisGroup] = useState('category');
   const [drill, setDrill] = useState(null);
@@ -99,16 +100,27 @@ export default function ExpenseView() {
               <p className="small muted">One folder per trip. Only you can see these, even on a shared list.</p>
             </div>
           </div>
-          <TripSearch active={active} past={past} onOpen={go} />
-          <button type="button" className="btn primary block" onClick={() => setTripForm({})}><PlusIcon width="20" height="20" /> New trip folder</button>
-          <TravelInbox />
-          <ExpenseAnalysis trips={expenseTrips} expenses={expenses} filters={analysisFilters} setFilters={setAnalysisFilters}
-            groupBy={analysisGroup} setGroupBy={setAnalysisGroup}
-            onDrilldown={(g, rows) => drillGroup(analysisGroup, g.value, g.label, rows)}
-            onOpenRecord={(r) => setDrill({ label: r.category, rows: [r], selectedId: r.id })} />
-          <TripSection title="Active trips" trips={active} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="No active trips. Create a trip or reopen a past trip." />
-          <TripSection title="Past trips" trips={past} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="Archived trips appear here with their expenses and receipt photos intact." />
-          <ExpenseCharts trips={expenseTrips} expenses={expenses} filters={analysisFilters} setFilters={setAnalysisFilters} onDrilldown={drillGroup} />
+          <div className="seg seg-fill" role="group" aria-label="Expense report view">
+            <button type="button" aria-pressed={section === 'trips'} onClick={() => setSection('trips')}>Trip folders</button>
+            <button type="button" aria-pressed={section === 'analysis'} onClick={() => setSection('analysis')}>Analysis</button>
+          </div>
+          {section === 'trips' ? (
+            <>
+              {(active.length > 0 || past.length > 0) && <TripSearch active={active} past={past} onOpen={go} />}
+              <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={() => setTripForm({})}><PlusIcon width="20" height="20" /> New trip folder</button>
+              <TripSection title="Active trips" trips={active} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="No active trips. Create a trip or reopen a past trip." />
+              <TravelInbox />
+              <TripSection title="Past trips" trips={past} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="Archived trips appear here with their expenses and receipt photos intact." />
+            </>
+          ) : (
+            <>
+              <ExpenseAnalysis trips={expenseTrips} expenses={expenses} filters={analysisFilters} setFilters={setAnalysisFilters}
+                groupBy={analysisGroup} setGroupBy={setAnalysisGroup}
+                onDrilldown={(g, rows) => drillGroup(analysisGroup, g.value, g.label, rows)}
+                onOpenRecord={(r) => setDrill({ label: r.category, rows: [r], selectedId: r.id })} />
+              <ExpenseCharts trips={expenseTrips} expenses={expenses} filters={analysisFilters} setFilters={setAnalysisFilters} onDrilldown={drillGroup} />
+            </>
+          )}
         </>
       )}
       {tripForm && <TripForm trip={tripForm} onClose={() => setTripForm(null)} onSaved={(id) => { setTripForm(null); go(id); }} />}
@@ -926,8 +938,8 @@ function TravelInbox({ tripId, onReview }) {
 
   return (
     <>
-      <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><button type="button" className="btn" onClick={() => scan(true)} disabled={DEMO_MODE || inbox.loading} aria-busy={inbox.loading}>{inbox.loading ? 'Scanning…' : 'Scan Email'}</button></div>
-      <p className="tiny muted">{DEMO_MODE ? 'Email scanning is available after you sign in to the app.' : 'Scan Email checks forwarded receipts and up to 60 travel-related Gmail messages from the last year. Google will ask for read-only access. Your unread emails stay unread.'}</p>
+      <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><button type="button" className="btn" onClick={() => scan(true)} disabled={DEMO_MODE || inbox.loading} aria-busy={inbox.loading}>{inbox.loading ? 'Scanning…' : 'Scan for travel receipts'}</button></div>
+      <p className="tiny muted">{DEMO_MODE ? 'Email scanning is available after you sign in to the app.' : 'The travel scan checks forwarded receipts and up to 60 travel-related Gmail messages from the last year. Google will ask for read-only access. Your unread emails stay unread.'}</p>
       {!DEMO_MODE && <details className="email-how"><summary>Traveler names for booking matches</summary>
         <p className="tiny muted">Your sign-in name is included. Add full names of family travelers, including any name you use on bookings. Names stay on this device.</p>
         <textarea className="input" rows={3} value={namesText} onChange={(ev) => setNamesText(ev.target.value)} placeholder="One full name per line" aria-label="Other traveler names" />

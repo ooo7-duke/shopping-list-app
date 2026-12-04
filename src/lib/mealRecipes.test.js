@@ -35,4 +35,17 @@ describe('meal planning', () => {
     await addEntries(ctx, [{ name: 'Rice', qty: 2, unit: 'lb', recipeTag: tag }]);
     expect(calls[1][0].data.qty).toBe(3);
   });
+  it('shares ingredients across paired meal versions and adds only the difference', async () => {
+    const calls = [];
+    const regular = { id: 'regular', title: 'Chicken shawarma wraps' };
+    const lower = { id: 'lower', title: 'Chicken shawarma salad bowls' };
+    const item = { id: 'chicken', name: 'Chicken thighs', qty: 3, unit: 'lb', status: 'needed', recipeTags: [regular] };
+    const ctx = { accountId: 'a', account: { categories: [] }, user: { uid: 'u', name: 'U' }, items: [item], backend: { commit: async (_, ops) => calls.push(ops) } };
+    const entry = { name: item.name, qty: 2, unit: 'lb', recipeTag: lower, sharedWithRecipe: { id: regular.id, qty: 1 } };
+    await addEntries(ctx, [entry]);
+    expect(calls[0][0].data).toMatchObject({ qty: 4, recipeTags: [regular, lower] });
+    ctx.items = [{ ...item, qty: 4, recipeTags: [regular, lower] }];
+    await addEntries(ctx, [entry]);
+    expect(calls[1][0].data.qty).toBe(4);
+  });
 });

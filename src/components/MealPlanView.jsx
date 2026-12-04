@@ -6,12 +6,23 @@ import { CUISINES, DINNERS, LUNCHES, LOW_CARB_DINNERS, LOW_CARB_LUNCHES, findRec
 
 const dayLabel = (date) => date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 
+const COMPANION = {
+  eggstew: ['lc_egg', 'Make one batch of egg stew. Serve it with potatoes or sautéed spinach.'],
+  bulgogi: ['lc_bulgogi', 'Cook the beef once. Serve it over rice or in lettuce cups.'],
+  butterchicken: ['lc_butter', 'Make one pan of butter chicken. Serve it with naan or cauliflower rice.'],
+  souvlaki: ['lc_greek', 'Cook the lemon chicken once. Serve it with pita or over salad.'],
+  shawarma: ['lc_shawarma', 'Roast the shawarma chicken once. Serve it in pita wraps or over salad.'],
+  turkeywrap: ['lc_turkey', 'Use the same turkey and cheese. Roll it in tortillas or lettuce leaves.'],
+  panini: ['lc_ham', 'Use the same ham and cheese. Toast a panini or pack cold rollups.'],
+  tuna: ['lc_tuna', 'Mix one bowl of tuna salad. Fill tortillas or cucumber boats.'],
+};
+const LOW_CARB_DINNER_DEFAULTS = ['lc_suya', 'lc_egg', 'lc_lettuce', 'lc_efo', 'lc_butter', 'lc_greek', 'lc_shawarma'];
+
 function RecipeCard({ slot, title, recipe, choices, accepted, onSwap, onAccept, busy, editor }) {
   const [imageFailed, setImageFailed] = useState(false);
   return <article className="meal-card card">
-    <div className="meal-photo">{!imageFailed && recipe.image ? <img src={recipe.image} alt={recipe.name} loading="lazy" onError={() => setImageFailed(true)} /> : <span aria-hidden="true">🍽️</span>}</div>
+    {recipe.image && !imageFailed && <div className="meal-photo"><img src={recipe.image} alt={recipe.name} loading="lazy" onError={() => setImageFailed(true)} /></div>}
     <div className="meal-content">
-      {recipe.photoPage && <a className="tiny muted" href={recipe.photoPage} target="_blank" rel="noopener noreferrer">Photo credit and license ↗</a>}
       <div className="small muted">{title} · {recipe.cuisine} · {recipe.minutes} min</div>
       <h3>{recipe.name}</h3>
       <div className="meal-actions">
@@ -24,6 +35,7 @@ function RecipeCard({ slot, title, recipe, choices, accepted, onSwap, onAccept, 
         {recipe.note && <p className="small muted">{recipe.note}</p>}
         <ol>{recipe.steps.map((step) => <li key={step}>{step}</li>)}</ol>
         <a href={recipe.source} target="_blank" rel="noopener noreferrer">Full recipe and video when available ↗</a>
+        {recipe.photoPage && <p className="tiny"><a href={recipe.photoPage} target="_blank" rel="noopener noreferrer">Photo credit and license ↗</a></p>}
         <h4>Ingredients</h4>
         <ul className="meal-ingredients">{recipe.ingredients.map((ing, i) => {
           const shop = ingredientShop(ing);
@@ -45,57 +57,114 @@ export default function MealPlanView() {
   const current = local?.week === key ? local : plan;
   const editor = can(role, 'edit');
   const days = mealDays();
+  const todayIndex = (new Date().getDay() + 6) % 7;
+  const [mealType, setMealType] = useState('dinner');
+  const [dinnerDay, setDinnerDay] = useState(todayIndex);
+  const [lunchDay, setLunchDay] = useState(todayIndex < 5 ? todayIndex : null);
+  const [weekOpen, setWeekOpen] = useState(false);
+  const isDinner = mealType === 'dinner';
+  const selectedDay = isDinner ? dinnerDay : lunchDay;
+  const dateChoices = isDinner ? days : days.slice(0, 5);
+  const choices = isDinner ? DINNERS : LUNCHES;
+  const lowerChoices = isDinner ? LOW_CARB_DINNERS : LOW_CARB_LUNCHES;
+
+  function mealFor(day) {
+    const slot = (isDinner ? 'd' : 'l') + day;
+    const lowerSlot = (isDinner ? 'c' : 'k') + day;
+    const suggested = (isDinner ? proposed.dinners : proposed.lunches)[day];
+    const regular = findRecipe(current.accepted[slot] || current.selections[slot]) || findRecipe(suggested);
+    const companion = COMPANION[regular.id];
+    const lowerDefault = companion?.[0] || (isDinner ? LOW_CARB_DINNER_DEFAULTS[day] : LOW_CARB_LUNCHES[day].id);
+    const lower = findRecipe(current.accepted[lowerSlot] || current.selections[lowerSlot]) || findRecipe(lowerDefault);
+    return { slot, lowerSlot, regular, lower, sharedMain: companion?.[0] === lower.id ? companion[1] : '' };
+  }
+
+  function chooseType(type) {
+    setMealType(type);
+    setWeekOpen(false);
+  }
+
+  function chooseDay(day) {
+    if (isDinner) setDinnerDay(day);
+    else setLunchDay(day);
+    setWeekOpen(false);
+  }
 
   async function persist(next) {
     setLocal(next);
     try { await saveMealPlan(ctx, next); }
-    catch (e) { setLocal(null); showToast('Could not save the meal plan. Try again.'); }
+    catch (e) { setLocal(null); throw e; }
   }
   async function swap(slot, id) {
-    if (current.accepted[slot]) return;
-    await persist({ ...current, selections: { ...current.selections, [slot]: id } });
+    if (busy || current.accepted[slot]) return;
+    try { await persist({ ...current, selections: { ...current.selections, [slot]: id } }); }
+    catch { showToast('Could not save the meal choice. Try again.'); }
   }
-  async function accept(slot, recipe) {
+  async function accept(slot, recipe, pairedSlot, pairedRecipe) {
     if (busy || current.accepted[slot]) return;
     setBusy(slot);
     const dinner = slot.startsWith('d') || slot.startsWith('c');
     const tag = { id: `${key}-${slot}-${recipe.id}`, title: `${slot.startsWith('c') || slot.startsWith('k') ? 'Low carb: ' : ''}${recipe.name}`, day: days[Number(slot.slice(1))].toLocaleDateString('en-US', { weekday: 'long' }) + (dinner ? '' : ' lunch') };
+    let ingredientsAdded = false;
     try {
-      await addEntries(ctx, recipe.ingredients.map((ing) => ({ name: ing.name, qty: ing.qty, unit: ing.unit, store: ing.market === 'Giant' ? 'Giant' : ing.market, recipeTag: tag })));
-      await rememberNamedStores(ctx, [...new Set(recipe.ingredients.map((ing) => ing.market))]);
+      const shared = pairedSlot && current.accepted[pairedSlot] === pairedRecipe.id ? pairedRecipe : null;
+      const entries = recipe.ingredients.map((ingredient) => {
+        const match = shared?.ingredients.find((other) => other.name === ingredient.name && other.unit === ingredient.unit);
+        return {
+          name: ingredient.name, qty: ingredient.qty, unit: ingredient.unit, store: ingredient.market, recipeTag: tag,
+          ...(match ? { sharedWithRecipe: { id: `${key}-${pairedSlot}-${shared.id}`, qty: match.qty } } : {}),
+        };
+      });
+      await addEntries(ctx, entries);
+      ingredientsAdded = true;
+      await rememberNamedStores(ctx, recipe.ingredients.map((ing) => ing.market)).catch((error) => console.warn('Could not save ingredient stores', error));
       await persist({ ...current, accepted: { ...current.accepted, [slot]: recipe.id } });
       showToast(`${recipe.name}: ingredients added to List.`);
-    } catch (e) { showToast('Could not add all ingredients. Check the List before trying again.'); }
+    } catch { showToast(ingredientsAdded ? 'Ingredients were added. Try again to save the meal choice.' : 'Could not add ingredients. Try again.'); }
     finally { setBusy(''); }
   }
-  const render = (slot, title, fallback, choices) => {
-    const id = current.selections[slot] || fallback;
-    const recipe = findRecipe(id) || findRecipe(fallback);
-    return <RecipeCard key={slot} slot={slot} title={title} recipe={recipe} choices={choices} accepted={!!current.accepted[slot]} busy={busy === slot} editor={editor} onSwap={swap} onAccept={accept} />;
-  };
-  const lowCarbDinnerIds = ['lc_suya', 'lc_egg', 'lc_lettuce', 'lc_efo', 'lc_butter', 'lc_greek', 'lc_shawarma'];
-  const lowCarbLunchIds = LOW_CARB_LUNCHES.map((r) => r.id);
-  const dinnerFor = (d, i) => <div className="meal-day" key={`d${i}`}>
-    {render(`d${i}`, dayLabel(d), proposed.dinners[i], DINNERS)}
-    <details className="low-carb-option"><summary>Lower carb dinner option for {dayLabel(d)}</summary>
-      {render(`c${i}`, dayLabel(d) + ' · low carb', lowCarbDinnerIds[i], LOW_CARB_DINNERS)}
-    </details>
-  </div>;
-  const lunchFor = (d, i) => <div className="meal-day" key={`l${i}`}>
-    {render(`l${i}`, dayLabel(d), proposed.lunches[i], LUNCHES)}
-    <details className="low-carb-option"><summary>Lower carb lunch option for {dayLabel(d)}</summary>
-      {render(`k${i}`, dayLabel(d) + ' lunch · low carb', lowCarbLunchIds[i], LOW_CARB_LUNCHES)}
-    </details>
-  </div>;
+  const selected = selectedDay === null ? null : mealFor(selectedDay);
+  const showWeek = weekOpen || selectedDay === null;
+  const title = selectedDay === todayIndex ? 'Today' : (selectedDay === null ? '' : dayLabel(days[selectedDay]));
+  const renderRecipe = (slot, recipe, options, pairedSlot, pairedRecipe) => (
+    <RecipeCard key={`${key}-${slot}-${recipe.id}`} slot={slot} title={dayLabel(days[selectedDay])} recipe={recipe}
+      choices={options} accepted={!!current.accepted[slot]} busy={busy === slot} editor={editor}
+      onSwap={swap} onAccept={() => accept(slot, recipe, pairedSlot, pairedRecipe)} />
+  );
 
   return <div className="stack meal-plan">
-    <div className="page-intro"><h2>Meal planning</h2><p>Simple ideas for this week. Nigerian dinners come first. Change any suggestion, then add its ingredients to your shared List.</p></div>
-    <p className="small muted">Week of {days[0].toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}. Store and product links help you shop near Frederick and Urbana; check stock and prices with the store.</p>
-    <h3>Dinner every day</h3>
-    <div className="meal-grid">{days.map(dinnerFor)}</div>
-    <h3>School lunch · Monday to Friday</h3>
-    <p className="small muted">Cold lunches that take 10 to 15 minutes in the morning. Keep perishable food chilled with a cold pack.</p>
-    <div className="meal-grid">{days.slice(0, 5).map(lunchFor)}</div>
-    <p className="small muted">Lower carb choices replace rice, bread or a starchy side. Portions and packaged ingredients vary, so the app does not claim a carbohydrate count.</p>
+    <h2>Meal planning</h2>
+    <div className="seg seg-fill" role="group" aria-label="Meal type">
+      <button type="button" aria-pressed={isDinner} onClick={() => chooseType('dinner')}>Dinner</button>
+      <button type="button" aria-pressed={!isDinner} onClick={() => chooseType('lunch')}>School lunches</button>
+    </div>
+    <div className="row meal-toolbar">
+      <h3>{showWeek ? 'This week' : title}</h3>
+      {selectedDay !== null && <button type="button" className="btn" aria-expanded={showWeek} onClick={() => setWeekOpen(!weekOpen)}>
+        {showWeek ? 'Back to meal' : 'Week view'}
+      </button>}
+    </div>
+    {showWeek ? (
+      <ul className="meal-week list">
+        {dateChoices.map((date, i) => {
+          const meal = mealFor(i);
+          return <li key={i}><button type="button" className="meal-week-day" onClick={() => chooseDay(i)}>
+            <span><strong>{i === todayIndex ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'long' })}</strong><small>{date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</small></span>
+            <span>{meal.regular.name}<small>Lower carb · {meal.lower.name}</small></span>
+            <span aria-hidden="true">›</span>
+          </button></li>;
+        })}
+      </ul>
+    ) : (
+      <>
+        {renderRecipe(selected.slot, selected.regular, choices, selected.sharedMain && selected.lowerSlot, selected.lower)}
+        <details className="low-carb-option" key={selected.lowerSlot}>
+          <summary>Lower carb · {selected.lower.name}</summary>
+          {selected.sharedMain && <p className="small meal-shared">{selected.sharedMain} If you add both versions, shared ingredients are counted once.</p>}
+          {renderRecipe(selected.lowerSlot, selected.lower, lowerChoices, selected.sharedMain && selected.slot, selected.regular)}
+        </details>
+      </>
+    )}
+    {!isDinner && <p className="small muted">Cold lunches take 10 to 15 minutes to assemble. Pack perishable foods with a cold pack.</p>}
   </div>;
 }

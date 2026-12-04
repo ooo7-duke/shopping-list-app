@@ -7,9 +7,9 @@ import { seenPrices, refurbPrice } from '../lib/prices.js';
 import { deptOf } from '../lib/tripPlan.js';
 import { ClockIcon, TrashIcon, NoteIcon } from './Icons.jsx';
 import useStackPrice from './useStackPrice.js';
-import { itemPriority, PRIORITY_OPTIONS } from '../lib/priority.js';
+import { itemPriority } from '../lib/priority.js';
 
-export default function ItemRow({ item, pred, done, last, showHistory = false, onPrices, showStore = true, showCategory = false, onToggle, onOpen, onSnooze, onRemove, onDelete, onPriority, readOnly, extra, onLongPress, selecting = false, selected = false }) {
+export default function ItemRow({ item, pred, done, last, showHistory = false, showStore = true, showCategory = false, onToggle, onOpen, onSnooze, onRemove, onDelete, readOnly, compact = false, extra, onLongPress, selecting = false, selected = false }) {
   const [viewing, setViewing] = useState(false);
   const priority = itemPriority(item);
   const rowRef = useStackPrice();
@@ -55,14 +55,14 @@ export default function ItemRow({ item, pred, done, last, showHistory = false, o
           {!!item.note?.trim() && <span className="item-note-indicator" title="Has a note" aria-label="Has a note"><NoteIcon /></span>}
         </div>
         <div className="meta">
-          {!done && (!onPriority || selecting) && priority && <span className={'chip ' + (priority === 'urgent' ? 'priority-urgent' : 'priority-low')}>{priority === 'urgent' ? 'Urgent' : 'Low Priority'}</span>}
+          {!done && priority && <span className={'chip ' + (priority === 'urgent' ? 'priority-urgent' : 'priority-low')}>{priority === 'urgent' ? 'Urgent' : 'Low Priority'}</span>}
           {item.status === 'ordered' && <span className="chip blue">Ordered</span>}
           {(item.recipeTags || []).map((tag) => <span key={tag.id} className="chip blue" title={tag.day ? `For ${tag.day}` : 'For a recipe'}>{tag.title}</span>)}
           {refurb && !done && <span className="chip gold">Refurbished {fmtMoney(refurb.price)}</span>}
           {showStore && item.store && <span>{item.store}</span>}
           {showCategory && item.category && <span>{item.category}</span>}
-          {predText && !done && <span className={overdue ? 'chip warn' : ''}>{predText}</span>}
-          {!done && item.addedAt && <span className="added" title={new Date(item.addedAt).toLocaleString('en-US')}>{fmtAdded(item.addedAt)}</span>}
+          {predText && !done && !compact && <span className={overdue ? 'chip warn' : ''}>{predText}</span>}
+          {!done && !compact && item.addedAt && <span className="added" title={new Date(item.addedAt).toLocaleString('en-US')}>{fmtAdded(item.addedAt)}</span>}
           {done && item.lastPurchasedAt && <span>Bought {fmtDate(item.lastPurchasedAt)}</span>}
           {extra}
         </div>
@@ -72,19 +72,8 @@ export default function ItemRow({ item, pred, done, last, showHistory = false, o
             {best && !done && <span className="best-price">Lowest seen {fmtMoney(best.price)} at {best.store}</span>}
           </div>
         )}
-        {!done && !selecting && onPriority && (
-          <div className="item-priority-line">
-            <select className={'priority-select ' + (priority === 'urgent' ? 'priority-urgent' : priority === 'low' ? 'priority-low' : 'priority-none')}
-              aria-label={'Priority for ' + item.name} value={priority}
-              onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
-              onChange={(e) => onPriority(e.target.value)}>
-              {PRIORITY_OPTIONS.map(([v, label]) => <option key={v} value={v}>{v ? label : 'Set priority'}</option>)}
-            </select>
-          </div>
-        )}
       </div>
-      {!readOnly && !selecting && (onSnooze || onRemove) && (
+      {!readOnly && !selecting && !compact && (onSnooze || onRemove) && (
         <div className="hover-actions">
           {onSnooze && <button type="button" className="icon-btn" title="Snooze (S)" aria-label={`Snooze ${item.name}`} onClick={(e) => { e.stopPropagation(); onSnooze(); }}><ClockIcon /></button>}
           {onRemove && <button type="button" className="icon-btn" title="Take off list" aria-label={`Take ${item.name} off the list`} onClick={(e) => { e.stopPropagation(); onRemove(); }}><TrashIcon /></button>}

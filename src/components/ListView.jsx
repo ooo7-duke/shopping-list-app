@@ -19,7 +19,7 @@ import { TrashIcon, MoreIcon, SendIcon } from './Icons.jsx';
 import { usePick, PickHeader, PickBar, ConfirmDelete, plural } from './Pick.jsx';
 import { sharedThemes } from '../lib/themes.js';
 import { guessCategory, HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
-import { URGENT_GROUP, priorityGroup, priorityPatch, itemPriority } from '../lib/priority.js';
+import { URGENT_GROUP, priorityGroup, itemPriority } from '../lib/priority.js';
 
 const GROUP_KEY = 'sla-group-by';
 const FILTER_KEY = 'sla-type-filter';
@@ -32,9 +32,8 @@ export default function ListView({ integratedStores = true }) {
   const [headsUp, setHeadsUp] = useState(false);
   const [groupBy, setGroupBy] = useState(() => localStorage.getItem(GROUP_KEY) || 'category');
   const [openId, setOpenId] = useState(null);
-  const [openFocus, setOpenFocus] = useState(null);
   const latest = useMemo(() => lastPurchaseMap(purchases), [purchases]);
-  const open = (id, focus = null) => { setOpenId(id); setOpenFocus(focus); };
+  const open = setOpenId;
   const [showSnoozed, setShowSnoozed] = useState(false);
   // Items stuck in "Other" get sorted: keywords first, then the AI for the rest. SORT_PASS goes up
   // when the types or the sorting get better, so items sorted before get one more try. Household
@@ -142,17 +141,6 @@ export default function ListView({ integratedStores = true }) {
   const shown = activeFilter.size ? onList.filter((it) => activeFilter.has(typeInfo.map.get(it.id))) : onList;
 
   const groupKey = (it) => priorityGroup(it, groupBy === 'store' ? it.store || 'Anywhere' : typeInfo.map.get(it.id) || 'Other');
-  async function changePriority(it, value) {
-    try {
-      await backend.update(ctx.accountId, 'items', it.id, priorityPatch(value));
-      if (value === 'urgent') {
-        const next = new Set(folded); next.delete(foldId(URGENT_GROUP)); saveFolded(next);
-      }
-      showToast(value === 'urgent' ? it.name + ' marked Urgent' : value === 'low' ? it.name + ' marked Low Priority' : 'Priority cleared for ' + it.name,
-        () => backend.update(ctx.accountId, 'items', it.id, { priority: it.priority ?? null, urgent: !!it.urgent, needBy: it.needBy ?? null }));
-    } catch (e) { showToast(saveErrorMessage(e, 'change the priority')); }
-  }
-
   // Tapping "already on the list" under the add box brings that item into view: its type filter and
   // folded group are opened, then the row is scrolled to the middle of the screen and lit up briefly.
   const [jump, setJump] = useState(null);
@@ -263,7 +251,7 @@ export default function ListView({ integratedStores = true }) {
   // screen shows items, not a row of buttons.
   const [menuOpen, setMenuOpen] = useState(false);
   const allFolded = groups.length > 0 && groups.every(([n]) => folded.has(foldId(n)));
-  const hasListMenu = groups.length > 2 || (editor && shown.length > 0);
+  const hasListMenu = onList.length > 0;
   async function clearAll() {
     const list = shown.filter((it) => it.status !== 'ordered');
     setClearAsk(false);
@@ -287,29 +275,6 @@ export default function ListView({ integratedStores = true }) {
     <>
       <QuickAdd onJump={jumpTo} />
 
-      {editor && integratedStores && <details className="card store-runs" id="store-runs">
-        <summary>Store runs and orders</summary>
-        <TripsView embedded />
-      </details>}
-
-      {editor && suggestions.length > 0 && (
-        <section aria-labelledby="sug-h">
-          <div className="section-h"><h2 id="sug-h">Running low soon</h2><span className="small muted">tap one to add it</span></div>
-          <div className="suggest-strip">
-            {(showAllLow ? suggestions : suggestions.slice(0, LOW_LIMIT)).map(({ it, p }) => (
-              <button key={it.id} type="button" className={`chip${p.daysLeft < 1 ? ' gold' : ''}`} onClick={() => doAdd(it)} title={`Usually every ${Math.round(p.intervalDays)} days`}>
-                + {it.name} · {describePrediction(p).toLowerCase()}
-              </button>
-            ))}
-            {suggestions.length > LOW_LIMIT && (
-              <button type="button" className="chip blue" onClick={() => setShowAllLow((v) => !v)} aria-expanded={showAllLow}>
-                {showAllLow ? 'Show fewer' : `Show all ${suggestions.length}`}
-              </button>
-            )}
-          </div>
-        </section>
-      )}
-
       {onList.length > 0 && (
         <div className="section-h list-head" style={{ marginTop: 14 }}>
           <div className="grow" style={{ minWidth: 0 }}>
@@ -323,39 +288,6 @@ export default function ListView({ integratedStores = true }) {
           {hasListMenu && !listPick.on && (
             <button type="button" className="icon-btn list-more" aria-label="List options" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}><MoreIcon /></button>
           )}
-          <div className="list-group-by">
-            <div className="seg" role="group" aria-label="Group by">
-              <button type="button" aria-pressed={groupBy === 'category'} onClick={() => setGroup('category')}>By type</button>
-              <button type="button" aria-pressed={groupBy === 'store'} onClick={() => setGroup('store')}>By store</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {typeCounts.length > 1 && (
-        <div className="type-pick">
-          <button type="button" className="type-pick-btn" aria-expanded={filterOpen} aria-controls="type-pick-list" onClick={() => setFilterOpen((o) => !o)}>
-            <span className="muted">Show:</span>
-            <span className="ellipsis">{activeFilter.size ? [...activeFilter].join(', ') : 'All types'}</span>
-            <span className={`chev${filterOpen ? ' open' : ''}`} aria-hidden="true">›</span>
-          </button>
-          {filterOpen && (
-            <div id="type-pick-list" className="type-pick-list" role="group" aria-label="Show only these types">
-              <label className="type-opt">
-                <input type="checkbox" checked={!activeFilter.size} onChange={() => saveFilter(new Set())} />
-                <span className="grow">All types</span>
-                <span className="muted">{onList.length}</span>
-              </label>
-              {typeCounts.map(([t, n]) => (
-                <label key={t} className="type-opt">
-                  <input type="checkbox" checked={activeFilter.has(t)} onChange={() => toggleType(t)} />
-                  <span className="grow">{t}</span>
-                  <span className="muted">{n}</span>
-                </label>
-              ))}
-              <button type="button" className="btn primary type-done" onClick={() => setFilterOpen(false)}>Done</button>
-            </div>
-          )}
         </div>
       )}
 
@@ -364,8 +296,51 @@ export default function ListView({ integratedStores = true }) {
       )}
 
       {menuOpen && (
-        <Sheet title="List options" onClose={() => setMenuOpen(false)}>
+        <Sheet title="List options" onClose={() => { setMenuOpen(false); setFilterOpen(false); }}>
+          <div className="stack" style={{ marginBottom: 12 }}>
+            <div className="list-group-by">
+              <div className="seg" role="group" aria-label="Group by">
+                <button type="button" aria-pressed={groupBy === 'category'} onClick={() => setGroup('category')}>By type</button>
+                <button type="button" aria-pressed={groupBy === 'store'} onClick={() => setGroup('store')}>By store</button>
+              </div>
+            </div>
+            {typeCounts.length > 1 && (
+              <div className="type-pick">
+                <button type="button" className="type-pick-btn" aria-expanded={filterOpen} aria-controls="type-pick-list" onClick={() => setFilterOpen((o) => !o)}>
+                  <span className="muted">Show:</span>
+                  <span className="ellipsis">{activeFilter.size ? [...activeFilter].join(', ') : 'All types'}</span>
+                  <span className={`chev${filterOpen ? ' open' : ''}`} aria-hidden="true">›</span>
+                </button>
+                {filterOpen && (
+                  <div id="type-pick-list" className="type-pick-list" role="group" aria-label="Show only these types">
+                    <label className="type-opt">
+                      <input type="checkbox" checked={!activeFilter.size} onChange={() => saveFilter(new Set())} />
+                      <span className="grow">All types</span>
+                      <span className="muted">{onList.length}</span>
+                    </label>
+                    {typeCounts.map(([t, n]) => (
+                      <label key={t} className="type-opt">
+                        <input type="checkbox" checked={activeFilter.has(t)} onChange={() => toggleType(t)} />
+                        <span className="grow">{t}</span>
+                        <span className="muted">{n}</span>
+                      </label>
+                    ))}
+                    <button type="button" className="btn primary type-done" onClick={() => { setFilterOpen(false); setMenuOpen(false); }}>Done</button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
           <div className="settings-list">
+            {editor && integratedStores && <button type="button" className="settings-row" onClick={() => {
+              setMenuOpen(false);
+              setFilterOpen(false);
+              const runs = document.getElementById('store-runs');
+              if (runs) {
+                runs.open = true;
+                requestAnimationFrame(() => runs.scrollIntoView({ block: 'start' }));
+              }
+            }}><span className="settings-label">Store runs and orders</span></button>}
             {groups.length > 2 && (allFolded
               ? <button type="button" className="settings-row" onClick={() => { saveFolded(new Set([...folded].filter((f) => !groups.some(([n]) => f === foldId(n))))); setMenuOpen(false); }}><span className="settings-label">Open all groups</span></button>
               : <button type="button" className="settings-row" onClick={() => { saveFolded(new Set([...folded, ...groups.map(([n]) => foldId(n))])); setMenuOpen(false); }}><span className="settings-label">Fold all groups</span></button>)}
@@ -414,17 +389,39 @@ export default function ListView({ integratedStores = true }) {
             {list.map((it) => (
               <SwipeRow key={it.id} disabled={!editor || listPick.on} onRight={() => bought(it)} onLeft={() => doSnooze(it)} onFarLeft={() => doRemove(it)}>
                 <ItemRow item={it} pred={predictions[it.id]} showStore={isUrgent || groupBy !== 'store'} showCategory={isUrgent || groupBy === 'store'} readOnly={!editor}
-                  onPriority={editor ? (value) => changePriority(it, value) : undefined}
-                  showHistory last={lastBuy(it, latest[it.id])} onPrices={() => open(it.id, 'prices')}
+                  compact
                   selecting={listPick.on} selected={listPick.has(it.id)} onLongPress={editor && it.status !== 'ordered' ? () => startIn(listPick, it.id) : undefined}
                   onToggle={() => (listPick.on ? listPick.toggle(it.id) : bought(it))} onOpen={() => (listPick.on ? listPick.toggle(it.id) : open(it.id))}
-                  onSnooze={editor ? () => doSnooze(it) : null} onDelete={editor ? () => doRemove(it) : null} />
+                  onSnooze={editor ? () => doSnooze(it) : null} />
               </SwipeRow>
             ))}
           </div>}
         </section>
         );
       })}
+
+      {editor && integratedStores && <details className="card store-runs" id="store-runs">
+        <summary>Store runs and orders</summary>
+        <TripsView embedded />
+      </details>}
+
+      {editor && suggestions.length > 0 && (
+        <section aria-labelledby="sug-h">
+          <div className="section-h"><h2 id="sug-h">Running low soon</h2><span className="small muted">tap one to add it</span></div>
+          <div className="suggest-strip">
+            {(showAllLow ? suggestions : suggestions.slice(0, LOW_LIMIT)).map(({ it, p }) => (
+              <button key={it.id} type="button" className={`chip${p.daysLeft < 1 ? ' gold' : ''}`} onClick={() => doAdd(it)} title={`Usually every ${Math.round(p.intervalDays)} days`}>
+                + {it.name} · {describePrediction(p).toLowerCase()}
+              </button>
+            ))}
+            {suggestions.length > LOW_LIMIT && (
+              <button type="button" className="chip blue" onClick={() => setShowAllLow((v) => !v)} aria-expanded={showAllLow}>
+                {showAllLow ? 'Show fewer' : `Show all ${suggestions.length}`}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       <PickBar pick={listPick} label="Selected items" onDelete={() => setDelAsk('list')} />
 
@@ -511,7 +508,7 @@ export default function ListView({ integratedStores = true }) {
           <SnoozePicker onPick={pickSnooze} />
         </Sheet>
       )}
-      {openItem && <ItemSheet item={openItem} focus={openFocus} onClose={() => setOpenId(null)} />}
+      {openItem && <ItemSheet item={openItem} onClose={() => setOpenId(null)} />}
     </>
   );
 }

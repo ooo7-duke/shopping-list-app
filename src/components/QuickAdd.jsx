@@ -4,7 +4,7 @@ import { parseQuickAdd, normalizeName } from '../lib/parse.js';
 import { addEntries, isOnList, rememberNamedStores } from '../data/actions.js';
 import { storeLabel, COMMON_STORES } from '../lib/tripPlan.js';
 import { fmtMoney, fmtQty } from '../lib/format.js';
-import { MicIcon, PlusIcon, CameraIcon, CloseIcon } from './Icons.jsx';
+import { MicIcon, CameraIcon, CloseIcon } from './Icons.jsx';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
 import { saveErrorMessage, aiErrorMessage } from '../lib/errors.js';
 import { findDuplicates, listMatches } from '../lib/dupes.js';
@@ -315,8 +315,8 @@ export default function QuickAdd({ onJump }) {
           <MicIcon />
         </button>
         {text.trim() && (
-          <button type="submit" className="icon-btn" aria-label="Add" style={{ background: 'var(--bb)', color: 'var(--cream)' }}>
-            <PlusIcon />
+          <button type="submit" className="btn primary qa-submit">
+            Add
           </button>
         )}
       </form>

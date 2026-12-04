@@ -74,11 +74,11 @@
     "steps": [
       [
         "Add an item",
-        "Tap Add an item, type Milk, choose an existing store or add a new one, then tap the plus (+). Use commas for several items."
+        "Tap Add an item, type Milk, choose an existing store or add a new one, then tap Add. Use commas for several items."
       ],
       [
         "Set priority if needed",
-        "Tap Set priority on an item. Urgent moves it to the top. Low Priority and no priority are treated the same."
+        "Tap the item and choose its priority. Tap Save. Urgent items move to the top."
       ],
       [
         "Check off a purchase",
@@ -97,7 +97,7 @@
     "steps": [
       [
         "Save nearby stores",
-        "On List, open Store runs and orders, then tap Add your stores or Edit stores. Add the stores you use and save."
+        "Open Store runs and orders below the shopping items or from List options. Tap Add your stores or Edit stores."
       ],
       [
         "Review suggested store runs",
@@ -120,11 +120,11 @@
     "steps": [
       [
         "Choose a meal",
-        "Open Meal planning. Seven dinners and five cold school lunches are suggested for this week."
+        "Meal planning opens to today’s dinner. Tap School lunches for lunch ideas or Week view to pick another day."
       ],
       [
         "Change a suggestion",
-        "Use Try another to choose a different recipe. Open Lower carb option below a day for a separate meal choice without rice or bread."
+        "Tap Try another to change the recipe. Open the named lower carb option below the meal to see the other version."
       ],
       [
         "Review the recipe",
@@ -135,7 +135,7 @@
         "Tap Add ingredients to List. Each item is labeled with the recipe and day. Check quantities and adjust for your family."
       ]
     ],
-    "tip": "Cold lunches take 10 to 15 minutes with ingredients prepared ahead. Pack perishable foods with a cold pack. Lower carb choices have no calculated carb count; check portions and labels."
+    "tip": "Cold lunches take 10 to 15 minutes with ingredients prepared ahead. Use a cold pack. Some dinner options share a main so you can make it once and change the side."
   },
   {
     "title": "Receipts: save a purchase",
@@ -166,7 +166,7 @@
     "steps": [
       [
         "Choose a date range",
-        "Open Insights and choose a period, such as Last 30 days, This year or Custom."
+        "Insights opens to spending this month. Open Filters and change Dates to choose another period."
       ],
       [
         "Narrow the results",
@@ -174,7 +174,7 @@
       ],
       [
         "Read the charts",
-        "Scroll through spending over time, By category, Top items and By store. Read the values shown in the charts."
+        "The first chart shows spending over time. Open Spending breakdowns for charts by category, item and store."
       ],
       [
         "Review or export",
@@ -258,7 +258,7 @@
     "steps": [
       [
         "Filter expense records",
-        "Tap Filters near the top of Expense Report. Choose location, category, merchant, dates, trip status or other dimensions."
+        "Tap Analysis in Expense Report, then Filters. Choose location, category, merchant, dates or trip status."
       ],
       [
         "Examine the details",
@@ -266,7 +266,7 @@
       ],
       [
         "Scroll down to the charts",
-        "Below Active trips and Past trips, Expense intelligence shows monthly spending, claims and ranked cost drivers. Tap a group to inspect its records."
+        "In Analysis, scroll down to Expense intelligence for monthly spending and claims. Tap a group to inspect its records."
       ],
       [
         "Check receipts and reset",

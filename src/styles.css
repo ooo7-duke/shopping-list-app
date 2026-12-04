@@ -871,14 +871,17 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .item-name-stable { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .item-note-indicator { display: inline-flex; flex: none; align-items: center; color: var(--bb); margin-top: 2px; }
 .item-note-indicator svg { width: 18px; height: 18px; }
-.item-priority-line { margin-top: 5px; }
-.item-priority-line .priority-select { min-height: 36px; }
 .item-note-field textarea { min-height: 88px; resize: vertical; }
 .item-save-button { position: sticky; top: 0; z-index: 2; box-shadow: 0 3px 12px rgba(20, 28, 64, .12); }
 .meal-plan { max-width: 1120px; margin: 0 auto; }
 .meal-plan > h3 { margin: 20px 0 0; }
-.meal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; }
-.meal-day { min-width: 0; }
+.meal-toolbar { justify-content: space-between; }
+.meal-week { margin: 0; padding: 0; list-style: none; }
+.meal-week li + li { border-top: 1px solid var(--line); }
+.meal-week-day { display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 10px 12px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.meal-week-day:hover { background: var(--bb-soft); }
+.meal-week-day small { display: block; color: var(--muted); margin-top: 2px; }
+.meal-shared { padding: 4px 12px 10px; }
 .low-carb-option { margin-top: 8px; }
 .low-carb-option > summary { cursor: pointer; min-height: 44px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-weight: 600; }
 .low-carb-option[open] > summary { margin-bottom: 8px; }
@@ -898,3 +901,10 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .meal-details h4 { margin: 18px 0 6px; }
 .meal-ingredients { list-style: none; padding: 0; }
 .meal-ingredients li { display: flex; gap: 8px; border-bottom: 1px solid #e5e3d9; padding: 8px 0; }
+.qa-submit { flex: none; min-height: 44px; padding-inline: 12px; }
+.store-runs { scroll-margin-top: calc(var(--top-h, 64px) + 145px); }
+.ux-disclosure > summary { cursor: pointer; min-height: 44px; padding-block: 8px; font-weight: 600; }
+.ux-disclosure[open] > summary { margin-bottom: 8px; }
+.spending-summary h2 { margin: 0; }
+.spending-summary > strong { font-size: 2rem; }
+.insight-breakdowns { margin-top: 12px; }

@@ -54,8 +54,10 @@ export async function addEntries(ctx, entries) {
       ? [...(existing?.recipeTags || []).filter((t) => t.id !== e.recipeTag.id), e.recipeTag].slice(-12)
       : existing?.recipeTags || [];
     const taggedAlready = !!e.recipeTag && !!existing?.recipeTags?.some((t) => t.id === e.recipeTag.id);
+    const shared = e.sharedWithRecipe;
+    const alreadyCounted = shared && existing?.recipeTags?.some((tag) => tag.id === shared.id) ? shared.qty : 0;
     const recipeQty = e.recipeTag && existing && isOnList(existing) && !taggedAlready && (existing.unit || '') === (e.unit || '')
-      ? (Number(existing.qty) || 0) + (Number(e.qty) || 1) : null;
+      ? (Number(existing.qty) || 0) + Math.max(0, (Number(e.qty) || 1) - alreadyCounted) : null;
     const priority = priorityForEntry(e, existing, existing && isOnList(existing));
     const priorityData = priorityPatch(priority);
     if (existing) undoOps.push({ type: 'update', coll: 'items', id: existing.id, data: clean({ status: existing.status, qty: existing.qty ?? 1, store: existing.store ?? '', recipeTags: existing.recipeTags || [], priority: existing.priority ?? null, urgent: !!existing.urgent, needBy: existing.needBy ?? null, ...(e.photo ? { photo: existing.photo ?? null } : {}) }) });

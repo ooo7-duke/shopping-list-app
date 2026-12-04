@@ -412,7 +412,7 @@ function EmailedReceipts() {
       }
       setSkipped((old) => manual && data.errors?.length ? [...old.filter((x) => data.errors.some((e) => e.startsWith(x.m.gmail ? 'Gmail:' : 'Forwarded inbox:'))), ...aside] : manual ? aside : [...old.filter((x) => x.m.gmail), ...aside]);
       if (out.found || out.travel || aside.length) setDone(out);
-      if (manual) showToast(data.errors?.length ? 'One email source could not be scanned. See the message below.' : out.found ? 'Email scan finished. Review the receipts below.' : out.travel ? 'Travel receipts found. Scan Email in Expense Report to review them.' : 'No new receipts found in either email source.', null, 7000);
+      if (manual) showToast(data.errors?.length ? 'One email source could not be scanned. See the message below.' : out.found ? 'Email scan finished. Review the receipts below.' : out.travel ? 'Travel receipts found. Scan for travel receipts in Expense Report to review them.' : 'No new receipts found in either email source.', null, 7000);
     } finally {
       scanning.current = false;
       if (manual) setGmailBusy(false);
@@ -493,7 +493,7 @@ function EmailedReceipts() {
           <p className="small" style={{ marginBottom: waiting.length ? 10 : 0 }}>
             {[
               done.found ? `Found ${plural(done.found, 'email')}. Include the ones you want on the record and exclude the rest.` : '',
-              done.travel ? `${done.travel} look${done.travel === 1 ? 's' : ''} like travel. Use Scan Email in Expense Report to review them.` : '',
+              done.travel ? `${done.travel} look${done.travel === 1 ? 's' : ''} like travel. Use Scan for travel receipts in Expense Report to review them.` : '',
             ].filter(Boolean).join(' ')}
           </p>
         ) : null}
