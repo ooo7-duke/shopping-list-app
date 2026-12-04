@@ -248,8 +248,19 @@ export function mealDays(date = new Date()) {
   const start = weekStart(date);
   return Array.from({ length: 7 }, (_, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return d; });
 }
+const rotationWeek = (key) => Math.floor(Date.parse(key) / (7 * DAY_MS));
+
+export function rotateMealChoices(recipes, key) {
+  const week = rotationWeek(key);
+  return CUISINES.flatMap((cuisine) => {
+    const group = recipes.filter((recipe) => recipe.cuisine === cuisine);
+    const start = week % group.length;
+    return [...group.slice(start), ...group.slice(0, start)];
+  });
+}
+
 export function suggestedMeals(date = new Date()) {
-  const week = Math.floor(weekStart(date).getTime() / (7 * DAY_MS));
+  const week = rotationWeek(weekKey(date));
   const byCuisine = (c) => DINNERS.filter((r) => r.cuisine === c);
   const other = CUISINES.slice(2);
   const cuisineDays = ['Nigerian', 'Nigerian', 'American', 'Nigerian', ...Array.from({ length: 3 }, (_, i) => other[(week * 3 + i) % other.length])];

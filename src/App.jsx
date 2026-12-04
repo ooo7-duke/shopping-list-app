@@ -55,11 +55,17 @@ function useHashTab() {
     };
   }, []);
 
-  function go(tab) {
+  function go(tab, replace = false) {
     if (moving.current || readTab() === tab) return;
     const previous = history.state?.[navState];
     if (!previous) return;
-    const entry = { id: previous.id, index: previous.index + 1 };
+    if (replace) {
+      history.replaceState(history.state, '', `#/${tab}`);
+      updateView();
+      window.scrollTo(0, 0);
+      return;
+    }
+    const entry = { id: previous.id, index: previous.index + 1, from: readTab() };
     history.pushState({ ...history.state, [navState]: entry }, '', `#/${tab}`);
     trail.current = { id: entry.id, end: entry.index };
     try { sessionStorage.setItem(navKey(entry.id), String(entry.index)); } catch { /* use memory */ }
@@ -105,7 +111,14 @@ function Shell() {
   const classicShopping = account.settings?.shoppingLayoutVersion === 1;
   const tabs = [...TABS.slice(0, 1), ...(classicShopping ? [{ id: 'trips', label: 'Trips', Icon: CartIcon }] : []), ...TABS.slice(1)]
     .filter((t) => (!t.spend || can(role, 'spend')) && (!t.household || (account.type === 'household' && account.settings?.mealPlannerVersion !== 0)));
-  const current = tabs.find((t) => t.id === tab) ? tab : 'list';
+  const [section, mealType, mealDay] = tab.split('/');
+  const current = tabs.find((t) => t.id === section) ? section : 'list';
+  const mealWeek = mealType === 'lunch' ? 'meals/lunch' : 'meals';
+  const isMealDay = current === 'meals' && mealDay !== undefined;
+  function backToMealWeek() {
+    if (history.state?.[navState]?.from === mealWeek) step(-1);
+    else go(mealWeek, true);
+  }
   const listCount = items.filter((i) => isOnList(i) && i.status !== 'ordered').length;
   const View = { list: ListView, trips: TripsView, meals: MealPlanView, receipts: ReceiptsView, insights: InsightsView, expenses: ExpenseView }[current];
 
@@ -144,13 +157,16 @@ function Shell() {
 
       <main className={current === 'insights' || current === 'trips' ? 'wide' : ''}>
         <InviteBanner />
-        {current === 'list' ? <ListView integratedStores={!classicShopping} /> : <View key={current === 'meals' ? account.id : current} />}
+        {current === 'list' ? <ListView integratedStores={!classicShopping} /> : current === 'meals' ? <MealPlanView key={account.id} mealType={mealType} mealDay={mealDay}
+          onChooseType={(type) => go(type === 'lunch' ? 'meals/lunch' : 'meals')}
+          onChooseDay={(day) => go(`meals/${mealType === 'lunch' ? 'lunch' : 'dinner'}/${day}`)}
+          onWeek={backToMealWeek} /> : <View key={current} />}
         <LookPicker />
         <LookupMeter />
         <SiteFooter />
       </main>
       <nav className="page-history" aria-label="Page navigation">
-        <button type="button" className="icon-btn" aria-label="Back to previous page" disabled={!back} onClick={() => step(-1)}><ArrowLeftIcon /> Back</button>
+        <button type="button" className="icon-btn" aria-label="Back to previous page" disabled={!back && !isMealDay} onClick={isMealDay ? backToMealWeek : () => step(-1)}><ArrowLeftIcon /> Back</button>
         <button type="button" className="icon-btn" aria-label="Forward to next page" disabled={!forward} onClick={() => step(1)}>Forward <ArrowRightIcon /></button>
       </nav>
       <BackToTop />
