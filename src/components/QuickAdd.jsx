@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { parseQuickAdd, normalizeName } from '../lib/parse.js';
 import { addEntries, isOnList, rememberNamedStores } from '../data/actions.js';
-import { storeLabel } from '../lib/tripPlan.js';
+import { storeLabel, COMMON_STORES } from '../lib/tripPlan.js';
 import { fmtMoney, fmtQty } from '../lib/format.js';
 import { MicIcon, PlusIcon, CameraIcon, CloseIcon } from './Icons.jsx';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
@@ -35,6 +35,7 @@ export default function QuickAdd({ onJump }) {
 
   const parsed = useMemo(() => parseQuickAdd(text), [text]);
   const storeOptions = [...new Set([...(ctx.account?.settings?.stores || []).map(storeLabel), ...items.map((it) => it.store).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
+  const commonStores = COMMON_STORES.filter((name) => !storeOptions.some((saved) => saved.toLowerCase() === name.toLowerCase()));
   const selectedStore = storeChoice === '__new__' ? newStore.trim() : storeChoice;
   const first = parsed[0];
   // Items this device just added are left out of the checks for a few seconds. The list updates the
@@ -380,16 +381,17 @@ export default function QuickAdd({ onJump }) {
           {!priority && first.urgent && <span className="chip priority-urgent">Urgent</span>}
         </div>
       )}
-      {first && <div className="qa-store">
-        <label className="field"><span>Store for new items</span>
+      <div className="qa-store">
+        <label className="field"><span>Where to buy (optional)</span>
           <select className="input" value={storeChoice} onChange={(e) => setStoreChoice(e.target.value)}>
             <option value="">Any store</option>
-            {storeOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+            {storeOptions.length > 0 && <optgroup label="Your saved stores">{storeOptions.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>}
             <option value="__new__">+ Add a new store</option>
+            <optgroup label="Common stores">{commonStores.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>
           </select>
         </label>
         {storeChoice === '__new__' && <label className="field"><span>New store name</span><input className="input" value={newStore} maxLength={30} onChange={(e) => setNewStore(e.target.value)} placeholder="e.g., Giant" /></label>}
-      </div>}
+      </div>
       {suggestions.length > 0 && (
         <div className="qa-suggest" id="qa-suggest" role="listbox" aria-label="Items you've bought before">
           {suggestions.map((it, i) => (
