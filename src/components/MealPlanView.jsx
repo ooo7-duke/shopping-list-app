@@ -11,6 +11,7 @@ function RecipeCard({ slot, title, recipe, choices, accepted, onSwap, onAccept, 
   return <article className="meal-card card">
     <div className="meal-photo">{!imageFailed && recipe.image ? <img src={recipe.image} alt={recipe.name} loading="lazy" onError={() => setImageFailed(true)} /> : <span aria-hidden="true">🍽️</span>}</div>
     <div className="meal-content">
+      <a className="tiny muted" href={recipe.photoPage} target="_blank" rel="noopener noreferrer">Photo credit and license ↗</a>
       <div className="small muted">{title} · {recipe.cuisine} · {recipe.minutes} min</div>
       <h3>{recipe.name}</h3>
       <div className="meal-actions">
@@ -28,7 +29,6 @@ function RecipeCard({ slot, title, recipe, choices, accepted, onSwap, onAccept, 
           const shop = ingredientShop(ing);
           return <li key={`${ing.name}-${i}`}><span aria-hidden="true">🛒</span><span><strong>{ing.name}</strong> · {ing.qty} {ing.unit}<br /><a href={shop.local.href} target="_blank" rel="noopener noreferrer">{shop.local.name}</a> · <a href={shop.product} target="_blank" rel="noopener noreferrer">See product photos and search</a></span></li>;
         })}</ul>
-        <a className="tiny muted" href={recipe.photoPage} target="_blank" rel="noopener noreferrer">Photo source and license ↗</a>
       </details>
     </div>
   </article>;
