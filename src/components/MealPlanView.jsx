@@ -3,7 +3,7 @@ import { useApp } from '../AppContext.jsx';
 import { addEntries, rememberNamedStores, saveMealPlan, saveCustomMeal } from '../data/actions.js';
 import Sheet from './Sheet.jsx';
 import { can } from '../lib/config.js';
-import { CUISINES, DINNERS, LUNCHES, LOW_CARB_DINNERS, LOW_CARB_LUNCHES, rotateMealChoices, findRecipe, ingredientShop, mealDays, suggestedMeals, weekKey } from '../lib/mealRecipes.js';
+import { CUISINES, DINNERS, LUNCHES, LOW_CARB_DINNERS, LOW_CARB_LUNCHES, NIGERIAN_SNACKS, rotateMealChoices, findRecipe, ingredientShop, mealDays, suggestedMeals, weekKey } from '../lib/mealRecipes.js';
 
 const dayLabel = (date) => date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 
@@ -24,7 +24,7 @@ function RecipeCard({ slot, title, recipe, choices, accepted, onSwap, onAccept, 
       <div className="small muted">{title} · {recipe.cuisine} · {recipe.minutes} min</div>
       <h3>{recipe.name}</h3>
       <div className="meal-actions">
-        {editor && !accepted && <label className="meal-swap">Try another <select aria-label={`Choose another recipe for ${title}`} value={recipe.id} onChange={(e) => onSwap(slot, e.target.value)}>
+        {editor && !accepted && choices?.length > 0 && <label className="meal-swap">Try another <select aria-label={`Choose another recipe for ${title}`} value={recipe.id} onChange={(e) => onSwap(slot, e.target.value)}>
           {CUISINES.filter((c) => choices.some((r) => r.cuisine === c)).map((c) => <optgroup key={c} label={c}>{choices.filter((r) => r.cuisine === c).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>)}
         </select></label>}
         {editor && <button className="btn primary" type="button" disabled={busy || accepted} onClick={() => onAccept(slot, recipe)}>{accepted ? 'Added to List' : busy ? 'Adding…' : 'Add ingredients to List'}</button>}
@@ -123,7 +123,8 @@ export default function MealPlanView({ mealType, mealDay, onChooseType, onChoose
     if (busy || findRecipe(current.accepted[slot])) return;
     setBusy(slot);
     const dinner = slot.startsWith('d') || slot.startsWith('c');
-    const tag = { id: `${key}-${slot}-${recipe.id}`, title: `${slot.startsWith('c') || slot.startsWith('k') ? 'Low carb: ' : ''}${recipe.name}`, day: days[Number(slot.slice(1))].toLocaleDateString('en-US', { weekday: 'long' }) + (dinner ? '' : ' lunch') };
+    const snack = slot.startsWith('snack-');
+    const tag = { id: `${key}-${slot}-${recipe.id}`, title: `${slot.startsWith('c') || slot.startsWith('k') ? 'Low carb: ' : ''}${recipe.name}`, day: snack ? 'Snack' : days[Number(slot.slice(1))].toLocaleDateString('en-US', { weekday: 'long' }) + (dinner ? '' : ' lunch') };
     let ingredientsAdded = false;
     try {
       const shared = pairedSlot && current.accepted[pairedSlot] === pairedRecipe.id ? pairedRecipe : null;
@@ -195,6 +196,17 @@ export default function MealPlanView({ mealType, mealDay, onChooseType, onChoose
         )}
       </>
     )}
+    {showWeek && <details className="low-carb-option">
+      <summary>Nigerian snacks</summary>
+      <div className="stack">
+        {NIGERIAN_SNACKS.map((recipe) => {
+          const slot = `snack-${recipe.id}`;
+          return <RecipeCard key={recipe.id} title="Snack" recipe={recipe} editor={editor}
+            accepted={current.accepted[slot] === recipe.id} busy={busy === slot}
+            onAccept={() => accept(slot, recipe)} />;
+        })}
+      </div>
+    </details>}
     {!isDinner && <p className="small muted">Pack perishable foods in an insulated lunch bag with two cold sources.</p>}
     {editingMeal && selected?.slot === editingMeal && <CustomMealSheet date={days[selectedDay]} type={mealName}
       meal={selected.custom} hadIngredients={!!current.accepted[selected.slot]}

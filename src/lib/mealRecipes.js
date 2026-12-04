@@ -8,6 +8,23 @@ const recipe = (id, name, cuisine, minutes, image, source, ingredients, steps, n
   source, ingredients, steps, note,
 });
 
+export const NIGERIAN_SNACKS = [
+  recipe('nigerianmeatpie', 'Nigerian meat pies', 'Nigerian', 75, 'Meat pie in Northern Nigeria.jpg',
+    'https://www.allnigerianrecipes.com/snacks/nigerian-meat-pie/',
+    [ing('Ground beef', 1, 'lb'), ing('Potatoes', 1, 'lb'), ing('Carrots', 1, 'bag'), ing('Onion', 1), ing('All-purpose flour', 1, 'bag'), ing('Baking powder', 1, 'can'), ing('Butter', 1, 'pack'), ing('Eggs', 1, 'dozen')],
+    ['Cook the ground beef and chopped onion. Add diced potatoes, carrots and a splash of water. Simmer until the vegetables soften, thicken the filling with a little flour and let it cool.', 'Mix a shortcrust dough following the linked recipe. Roll it out and cut rounds. Fill, fold and press the edges shut with a fork.', 'Brush with beaten egg and bake according to the linked recipe until golden.'],
+    'Make the filling ahead so it has time to cool.'),
+  recipe('nigerianfishpie', 'Nigerian fish pies', 'Nigerian', 65, 'Fish pies and fish rolls.jpg',
+    'https://www.allnigerianrecipes.com/snacks/nigerian-fish-pie/',
+    [ing('Mackerel fillets', 1, 'lb'), ing('Onion', 1), ing('All-purpose flour', 1, 'bag'), ing('Baking powder', 1, 'can'), ing('Butter', 1, 'pack'), ing('Eggs', 1, 'dozen')],
+    ['Cook the mackerel with chopped onion and seasoning. Remove any bones, flake the fish and let the filling cool.', 'Prepare the pastry using the linked recipe. Cut rounds, spoon the fish onto one half of each round and crimp the edges closed.', 'Brush with beaten egg and bake according to the linked recipe until the crust is golden.']),
+  recipe('nigerianpuffpuff', 'Nigerian puff puff', 'Nigerian', 75, 'Nigerian-puff-puff-recipe cropped.jpg',
+    'https://www.allnigerianrecipes.com/snacks/puff-puff/',
+    [ing('All-purpose flour', 1, 'bag'), ing('Active dry yeast', 1, 'pack'), ing('Sugar', 1, 'bag'), ing('Ground nutmeg', 1, 'jar'), ing('Vegetable oil', 1, 'bottle')],
+    ['Mix flour, yeast, sugar, a little nutmeg and warm water into a thick batter using the linked recipe.', 'Cover and let the batter rise until bubbly.', 'Fry small spoonfuls in batches, turning until golden on all sides. Drain and serve warm.'],
+    'Allow time for the batter to rise.'),
+];
+
 export const DINNERS = [
   recipe('jollof', 'Weeknight jollof rice and chicken', 'Nigerian', 45, 'Jollof rice and grilled chicken.jpg',
     'https://www.allnigerianrecipes.com/rice/jollof-rice-delicious/',
@@ -280,7 +297,7 @@ export function suggestedMeals(date = new Date()) {
   return { dinners, lunches };
 }
 
-export const findRecipe = (id) => [...DINNERS, ...LUNCHES, ...LOW_CARB_DINNERS, ...LOW_CARB_LUNCHES].find((r) => r.id === id);
+export const findRecipe = (id) => [...DINNERS, ...LUNCHES, ...LOW_CARB_DINNERS, ...LOW_CARB_LUNCHES, ...NIGERIAN_SNACKS].find((r) => r.id === id);
 export function ingredientShop(ingredient) {
   const local = ingredient.market === 'Nelia African Market'
     ? { name: 'Nelia African Market, Frederick', href: 'https://neliaafricanmarketllc.net/' }
