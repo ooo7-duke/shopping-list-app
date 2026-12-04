@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../AppContext.jsx';
-import { addEntries, rememberNamedStores, saveMealPlan, saveSchoolLunch } from '../data/actions.js';
+import { addEntries, rememberNamedStores, saveMealPlan, saveCustomMeal } from '../data/actions.js';
 import Sheet from './Sheet.jsx';
 import { can } from '../lib/config.js';
 import { CUISINES, DINNERS, LUNCHES, LOW_CARB_DINNERS, LOW_CARB_LUNCHES, findRecipe, ingredientShop, mealDays, suggestedMeals, weekKey } from '../lib/mealRecipes.js';
@@ -44,31 +44,32 @@ function RecipeCard({ slot, title, recipe, choices, accepted, onSwap, onAccept, 
   </article>;
 }
 
-function SchoolLunchSheet({ date, lunch, hadIngredients, onSave, onClose }) {
-  const [name, setName] = useState(lunch?.name || '');
-  const [note, setNote] = useState(lunch?.note || '');
+function CustomMealSheet({ date, type, meal, hadIngredients, onSave, onClose }) {
+  const [name, setName] = useState(meal?.name || '');
+  const [note, setNote] = useState(meal?.note || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const dinner = type === 'dinner';
 
   async function save(value) {
     if (saving || (value && !value.name.trim())) return;
     setSaving(true);
     setError('');
     try { await onSave(value); }
-    catch { setError('Could not save this lunch. Try again.'); }
+    catch { setError(`Could not save this ${type}. Try again.`); }
     finally { setSaving(false); }
   }
 
-  return <Sheet title={lunch ? 'Edit your lunch' : 'Add your own lunch'} onClose={() => { if (!saving) onClose(); }}>
+  return <Sheet title={meal ? `Edit your ${type}` : `Add your own ${type}`} onClose={() => { if (!saving) onClose(); }}>
     <form className="stack" onSubmit={(event) => { event.preventDefault(); save({ name, note }); }}>
       <p className="small muted">{dayLabel(date)}</p>
-      <label className="field"><span>Lunch name</span><input className="input" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="e.g., Turkey and avocado pita" required /></label>
-      <label className="field"><span>Packing note (optional)</span><textarea className="input" value={note} onChange={(event) => setNote(event.target.value)} maxLength={240} rows={3} placeholder="e.g., Pack the dressing separately" /></label>
+      <label className="field"><span>{dinner ? 'Dinner name' : 'Lunch name'}</span><input className="input" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder={dinner ? 'e.g., Jollof rice and roasted chicken' : 'e.g., Turkey and avocado pita'} required /></label>
+      <label className="field"><span>{dinner ? 'Prep note (optional)' : 'Packing note (optional)'}</span><textarea className="input" value={note} onChange={(event) => setNote(event.target.value)} maxLength={240} rows={3} placeholder={dinner ? 'e.g., Make the sauce the night before' : 'e.g., Pack the dressing separately'} /></label>
       {hadIngredients && <p className="small muted">Ingredients already added from a recipe will stay on your List.</p>}
       {error && <p className="small" role="alert">{error}</p>}
       <div className="row wrap">
-        <button type="submit" className="btn primary" disabled={saving || !name.trim()}>{saving ? 'Saving…' : 'Save lunch'}</button>
-        {lunch && <button type="button" className="btn" disabled={saving} onClick={() => save(null)}>Use suggested lunch</button>}
+        <button type="submit" className="btn primary" disabled={saving || !name.trim()}>{saving ? 'Saving…' : `Save ${type}`}</button>
+        {meal && <button type="button" className="btn" disabled={saving} onClick={() => save(null)}>{`Use suggested ${type}`}</button>}
       </div>
     </form>
   </Sheet>;
@@ -90,8 +91,10 @@ export default function MealPlanView() {
   const [dinnerDay, setDinnerDay] = useState(todayIndex);
   const [lunchDay, setLunchDay] = useState(todayIndex < 5 ? todayIndex : null);
   const [weekOpen, setWeekOpen] = useState(false);
-  const [editingLunch, setEditingLunch] = useState(null);
+  const [editingMeal, setEditingMeal] = useState(false);
   const isDinner = mealType === 'dinner';
+  const mealName = isDinner ? 'dinner' : 'lunch';
+  const customMeals = account.settings?.[isDinner ? 'customDinners' : 'schoolLunches']?.[key];
   const selectedDay = isDinner ? dinnerDay : lunchDay;
   const dateChoices = isDinner ? days : days.slice(0, 5);
   const choices = isDinner ? DINNERS : LUNCHES;
@@ -105,16 +108,18 @@ export default function MealPlanView() {
     const companion = COMPANION[regular.id];
     const lowerDefault = companion?.[0] || (isDinner ? LOW_CARB_DINNER_DEFAULTS[day] : LOW_CARB_LUNCHES[day].id);
     const lower = findRecipe(current.accepted[lowerSlot] || current.selections[lowerSlot]) || findRecipe(lowerDefault);
-    const custom = isDinner ? null : account.settings?.schoolLunches?.[key]?.[slot];
+    const custom = customMeals?.[slot];
     return { slot, lowerSlot, regular, lower, custom, sharedMain: companion?.[0] === lower.id ? companion[1] : '' };
   }
 
   function chooseType(type) {
+    setEditingMeal(false);
     setMealType(type);
     setWeekOpen(false);
   }
 
   function chooseDay(day) {
+    setEditingMeal(false);
     if (isDinner) setDinnerDay(day);
     else setLunchDay(day);
     setWeekOpen(false);
@@ -180,17 +185,17 @@ export default function MealPlanView() {
           const meal = mealFor(i);
           return <li key={i}><button type="button" className="meal-week-day" onClick={() => chooseDay(i)}>
             <span><strong>{i === todayIndex ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'long' })}</strong><small>{date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</small></span>
-            <span>{meal.custom ? meal.custom.name : meal.regular.name}<small>{meal.custom ? 'Your lunch' : `Lower carb · ${meal.lower.name}`}</small></span>
+            <span>{meal.custom ? meal.custom.name : meal.regular.name}<small>{meal.custom ? `Your ${mealName}` : `Lower carb · ${meal.lower.name}`}</small></span>
             <span aria-hidden="true">›</span>
           </button></li>;
         })}
       </ul>
     ) : (
       <>
-        {!isDinner && editor && <button type="button" className="btn" onClick={() => setEditingLunch(selectedDay)}>{selected.custom ? 'Edit your lunch' : 'Add your own lunch'}</button>}
+        {editor && <button type="button" className="btn" onClick={() => setEditingMeal(true)}>{selected.custom ? `Edit your ${mealName}` : `Add your own ${mealName}`}</button>}
         {selected.custom ? (
-          <article className="card custom-school-lunch">
-            <div className="small muted">Your lunch</div>
+          <article className="card custom-meal">
+            <div className="small muted">Your {mealName}</div>
             <h3>{selected.custom.name}</h3>
             {selected.custom.note && <p>{selected.custom.note}</p>}
           </article>
@@ -207,12 +212,12 @@ export default function MealPlanView() {
       </>
     )}
     {!isDinner && <p className="small muted">Pack perishable foods in an insulated lunch bag with two cold sources.</p>}
-    {!isDinner && editingLunch !== null && <SchoolLunchSheet date={days[editingLunch]}
-      lunch={account.settings?.schoolLunches?.[key]?.[`l${editingLunch}`]} hadIngredients={!!current.accepted[`l${editingLunch}`]}
-      onClose={() => setEditingLunch(null)} onSave={async (value) => {
-        await saveSchoolLunch(ctx, key, `l${editingLunch}`, value);
-        setEditingLunch(null);
-        showToast(value ? 'Your lunch is saved.' : 'Suggested lunch restored.');
+    {editingMeal && selected && <CustomMealSheet date={days[selectedDay]} type={mealName}
+      meal={selected.custom} hadIngredients={!!current.accepted[selected.slot]}
+      onClose={() => setEditingMeal(false)} onSave={async (value) => {
+        await saveCustomMeal(ctx, key, selected.slot, value);
+        setEditingMeal(false);
+        showToast(value ? `Your ${mealName} is saved.` : `Suggested ${mealName} restored.`);
       }} />}
   </div>;
 }

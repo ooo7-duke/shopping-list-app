@@ -124,7 +124,7 @@
       ],
       [
         "Change a suggestion",
-        "Tap Try another to switch recipes. In School lunches, tap Add your own lunch to save a lunch name and optional packing note."
+        "Tap Try another to switch recipes, or tap Add your own dinner or Add your own lunch. Enter a name and an optional note."
       ],
       [
         "Review the recipe",
@@ -135,7 +135,7 @@
         "Tap Add ingredients to List. Each item is labeled with the recipe and day. Check quantities and adjust for your family."
       ]
     ],
-    "tip": "Tap Edit your lunch to change it or return to the suggestion. For perishable foods, use an insulated lunch bag with two cold sources."
+    "tip": "Tap Edit your dinner or Edit your lunch to change it or return to the suggestion. Pack perishable lunches in an insulated bag with two cold sources."
   },
   {
     "title": "Receipts: save a purchase",

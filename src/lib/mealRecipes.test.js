@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CUISINES, DINNERS, LUNCHES, LOW_CARB_DINNERS, LOW_CARB_LUNCHES, findRecipe, ingredientShop, mealDays, suggestedMeals, weekKey } from './mealRecipes.js';
-import { addEntries, saveSchoolLunch } from '../data/actions.js';
+import { addEntries, saveCustomMeal } from '../data/actions.js';
 
 describe('meal planning', () => {
   it('suggests seven dinners, five cold lunches and Nigerian choices first', () => {
@@ -27,13 +27,18 @@ describe('meal planning', () => {
     }
     expect(LUNCHES.some((meal) => meal.id === 'pizzapinwheel')).toBe(false);
   });
-  it('saves or removes a custom lunch without replacing the rest of the week', async () => {
+  it('saves or removes a custom meal without replacing the rest of the week', async () => {
     const calls = [];
     const ctx = { account: { id: 'home' }, backend: { updateAccount: async (...args) => calls.push(args) } };
-    await saveSchoolLunch(ctx, '2026-11-30', 'l4', { name: '  Tuna rice bowl ', note: ' Sauce on the side ' });
-    await saveSchoolLunch(ctx, '2026-11-30', 'l4', null);
+    await saveCustomMeal(ctx, '2026-11-30', 'l4', { name: '  Tuna rice bowl ', note: ' Sauce on the side ' });
+    await saveCustomMeal(ctx, '2026-11-30', 'd6', { name: 'Egusi soup' });
+    await saveCustomMeal(ctx, '2026-11-30', 'l4', null);
     const field = 'settings.schoolLunches.2026-11-30.l4';
-    expect(calls).toEqual([['home', { [field]: { name: 'Tuna rice bowl', note: 'Sauce on the side' } }], ['home', { [field]: null }]]);
+    expect(calls).toEqual([
+      ['home', { [field]: { name: 'Tuna rice bowl', note: 'Sauce on the side' } }],
+      ['home', { 'settings.customDinners.2026-11-30.d6': { name: 'Egusi soup', note: '' } }],
+      ['home', { [field]: null }],
+    ]);
   });
   it('opens a real store page and a product search', () => {
     const shop = ingredientShop({ name: 'Plantain', market: 'Nelia African Market' });

@@ -887,8 +887,8 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .meal-week-day { display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 10px 12px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .meal-week-day:hover { background: var(--bb-soft); }
 .meal-week-day small { display: block; color: var(--muted); margin-top: 2px; }
-.meal-week-day > span:nth-child(2), .custom-school-lunch { overflow-wrap: anywhere; }
-.custom-school-lunch p { margin-top: 8px; white-space: pre-wrap; }
+.meal-week-day > span:nth-child(2), .custom-meal { overflow-wrap: anywhere; }
+.custom-meal p { margin-top: 8px; white-space: pre-wrap; }
 .meal-shared { padding: 4px 12px 10px; }
 .low-carb-option { margin-top: 8px; }
 .low-carb-option > summary { cursor: pointer; min-height: 44px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-weight: 600; }
