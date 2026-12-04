@@ -878,6 +878,10 @@ button.row-meta { background: none; border: 0; padding: 0; margin: 0; min-height
 .meal-plan { max-width: 1120px; margin: 0 auto; }
 .meal-plan > h3 { margin: 20px 0 0; }
 .meal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+.meal-day { min-width: 0; }
+.low-carb-option { margin-top: 8px; }
+.low-carb-option > summary { cursor: pointer; min-height: 44px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-weight: 600; }
+.low-carb-option[open] > summary { margin-bottom: 8px; }
 .meal-card { overflow: hidden; padding: 0; background: var(--card); }
 .meal-photo { position: relative; height: 170px; overflow: hidden; display: grid; place-items: center; background: #eee8d8; font-size: 52px; }
 .meal-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

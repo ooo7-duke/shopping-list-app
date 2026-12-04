@@ -4,7 +4,7 @@ const commons = (file) => `https://commons.wikimedia.org/wiki/Special:FilePath/$
 const photoPage = (file) => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replace(/ /g, '_'))}`;
 const ing = (name, qty = 1, unit = '', market = 'Giant') => ({ name, qty, unit, market });
 const recipe = (id, name, cuisine, minutes, image, source, ingredients, steps, note = '') => ({
-  id, name, cuisine, minutes, image: commons(image), photoPage: photoPage(image),
+  id, name, cuisine, minutes, image: image ? commons(image) : '', photoPage: image ? photoPage(image) : '',
   source, ingredients, steps, note,
 });
 
@@ -84,6 +84,77 @@ export const LUNCHES = [
     ['Mix drained tuna with a little mayo.', 'Add lettuce and cucumber to a tortilla, then the tuna.', 'Roll and keep chilled until lunch.']),
 ];
 
+// Lower-carb companions are served alongside the household's regular meal. They
+// replace the rice, bread or starchy side; they are culinary options, not measured macros.
+export const LOW_CARB_DINNERS = [
+  recipe('lc_suya', 'Chicken suya salad', 'Nigerian', 25, '',
+    'https://www.allnigerianrecipes.com/salad/chicken-suya-salad/',
+    [ing('Chicken breast', 1, 'lb'), ing('Suya spice', 1, 'jar', 'Nelia African Market'), ing('Romaine lettuce', 1, 'head'), ing('Cucumber', 1), ing('Tomatoes', 2)],
+    ['Rub chicken with suya spice and cook until done.', 'Slice over lettuce, cucumber and tomatoes.', 'Serve without the rice or bread; put extra spice on the side.']),
+  recipe('lc_egg', 'Egg stew with sautéed spinach', 'Nigerian', 25, 'Nigerian egg stew with boiled white potatoes.jpg',
+    'https://www.allnigerianrecipes.com/stews/egg-stew/',
+    [ing('Eggs', 1, 'dozen'), ing('Tomatoes', 3), ing('Onion', 1), ing('Red bell pepper', 1), ing('Baby spinach', 1, 'bag')],
+    ['Simmer tomato, onion and pepper into a thick sauce.', 'Stir in beaten eggs.', 'Sauté spinach and spoon the stew over it instead of potatoes.'],
+    'The photo shows egg stew with potatoes; this version uses spinach.'),
+  recipe('lc_efo', 'Efo riro with chicken', 'Nigerian', 35, 'Efo riro.jpg',
+    'https://www.allnigerianrecipes.com/soups/efo-riro-recipe-diaspora/',
+    [ing('Frozen spinach', 2, 'bag'), ing('Chicken thighs', 1, 'lb'), ing('Red bell pepper', 2), ing('Onion', 1), ing('Tomato paste', 1, 'can'), ing('Red palm oil', 1, 'bottle', 'Nelia African Market')],
+    ['Cook chicken while simmering blended peppers, onion and tomato paste.', 'Add spinach and a little palm oil; simmer until tender.', 'Serve as a bowl without a swallow or rice.']),
+  recipe('lc_pepper', 'Nigerian chicken pepper soup', 'Nigerian', 35, 'Chicken pepper soup.jpg',
+    'https://www.allnigerianrecipes.com/restaurant/chicken-pepper-soup/',
+    [ing('Chicken thighs', 2, 'lb'), ing('Onion', 1), ing('Pepper soup spice', 1, 'jar', 'Nelia African Market'), ing('Chicken broth', 1, 'carton'), ing('Spinach', 1, 'bag')],
+    ['Simmer chicken in broth with onion and pepper soup spice until fully cooked.', 'Add spinach near the end.', 'Serve in bowls; offer rice separately to family members who want it.']),
+  recipe('lc_lettuce', 'Chicken lettuce cups', 'American', 25, '',
+    'https://www.budgetbytes.com/chicken-lettuce-wraps/',
+    [ing('Ground chicken', 1, 'lb'), ing('Romaine lettuce', 1, 'head'), ing('Cucumber', 1), ing('Soy sauce', 1, 'bottle'), ing('Lime', 2)],
+    ['Brown ground chicken with a little soy sauce.', 'Add cucumber and lime.', 'Spoon into crisp lettuce leaves.']),
+  recipe('lc_bulgogi', 'Bulgogi lettuce cups', 'Korean', 30, 'Bulgogi.JPG',
+    'https://www.maangchi.com/recipe/bulgogi',
+    [ing('Thin-sliced beef', 1, 'lb', 'H Mart Frederick'), ing('Romaine lettuce', 1, 'head'), ing('Soy sauce', 1, 'bottle'), ing('Onion', 1), ing('Cucumber', 1)],
+    ['Season beef with soy sauce and onion, then sear.', 'Fill lettuce leaves with beef and cucumber.', 'Keep rice on the table for anyone eating the regular version.'],
+    'The photo shows bulgogi; serve it in lettuce instead of rice.'),
+  recipe('lc_butter', 'Butter chicken with cauliflower rice', 'Indian', 30, 'Butter chicken and naan chicken.jpg',
+    'https://www.indianhealthyrecipes.com/butter-chicken/',
+    [ing('Chicken thighs', 2, 'lb'), ing('Tomato sauce', 1, 'jar'), ing('Heavy cream', 1, 'carton'), ing('Garam masala', 1, 'jar'), ing('Frozen cauliflower rice', 1, 'bag')],
+    ['Cook chicken with garam masala, then simmer in tomato sauce.', 'Stir in cream and heat cauliflower rice separately.', 'Serve chicken over cauliflower rice instead of naan.'],
+    'The photo shows naan; this version uses cauliflower rice.'),
+  recipe('lc_greek', 'Greek chicken salad', 'Mediterranean', 30, '',
+    'https://www.themediterraneandish.com/greek-chicken-souvlaki-recipe-tzatziki/',
+    [ing('Chicken breast', 1, 'lb'), ing('Romaine lettuce', 1, 'head'), ing('Cucumber', 1), ing('Tomatoes', 2), ing('Greek yogurt', 1, 'tub'), ing('Lemon', 2)],
+    ['Cook lemon-seasoned chicken until done.', 'Slice over lettuce, cucumber and tomatoes.', 'Add yogurt sauce instead of pita.']),
+  recipe('lc_thai', 'Thai chicken lettuce wraps', 'Thai', 25, '',
+    'https://www.budgetbytes.com/chicken-lettuce-wraps/',
+    [ing('Ground chicken', 1, 'lb'), ing('Romaine lettuce', 1, 'head'), ing('Cucumber', 1), ing('Lime', 2), ing('Soy sauce', 1, 'bottle')],
+    ['Brown ground chicken with a little soy sauce.', 'Add cucumber and lime.', 'Spoon into lettuce leaves instead of noodles.']),
+  recipe('lc_shawarma', 'Chicken shawarma salad bowls', 'Middle Eastern', 35, 'Chicken swarma with salad.jpg',
+    'https://www.themediterraneandish.com/chicken-shawarma-salad-bowls/',
+    [ing('Chicken thighs', 2, 'lb'), ing('Shawarma seasoning', 1, 'jar'), ing('Romaine lettuce', 1, 'head'), ing('Cucumber', 1), ing('Tomatoes', 2), ing('Greek yogurt', 1, 'tub')],
+    ['Season and cook chicken until done.', 'Slice over lettuce, cucumber and tomato.', 'Add a spoon of yogurt sauce; skip the pita.']),
+];
+
+export const LOW_CARB_LUNCHES = [
+  recipe('lc_turkey', 'Turkey and cheese lettuce wraps', 'American', 10, '',
+    'https://weelicious.com/10-best-back-to-school-sandwich-recipes/',
+    [ing('Turkey slices', 1, 'pack'), ing('Cheddar slices', 1, 'pack'), ing('Romaine lettuce', 1, 'head'), ing('Cucumber', 1)],
+    ['Roll turkey and cheese inside dry lettuce leaves.', 'Add cucumber sticks and pack with a cold pack.']),
+  recipe('lc_chicken', 'Chicken ranch lettuce cups', 'American', 12, '',
+    'https://www.budgetbytes.com/chicken-lettuce-wraps/',
+    [ing('Cooked chicken', 1, 'lb'), ing('Romaine lettuce', 1, 'head'), ing('Ranch dressing', 1, 'bottle'), ing('Cucumber', 1)],
+    ['Fill lettuce cups with cooked chicken and diced cucumber.', 'Pack dressing separately, with a cold pack.']),
+  recipe('lc_ham', 'Ham and cheese rollups', 'American', 10, '',
+    'https://weelicious.com/10-best-back-to-school-sandwich-recipes/',
+    [ing('Ham slices', 1, 'pack'), ing('Cheddar slices', 1, 'pack'), ing('Cucumber', 1)],
+    ['Roll cheese inside ham slices and cut into bite-size pieces.', 'Add cucumber slices and a cold pack.']),
+  recipe('lc_tuna', 'Tuna cucumber boats', 'American', 15, '',
+    'https://www.budgetbytes.com/tuna-wrap/',
+    [ing('Canned tuna', 2, 'can'), ing('Cucumber', 2), ing('Mayonnaise', 1, 'jar'), ing('Romaine lettuce', 1, 'head')],
+    ['Mix drained tuna with a little mayo.', 'Scoop seeds from halved cucumbers and fill with tuna.', 'Pack chilled; add lettuce on the side.']),
+  recipe('lc_egg_salad', 'Egg salad lettuce cups', 'American', 15, '',
+    'https://www.budgetbytes.com/easy-egg-salad/',
+    [ing('Eggs', 1, 'dozen'), ing('Romaine lettuce', 1, 'head'), ing('Mayonnaise', 1, 'jar'), ing('Cucumber', 1)],
+    ['Use hard-boiled eggs prepared ahead; chop with a little mayo.', 'Pack lettuce separately to keep it crisp.', 'Fill cups at lunch, keeping everything cold.']),
+];
+
 export const CUISINES = ['Nigerian', 'American', 'Thai', 'Korean', 'Indian', 'Mediterranean', 'Middle Eastern'];
 const DAY_MS = 86400000;
 export function weekStart(date = new Date()) {
@@ -114,7 +185,7 @@ export function suggestedMeals(date = new Date()) {
   return { dinners, lunches: Array.from({ length: 5 }, (_, i) => LUNCHES[(i + week) % LUNCHES.length].id) };
 }
 
-export const findRecipe = (id) => [...DINNERS, ...LUNCHES].find((r) => r.id === id);
+export const findRecipe = (id) => [...DINNERS, ...LUNCHES, ...LOW_CARB_DINNERS, ...LOW_CARB_LUNCHES].find((r) => r.id === id);
 export function ingredientShop(ingredient) {
   const local = ingredient.market === 'Nelia African Market'
     ? { name: 'Nelia African Market, Frederick', href: 'https://neliaafricanmarketllc.net/' }
