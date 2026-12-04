@@ -27,9 +27,5 @@ export const MoreIcon = I(<><circle cx="12" cy="5" r="1.6" fill="currentColor" s
 export const SendIcon = I(<><path d="M21 3L10 14" /><path d="M21 3l-7 18-4-7-7-4z" /></>);
 export const DownloadIcon = I(<><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></>);
 export const LogoMark = (props) => (
-  <svg viewBox="0 0 48 48" aria-hidden="true" {...props}>
-    <rect width="48" height="48" rx="12" style={{ fill: 'var(--bb, #243b8f)' }} />
-    <path d="M12 15h3l3.5 15h14l3.5-10H17" fill="none" style={{ stroke: 'var(--cream, #fdf1c9)' }} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="20" cy="35" r="2.5" style={{ fill: 'var(--gold, #ffc20d)' }} /><circle cx="31" cy="35" r="2.5" style={{ fill: 'var(--gold, #ffc20d)' }} />
-  </svg>
+  <img src="/icon.svg" alt="" aria-hidden="true" {...props} />
 );
