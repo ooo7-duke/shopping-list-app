@@ -118,10 +118,6 @@ function Shell() {
             <MenuIcon />
             {listCount > 0 && <span className="badge">{listCount}</span>}
           </button>
-          <div className="page-history" role="group" aria-label="Page navigation">
-            <button type="button" className="icon-btn" aria-label="Previous page" title="Previous page" disabled={!back} onClick={() => step(-1)}><ArrowLeftIcon /></button>
-            <button type="button" className="icon-btn" aria-label="Next page" title="Next page" disabled={!forward} onClick={() => step(1)}><ArrowRightIcon /></button>
-          </div>
           <button type="button" className="acct grow" onClick={() => setSheet(true)} aria-label="Accounts and people">
             <h1 className="ellipsis">{account.name}</h1>
             <span className={`page-name${current !== 'list' ? ' has-heading' : ''}`}>· {tabs.find((t) => t.id === current)?.label}</span>
@@ -153,6 +149,10 @@ function Shell() {
         <LookupMeter />
         <SiteFooter />
       </main>
+      <nav className="page-history" aria-label="Page navigation">
+        <button type="button" className="icon-btn" aria-label="Back to previous page" disabled={!back} onClick={() => step(-1)}><ArrowLeftIcon /> Back</button>
+        <button type="button" className="icon-btn" aria-label="Forward to next page" disabled={!forward} onClick={() => step(1)}>Forward <ArrowRightIcon /></button>
+      </nav>
       <BackToTop />
 
       {sheet && <AccountSheet onClose={() => setSheet(false)} />}
