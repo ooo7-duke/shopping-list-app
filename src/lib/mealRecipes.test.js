@@ -19,6 +19,19 @@ describe('meal planning', () => {
     expect(weekKey(date)).toBe('2026-11-30');
     expect(mealDays(date)).toHaveLength(7);
   });
+  it('includes the new dinner and school lunch recipes in the automatic rotation', () => {
+    const dinnerIds = new Set();
+    const lunchIds = new Set();
+    for (let week = 0; week < 8; week++) {
+      const { dinners, lunches } = suggestedMeals(new Date(2026, 11, 4 + week * 7));
+      dinners.forEach((id) => dinnerIds.add(id));
+      lunches.forEach((id) => lunchIds.add(id));
+    }
+    expect([...dinnerIds]).toEqual(expect.arrayContaining([
+      'okroamala', 'steakmash', 'chickencheesequesadilla', 'beeflasagna', 'chickenpestopasta', 'tomatospinachpenne', 'coconutchickenrice',
+    ]));
+    expect(lunchIds.has('strawberrywaffles')).toBe(true);
+  });
   it('rotates five different lunch formats each week without reusing photos', () => {
     for (let i = 0; i < 8; i++) {
       const menu = suggestedMeals(new Date(2026, 11, 4 + i * 7)).lunches.map(findRecipe);
