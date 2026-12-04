@@ -4,6 +4,7 @@ import QuickAdd from './QuickAdd.jsx';
 import SwipeRow from './SwipeRow.jsx';
 import ItemRow from './ItemRow.jsx';
 import ItemSheet from './ItemSheet.jsx';
+import TripsView from './TripsView.jsx';
 import { isOnList, isRecentlyBought, takeBackOps, markBought, snoozeUntil, takeOffList, putOnList, estimate } from '../data/actions.js';
 import Sheet from './Sheet.jsx';
 import SnoozePicker from './SnoozePicker.jsx';
@@ -26,7 +27,7 @@ const FOLD_KEY = 'sla-folded-groups'; // sessionStorage: groups open again when 
 const LOW_LIMIT = 6; // chips shown before "Show all"
 const SORT_PASS = 3; // 2: Electronics became its own type, and Other became a last resort. 3: frozen items move to Frozen
 
-export default function ListView() {
+export default function ListView({ integratedStores = true }) {
   const { ctx, items, purchases, predictions, role, account, showToast, backend } = useApp();
   const [headsUp, setHeadsUp] = useState(false);
   const [groupBy, setGroupBy] = useState(() => localStorage.getItem(GROUP_KEY) || 'category');
@@ -285,6 +286,11 @@ export default function ListView() {
   return (
     <>
       <QuickAdd onJump={jumpTo} />
+
+      {editor && integratedStores && <details className="card store-runs" id="store-runs">
+        <summary>Store runs and orders</summary>
+        <TripsView embedded />
+      </details>}
 
       {editor && suggestions.length > 0 && (
         <section aria-labelledby="sug-h">

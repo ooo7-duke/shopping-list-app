@@ -57,6 +57,7 @@ export default function ItemRow({ item, pred, done, last, showHistory = false, o
         <div className="meta">
           {!done && (!onPriority || selecting) && priority && <span className={'chip ' + (priority === 'urgent' ? 'priority-urgent' : 'priority-low')}>{priority === 'urgent' ? 'Urgent' : 'Low Priority'}</span>}
           {item.status === 'ordered' && <span className="chip blue">Ordered</span>}
+          {(item.recipeTags || []).map((tag) => <span key={tag.id} className="chip blue" title={tag.day ? `For ${tag.day}` : 'For a recipe'}>{tag.title}</span>)}
           {refurb && !done && <span className="chip gold">Refurbished {fmtMoney(refurb.price)}</span>}
           {showStore && item.store && <span>{item.store}</span>}
           {showCategory && item.category && <span>{item.category}</span>}

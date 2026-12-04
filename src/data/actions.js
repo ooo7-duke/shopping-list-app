@@ -6,8 +6,28 @@ import { DAY } from '../lib/predict.js';
 import { fetchQuotes, hasPriceProvider, mergeQuotes } from '../lib/prices.js';
 import { paidWithId } from '../lib/expenses.js';
 import { priorityForEntry, priorityPatch, itemPriority } from '../lib/priority.js';
+import { guessStoreType, rememberStoreKinds, storeLabel } from '../lib/tripPlan.js';
 
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+
+export async function rememberNamedStores(ctx, values) {
+  const account = ctx.account;
+  if (!account?.id) return;
+  const stores = account.settings?.stores || [];
+  const names = [...new Set((values || []).map((v) => String(v || '').trim().slice(0, 30)).filter(Boolean))]
+    .filter((name) => !stores.some((s) => storeLabel(s).toLowerCase() === name.toLowerCase() || String(s.name || '').toLowerCase() === name.toLowerCase()));
+  if (!names.length) return;
+  const added = names.map((name) => ({ id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, name, type: guessStoreType(name), place: '', miles: null }));
+  await ctx.backend.updateAccount(account.id, {
+    'settings.stores': [...stores, ...added],
+    'settings.storeKinds': rememberStoreKinds(account.settings?.storeKinds || [], added),
+  });
+}
+export const rememberNamedStore = (ctx, value) => rememberNamedStores(ctx, [value]);
+
+export async function saveMealPlan(ctx, plan) {
+  await ctx.backend.updateAccount(ctx.account.id, { 'settings.mealPlan': plan });
+}
 
 export function findItem(items, name) {
   const key = normalizeName(name);
@@ -30,16 +50,23 @@ export async function addEntries(ctx, entries) {
   const added = [];
   for (const e of entries) {
     const existing = findItem(items, e.name);
+    const tags = e.recipeTag
+      ? [...(existing?.recipeTags || []).filter((t) => t.id !== e.recipeTag.id), e.recipeTag].slice(-12)
+      : existing?.recipeTags || [];
+    const taggedAlready = !!e.recipeTag && !!existing?.recipeTags?.some((t) => t.id === e.recipeTag.id);
+    const recipeQty = e.recipeTag && existing && isOnList(existing) && !taggedAlready && (existing.unit || '') === (e.unit || '')
+      ? (Number(existing.qty) || 0) + (Number(e.qty) || 1) : null;
     const priority = priorityForEntry(e, existing, existing && isOnList(existing));
     const priorityData = priorityPatch(priority);
-    if (existing) undoOps.push({ type: 'update', coll: 'items', id: existing.id, data: clean({ status: existing.status, qty: existing.qty ?? 1, store: existing.store ?? '', priority: existing.priority ?? null, urgent: !!existing.urgent, needBy: existing.needBy ?? null, ...(e.photo ? { photo: existing.photo ?? null } : {}) }) });
+    if (existing) undoOps.push({ type: 'update', coll: 'items', id: existing.id, data: clean({ status: existing.status, qty: existing.qty ?? 1, store: existing.store ?? '', recipeTags: existing.recipeTags || [], priority: existing.priority ?? null, urgent: !!existing.urgent, needBy: existing.needBy ?? null, ...(e.photo ? { photo: existing.photo ?? null } : {}) }) });
     const category = e.category ? matchCategory(e.category, cats) : undefined;
     if (existing) {
       ops.push({
         type: 'update', coll: 'items', id: existing.id,
         data: clean({
-          status, qty: e.qty || existing.qty || 1, unit: e.unit || existing.unit || '',
-          store: e.store || existing.store || '', category: category || existing.category,
+          status, qty: taggedAlready ? existing.qty : (recipeQty ?? e.qty ?? existing.qty ?? 1), unit: e.unit || existing.unit || '',
+          store: e.recipeTag ? existing.store || e.store || '' : e.store || existing.store || '', category: category || existing.category,
+          ...(e.recipeTag ? { recipeTags: tags } : {}),
           ...priorityData, addedAt: Date.now(), addedBy: user.uid, addedByName: user.name,
           ...(e.price != null ? { lastPrice: e.price } : {}),
           ...(e.photo ? { photo: e.photo, photoAt: Date.now() } : {}),
@@ -50,6 +77,7 @@ export async function addEntries(ctx, entries) {
       const id = backend.newId(accountId, 'items');
       const data = {
         name: e.name, qty: e.qty || 1, unit: e.unit || '', store: e.store || '',
+        ...(e.recipeTag ? { recipeTags: tags } : {}),
         category: category || guessCategory(e.name, cats), status, ...priorityData, lastPrice: e.price ?? null, cadence: { mode: 'auto' },
         addedAt: Date.now(), addedBy: user.uid, addedByName: user.name,
         ...(e.photo ? { photo: e.photo, photoAt: Date.now() } : {}),

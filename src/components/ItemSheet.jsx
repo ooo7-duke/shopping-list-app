@@ -12,6 +12,8 @@ import { HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
 import { can, DEMO_MODE } from '../lib/config.js';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
 import { itemPriority, priorityPatch, PRIORITY_OPTIONS } from '../lib/priority.js';
+import { rememberNamedStore } from '../data/actions.js';
+import { storeLabel } from '../lib/tripPlan.js';
 
 const draftOf = (item, pred) => ({
   name: item.name || '', qty: String(item.qty ?? 1), unit: item.unit || '', store: item.store || '',
@@ -33,7 +35,7 @@ export default function ItemSheet({ item, focus, onClose }) {
   const dirty = Object.keys(draft).some((key) => draft[key] !== savedDraft.current[key]);
   const change = (key, value) => setDraft((before) => ({ ...before, [key]: value }));
   const cats = account?.categories || HOUSEHOLD_CATEGORIES;
-  const stores = useMemo(() => [...new Set(items.map((i) => i.store).filter(Boolean))].sort(), [items]);
+  const stores = useMemo(() => [...new Set([...(account?.settings?.stores || []).map(storeLabel), ...items.map((i) => i.store).filter(Boolean)])].sort(), [items, account]);
   const history = purchases.filter((p) => p.itemId === item.id).sort((a, b) => b.purchasedAt - a.purchasedAt);
   const cadence = { mode: draft.cadenceMode, days: draft.days };
   const pricesRef = useRef(null);
@@ -108,6 +110,7 @@ export default function ItemSheet({ item, focus, onClose }) {
     setSaving(true);
     try {
       await save(patch);
+      if (patch.store) await rememberNamedStore(ctx, patch.store).catch((e) => console.warn('Could not remember store', e));
       savedDraft.current = { ...draft, name, qty: String(qty), lastPrice: String(price ?? ''), note: patch.note };
       setDraft((current) => current === draft ? savedDraft.current : current);
       showToast('Item saved.');
@@ -306,6 +309,7 @@ export default function ItemSheet({ item, focus, onClose }) {
                 <input className="input" value={draft.unit} onChange={(e) => change('unit', e.target.value)} />
               </label>
             </div>
+            {!!item.recipeTags?.length && <p className="small">For: {item.recipeTags.map((tag) => tag.title + (tag.day ? ` (${tag.day})` : '')).join(', ')}</p>}
             {/* Keep category names at full width on phones. */}
             <div className="grid2">
               <label className="field"><span>Where to buy</span>

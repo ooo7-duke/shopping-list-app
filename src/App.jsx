@@ -5,6 +5,7 @@ import TripsView from './components/TripsView.jsx';
 import ReceiptsView from './components/ReceiptsView.jsx';
 import InsightsView from './components/InsightsView.jsx';
 import ExpenseView from './components/ExpenseView.jsx';
+import MealPlanView from './components/MealPlanView.jsx';
 import AccountSheet from './components/AccountSheet.jsx';
 import { SignIn, Onboarding, InviteBanner } from './components/Welcome.jsx';
 import { LookupMeter, BackToTop, LookPicker, SiteFooter } from './components/PageExtras.jsx';
@@ -15,7 +16,7 @@ import { initials } from './lib/format.js';
 
 const TABS = [
   { id: 'list', label: 'List', Icon: ListIcon },
-  { id: 'trips', label: 'Trips', Icon: CartIcon },
+  { id: 'meals', label: 'Meal planning', Icon: CartIcon, household: true },
   { id: 'receipts', label: 'Receipts', Icon: ReceiptIcon, spend: true },
   { id: 'insights', label: 'Insights', Icon: ChartIcon, spend: true },
   // Private to each person, so it shows whatever their role on the list.
@@ -58,10 +59,12 @@ function Shell() {
   if (!user) return <SignIn />;
   if (!account) return <Onboarding />;
 
-  const tabs = TABS.filter((t) => !t.spend || can(role, 'spend'));
+  const classicShopping = account.settings?.shoppingLayoutVersion === 1;
+  const tabs = [...TABS.slice(0, 1), ...(classicShopping ? [{ id: 'trips', label: 'Trips', Icon: CartIcon }] : []), ...TABS.slice(1)]
+    .filter((t) => (!t.spend || can(role, 'spend')) && (!t.household || (account.type === 'household' && account.settings?.mealPlannerVersion !== 0)));
   const current = tabs.find((t) => t.id === tab) ? tab : 'list';
   const listCount = items.filter((i) => isOnList(i) && i.status !== 'ordered').length;
-  const View = { list: ListView, trips: TripsView, receipts: ReceiptsView, insights: InsightsView, expenses: ExpenseView }[current];
+  const View = { list: ListView, trips: TripsView, meals: MealPlanView, receipts: ReceiptsView, insights: InsightsView, expenses: ExpenseView }[current];
 
   return (
     <div className="app">
@@ -98,7 +101,7 @@ function Shell() {
 
       <main className={current === 'insights' || current === 'trips' ? 'wide' : ''}>
         <InviteBanner />
-        <View />
+        {current === 'list' ? <ListView integratedStores={!classicShopping} /> : <View />}
         <LookPicker />
         <LookupMeter />
         <SiteFooter />
