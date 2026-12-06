@@ -29,6 +29,7 @@ export default function ItemSheet({ item, onClose }) {
   const [logDate, setLogDate] = useState(toInputDate());
   const [logPrice, setLogPrice] = useState(item.lastPrice ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const pred = predictions[item.id];
   const [draft, setDraft] = useState(() => draftOf(item, pred));
   const savedDraft = useRef(draft);
@@ -159,12 +160,18 @@ export default function ItemSheet({ item, onClose }) {
     } catch (err) { showToast(err.message || 'Could not mark this item bought.'); }
   }
   async function remove() {
-    if (!confirmDelete) { setConfirmDelete(true); return; }
-    // Keep a copy so a delete tapped by mistake can be undone from the message.
+    if (deleting) return;
+    setDeleting(true);
     const copy = Object.fromEntries(Object.entries(item).filter(([k, v]) => k !== 'id' && v !== undefined));
-    await backend.remove(ctx.accountId, 'items', item.id);
-    showToast(`Deleted ${item.name}. Past purchases stay in your history.`, () => backend.commit(ctx.accountId, [{ type: 'set', coll: 'items', id: item.id, data: copy }]));
-    onClose();
+    try {
+      await backend.remove(ctx.accountId, 'items', item.id);
+      showToast(`Deleted ${item.name}. Past purchases stay in your history.`, () => backend.commit(ctx.accountId, [{ type: 'set', coll: 'items', id: item.id, data: copy }]));
+      onClose();
+    } catch (err) {
+      showToast(err.message || 'Could not delete this item. Try again.');
+    } finally {
+      setDeleting(false);
+    }
   }
   // Off the list with nothing logged: no purchase, no change to the history or the price.
   async function removeFromList() {
@@ -181,8 +188,21 @@ export default function ItemSheet({ item, onClose }) {
   if (pred?.basis === 'off') predLine = 'Predictions are off for this item.';
   if (pred?.basis === 'learning' && history.length === 1) predLine = 'One purchase logged. One more and the app can estimate when you will need it again. You can also set a schedule below.';
 
+  if (confirmDelete) {
+    const cancel = () => { if (!deleting) setConfirmDelete(false); };
+    return <Sheet key="delete" title={`Delete ${item.name}?`} onClose={cancel}>
+      <p>Delete this item from your shared list? Past purchases will stay in your history.</p>
+      <div className="row" style={{ gap: 10, marginTop: 14 }}>
+        <button type="button" className="btn grow" disabled={deleting} onClick={cancel}>Cancel</button>
+        <button type="button" className="btn danger grow" disabled={deleting} onClick={remove}>
+          {deleting ? 'Deleting…' : 'Yes, delete'}
+        </button>
+      </div>
+    </Sheet>;
+  }
+
   return (
-    <Sheet title={item.name} onClose={closeDetails}>
+    <Sheet key="details" title={item.name} onClose={closeDetails}>
       <div className="stack">
         {editor ? (
           <>
@@ -202,7 +222,7 @@ export default function ItemSheet({ item, onClose }) {
                 {draft.photo && <button type="button" className="btn ghost" onClick={removePhoto}>Remove photo</button>}
               </div>
             </div>
-            <button type="button" className="btn primary block item-save-button" onClick={saveChanges} disabled={saving || photoBusy || !dirty}>
+            <button type="button" className="btn primary block item-save-button" onClick={async () => { if (await saveChanges()) onClose(); }} disabled={saving || photoBusy || !dirty}>
               {saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}
             </button>
             <button type="button" className="btn block" onClick={logPurchase} disabled={saving || photoBusy}>Mark bought</button>
@@ -406,7 +426,7 @@ export default function ItemSheet({ item, onClose }) {
         )}
 
         {editor && (
-          <button type="button" className="btn danger block" onClick={remove}>{confirmDelete ? 'Tap again to delete this item' : 'Delete item'}</button>
+          <button type="button" className="btn danger block" onClick={() => setConfirmDelete(true)} aria-haspopup="dialog">Delete item</button>
         )}
       </div>
     </Sheet>
