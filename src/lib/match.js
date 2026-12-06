@@ -44,7 +44,8 @@ export function bestMatch(line, items) {
   const candidates = [line.matchName, line.name, line.rawText].filter(Boolean);
   // An exact match on the AI's suggested name wins outright.
   if (line.matchName) {
-    const exact = items.find((it) => normalizeName(it.name) === normalizeName(line.matchName));
+    const matches = items.filter((it) => normalizeName(it.name) === normalizeName(line.matchName));
+    const exact = matches.find((it) => !it.shoppingTrip) || matches[0];
     if (exact) return { item: exact, score: 1 };
   }
   let best = null;
@@ -52,7 +53,7 @@ export function bestMatch(line, items) {
   for (const it of items) {
     for (const c of candidates) {
       const s = similarity(c, it.name);
-      if (s > score) {
+      if (s > score || (s === score && best?.shoppingTrip && !it.shoppingTrip)) {
         score = s;
         best = it;
       }

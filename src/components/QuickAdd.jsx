@@ -1,3 +1,4 @@
+import { tripKey } from '../lib/shoppingLists.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { parseQuickAdd, normalizeName } from '../lib/parse.js';
@@ -16,8 +17,9 @@ import { PRIORITY_OPTIONS } from '../lib/priority.js';
 
 const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
-export default function QuickAdd({ onJump }) {
-  const { ctx, items, showToast } = useApp();
+export default function QuickAdd({ onJump, shoppingTrip = '' }) {
+  const { ctx, items: catalog, showToast } = useApp();
+  const items = useMemo(() => catalog.filter((item) => tripKey(item.shoppingTrip) === tripKey(shoppingTrip)), [catalog, shoppingTrip]);
   const [text, setText] = useState('');
   const [priority, setPriority] = useState('');
   const [storeChoice, setStoreChoice] = useState('');
@@ -124,7 +126,7 @@ export default function QuickAdd({ onJump }) {
     if (!entries.length) return;
     let result;
     try {
-      result = await addEntries(ctx, withTypes(entries));
+      result = await addEntries(ctx, withTypes(entries).map((entry) => ({ ...entry, shoppingTrip })));
       try { await rememberNamedStores(ctx, entries.map((e) => e.store)); } catch (e) { console.warn('Could not remember stores', e); }
     } catch (e) {
       console.error('Add failed', e);
@@ -298,7 +300,7 @@ export default function QuickAdd({ onJump }) {
         <label htmlFor="qa" className="sr-only">Add items</label>
         <input
           id="qa" ref={inputRef} value={text} autoComplete="off" enterKeyHint="done"
-          placeholder="Add an item"
+          placeholder={shoppingTrip ? `Add to ${shoppingTrip}` : "Add an item"}
           onChange={(e) => {
             const v = e.target.value;
             // A keyboard putting back the word that was just added: keep the box empty.

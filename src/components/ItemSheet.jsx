@@ -1,3 +1,4 @@
+import { shoppingTrips, tripName } from '../lib/shoppingLists.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
@@ -16,7 +17,7 @@ import { rememberNamedStore } from '../data/actions.js';
 import { storeLabel } from '../lib/tripPlan.js';
 
 const draftOf = (item, pred) => ({
-  name: item.name || '', qty: String(item.qty ?? 1), unit: item.unit || '', store: item.store || '',
+  shoppingTrip: item.shoppingTrip || '', name: item.name || '', qty: String(item.qty ?? 1), unit: item.unit || '', store: item.store || '',
   lastPrice: String(item.lastPrice ?? ''), category: item.category || 'Other',
   priority: itemPriority(item), note: item.note || '', photo: item.photo || null,
   cadenceMode: item.cadence?.mode || 'auto', days: Number(item.cadence?.days || Math.round(pred?.intervalDays || 14)),
@@ -87,6 +88,7 @@ export default function ItemSheet({ item, onClose }) {
     if (price !== null && (!Number.isFinite(price) || price < 0)) { showToast('Enter a valid price.'); return null; }
     const before = savedDraft.current;
     const patch = {};
+    if (draft.shoppingTrip !== before.shoppingTrip) patch.shoppingTrip = tripName(draft.shoppingTrip, items);
     if (draft.name !== before.name) patch.name = name;
     if (draft.qty !== before.qty) patch.qty = qty;
     if (draft.unit !== before.unit) patch.unit = draft.unit.trim();
@@ -241,6 +243,11 @@ export default function ItemSheet({ item, onClose }) {
                 <input className="input" inputMode="decimal" value={draft.lastPrice} placeholder="0.00" onChange={(e) => change('lastPrice', e.target.value)} />
               </label>
             </div>
+            <label className="field"><span>Shopping trip (optional)</span>
+              <input className="input" list="item-shopping-trips" value={draft.shoppingTrip} maxLength={60}
+                placeholder="Everyday list" onChange={(e) => change('shoppingTrip', e.target.value)} />
+              <datalist id="item-shopping-trips">{shoppingTrips(items).map((name) => <option key={name} value={name} />)}</datalist>
+            </label>
             <label className="field"><span>Type</span>
               <select className="input" value={draft.category} onChange={(e) => change('category', e.target.value)}>
                 {[...new Set([...cats, item.category || 'Other'])].map((c) => <option key={c}>{c}</option>)}
