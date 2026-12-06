@@ -1,3 +1,4 @@
+import { shoppingTrips, sortShoppingItems, tripKey, tripName } from '../lib/shoppingLists.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import QuickAdd from './QuickAdd.jsx';
@@ -31,6 +32,20 @@ export default function ListView({ integratedStores = true }) {
   const { ctx, items, purchases, predictions, role, account, showToast, backend } = useApp();
   const [headsUp, setHeadsUp] = useState(false);
   const [groupBy, setGroupBy] = useState(() => localStorage.getItem(GROUP_KEY) || 'category');
+  const [sortOrder, setSortOrder] = useState(() => localStorage.getItem('sla-list-sort') || 'newest');
+  const [tripSelection, setTripSelection] = useState(null);
+  const [newTrip, setNewTrip] = useState(false);
+  const [tripInput, setTripInput] = useState('');
+  const shoppingTrip = tripSelection?.accountId === account?.id ? tripSelection.name : '';
+  const tripOptions = shoppingTrips(items);
+  if (shoppingTrip && !tripOptions.some((name) => tripKey(name) === tripKey(shoppingTrip))) tripOptions.push(shoppingTrip);
+  const listItems = useMemo(() => items.filter((item) => tripKey(item.shoppingTrip) === tripKey(shoppingTrip)), [items, shoppingTrip]);
+  const grouped = sortOrder === 'grouped';
+  const selectTrip = (name) => {
+    setTripSelection({ accountId: account?.id, name });
+    setNewTrip(false);
+    setTripInput('');
+  };
   const [openId, setOpenId] = useState(null);
   const latest = useMemo(() => lastPurchaseMap(purchases), [purchases]);
   const open = setOpenId;
@@ -77,16 +92,16 @@ export default function ListView({ integratedStores = true }) {
   const now = Date.now();
   const lookahead = account?.settings?.lookaheadDays ?? 10;
 
-  const onList = items.filter((it) => isOnList(it, now) && it.status !== 'ordered');
-  const ordered = items.filter((it) => it.status === 'ordered');
-  const snoozed = items.filter((it) => it.status === 'snoozed' && (it.snoozeUntil || 0) > now);
-  const recent = items.filter((it) => isRecentlyBought(it, now)).sort((a, b) => b.lastPurchasedAt - a.lastPurchasedAt);
+  const onList = listItems.filter((it) => isOnList(it, now) && it.status !== 'ordered');
+  const ordered = listItems.filter((it) => it.status === 'ordered');
+  const snoozed = listItems.filter((it) => it.status === 'snoozed' && (it.snoozeUntil || 0) > now);
+  const recent = listItems.filter((it) => isRecentlyBought(it, now)).sort((a, b) => b.lastPurchasedAt - a.lastPurchasedAt);
 
-  const suggestions = useMemo(() => items
+  const suggestions = useMemo(() => listItems
     .filter((it) => !isOnList(it, now) && it.status !== 'snoozed')
     .map((it) => ({ it, p: predictions[it.id] }))
     .filter(({ p }) => p && (p.basis === 'history' || p.basis === 'manual') && p.daysLeft <= lookahead)
-    .sort((a, b) => a.p.daysLeft - b.p.daysLeft), [items, predictions, lookahead, now]);
+    .sort((a, b) => a.p.daysLeft - b.p.daysLeft), [listItems, predictions, lookahead, now]);
 
   // Each item's type: a shared occasion (two Christmas items, say) first, then its type.
   // Items still marked Other get a fresh guess from their name.
@@ -114,7 +129,7 @@ export default function ListView({ integratedStores = true }) {
     for (const t of typeInfo.map.values()) c.set(t, (c.get(t) || 0) + 1);
     return [...c.entries()].sort((a, b) => byRank(a[0], b[0]));
   }, [typeInfo]);
-  const activeFilter = new Set([...typeFilter].filter((t) => typeInfo.map.size && typeCounts.some(([k]) => k === t)));
+  const activeFilter = new Set([...(grouped ? typeFilter : [])].filter((t) => typeInfo.map.size && typeCounts.some(([k]) => k === t)));
   const saveFilter = (next) => {
     setTypeFilter(next);
     try { localStorage.setItem(FILTER_KEY, JSON.stringify([...next])); } catch { /* private mode */ }
@@ -169,6 +184,7 @@ export default function ListView({ integratedStores = true }) {
   }, [jump]);
 
   const groups = useMemo(() => {
+    if (!grouped) return shown.length ? [['Items', sortShoppingItems(shown, sortOrder)]] : [];
     const m = new Map();
     const key = groupKey;
     for (const it of shown) {
@@ -178,9 +194,13 @@ export default function ListView({ integratedStores = true }) {
     }
     for (const list of m.values()) list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || a.name.localeCompare(b.name));
     return [...m.entries()].sort((a, b) => a[0] === URGENT_GROUP ? -1 : b[0] === URGENT_GROUP ? 1 : byRank(a[0], b[0]));
-  }, [shown, groupBy, typeInfo]);
+  }, [shown, groupBy, typeInfo, grouped, sortOrder]);
 
-  const setGroup = (g) => { setGroupBy(g); localStorage.setItem(GROUP_KEY, g); };
+  function changeSort(order) {
+    setSortOrder(order);
+    localStorage.setItem('sla-list-sort', order);
+  }
+  const setGroup = (g) => { setGroupBy(g); localStorage.setItem(GROUP_KEY, g); changeSort('grouped'); };
 
   async function bought(it) {
     const { undo } = await markBought(ctx, it);
@@ -273,7 +293,36 @@ export default function ListView({ integratedStores = true }) {
 
   return (
     <>
-      <QuickAdd onJump={jumpTo} />
+      <div className="grid2">
+        <label className="field"><span>Shopping list</span>
+          <select className="input" value={shoppingTrip ? `trip:${tripKey(shoppingTrip)}` : ''} disabled={listPick.on}
+            onChange={(e) => e.target.value === '+new' ? (setNewTrip(true), setTripInput('')) : selectTrip(tripOptions.find((name) => e.target.value === `trip:${tripKey(name)}`) || '')}>
+            <option value="">Everyday list</option>
+            {tripOptions.map((name) => <option key={tripKey(name)} value={`trip:${tripKey(name)}`}>{name}</option>)}
+            {editor && <option value="+new">+ New trip list</option>}
+          </select>
+        </label>
+        <label className="field"><span>Sort by</span>
+          <select className="input" value={sortOrder} onChange={(e) => changeSort(e.target.value)}>
+            <option value="newest">Date added (newest first)</option>
+            <option value="oldest">Date added (oldest first)</option>
+            <option value="az">Name (A to Z)</option>
+            <option value="za">Name (Z to A)</option>
+            <option value="grouped">Grouped by {groupBy === 'store' ? 'store' : 'type'}</option>
+          </select>
+        </label>
+      </div>
+      {newTrip && <form className="row wrap" onSubmit={(e) => {
+        e.preventDefault();
+        const name = tripName(tripInput, items);
+        if (name) selectTrip(name);
+      }}>
+        <label className="field grow"><span>Trip name</span><input className="input" value={tripInput} maxLength={60}
+          placeholder="e.g., Cancun Trip" onChange={(e) => setTripInput(e.target.value)} required /></label>
+        <button className="btn primary" type="submit" disabled={!tripInput.trim()}>Use trip list</button>
+        <button className="btn" type="button" onClick={() => setNewTrip(false)}>Cancel</button>
+      </form>}
+      <QuickAdd key={`${account?.id}:${tripKey(shoppingTrip)}`} onJump={jumpTo} shoppingTrip={shoppingTrip} />
 
       {onList.length > 0 && (
         <div className="section-h list-head" style={{ marginTop: 14 }}>
@@ -300,11 +349,11 @@ export default function ListView({ integratedStores = true }) {
           <div className="stack" style={{ marginBottom: 12 }}>
             <div className="list-group-by">
               <div className="seg" role="group" aria-label="Group by">
-                <button type="button" aria-pressed={groupBy === 'category'} onClick={() => setGroup('category')}>By type</button>
-                <button type="button" aria-pressed={groupBy === 'store'} onClick={() => setGroup('store')}>By store</button>
+                <button type="button" aria-pressed={grouped && groupBy === 'category'} onClick={() => setGroup('category')}>By type</button>
+                <button type="button" aria-pressed={grouped && groupBy === 'store'} onClick={() => setGroup('store')}>By store</button>
               </div>
             </div>
-            {typeCounts.length > 1 && (
+            {grouped && typeCounts.length > 1 && (
               <div className="type-pick">
                 <button type="button" className="type-pick-btn" aria-expanded={filterOpen} aria-controls="type-pick-list" onClick={() => setFilterOpen((o) => !o)}>
                   <span className="muted">Show:</span>
@@ -332,7 +381,7 @@ export default function ListView({ integratedStores = true }) {
             )}
           </div>
           <div className="settings-list">
-            {editor && integratedStores && <button type="button" className="settings-row" onClick={() => {
+            {editor && integratedStores && !shoppingTrip && <button type="button" className="settings-row" onClick={() => {
               setMenuOpen(false);
               setFilterOpen(false);
               const runs = document.getElementById('store-runs');
@@ -346,7 +395,7 @@ export default function ListView({ integratedStores = true }) {
               : <button type="button" className="settings-row" onClick={() => { saveFolded(new Set([...folded, ...groups.map(([n]) => foldId(n))])); setMenuOpen(false); }}><span className="settings-label">Fold all groups</span></button>)}
             {editor && shown.length > 0 && (
               <button type="button" className="settings-row danger" onClick={() => { setMenuOpen(false); setClearAsk(true); }}>
-                <span className="settings-label">{activeFilter.size ? `Clear these ${shown.length} items` : 'Clear the whole list'}</span><TrashIcon className="settings-chev" width="20" height="20" />
+                <span className="settings-label">{activeFilter.size || shoppingTrip ? `Clear these ${shown.length} items` : 'Clear the everyday list'}</span><TrashIcon className="settings-chev" width="20" height="20" />
               </button>
             )}
           </div>
@@ -378,17 +427,17 @@ export default function ListView({ integratedStores = true }) {
       {groups.map(([name, list]) => {
         const isUrgent = name === URGENT_GROUP;
         const heading = isUrgent ? 'Urgent' : name;
-        const isFolded = folded.has(foldId(name));
+        const isFolded = grouped && folded.has(foldId(name));
         return (
         <section key={name} aria-label={heading} className={isUrgent ? 'priority-urgent-section' : undefined}>
-          <button type="button" className="section-h fold-h" aria-expanded={!isFolded} onClick={() => toggleFold(name)}>
+          {grouped && <button type="button" className="section-h fold-h" aria-expanded={!isFolded} onClick={() => toggleFold(name)}>
             <h3><span className={`chev${isFolded ? '' : ' open'}`} aria-hidden="true">›</span>{heading}{isUrgent && <span className="priority-first">Get first</span>}</h3>
             <span className="small muted">{list.length}</span>
-          </button>
+          </button>}
           {!isFolded && <div className="list">
             {list.map((it) => (
               <SwipeRow key={it.id} disabled={!editor || listPick.on} onRight={() => bought(it)} onLeft={() => doSnooze(it)} onFarLeft={() => doRemove(it)}>
-                <ItemRow item={it} pred={predictions[it.id]} showStore={isUrgent || groupBy !== 'store'} showCategory={isUrgent || groupBy === 'store'} readOnly={!editor}
+                <ItemRow item={it} pred={predictions[it.id]} showStore={!grouped || isUrgent || groupBy !== 'store'} showCategory={!grouped || isUrgent || groupBy === 'store'} readOnly={!editor}
                   compact
                   selecting={listPick.on} selected={listPick.has(it.id)} onLongPress={editor && it.status !== 'ordered' ? () => startIn(listPick, it.id) : undefined}
                   onToggle={() => (listPick.on ? listPick.toggle(it.id) : bought(it))} onOpen={() => (listPick.on ? listPick.toggle(it.id) : open(it.id))}
@@ -400,7 +449,7 @@ export default function ListView({ integratedStores = true }) {
         );
       })}
 
-      {editor && integratedStores && <details className="card store-runs" id="store-runs">
+      {editor && integratedStores && !shoppingTrip && <details className="card store-runs" id="store-runs">
         <summary>Store runs and orders</summary>
         <TripsView embedded />
       </details>}

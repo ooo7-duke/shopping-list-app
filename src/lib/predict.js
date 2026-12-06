@@ -12,7 +12,7 @@ export const DAY = 24 * 60 * 60 * 1000;
 
 export function predictItem(item, purchases, now = Date.now()) {
   const cadence = item.cadence || { mode: 'auto' };
-  if (cadence.mode === 'off') return { basis: 'off' };
+  if (item.shoppingTrip || cadence.mode === 'off') return { basis: 'off' };
 
   const hist = purchases
     .filter((p) => p.itemId === item.id && p.purchasedAt)

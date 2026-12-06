@@ -1,3 +1,4 @@
+import { tripKey, tripName } from '../lib/shoppingLists.js';
 // Domain actions shared by every screen. Each takes a context
 // { backend, accountId, user, role, items, account } so screens stay thin.
 import { normalizeName } from '../lib/parse.js';
@@ -57,7 +58,8 @@ export async function addEntries(ctx, entries) {
   const undoOps = [];
   const added = [];
   for (const e of entries) {
-    const existing = findItem(items, e.name);
+    const shoppingTrip = tripName(e.shoppingTrip, items);
+    const existing = findItem(items.filter((item) => tripKey(item.shoppingTrip) === tripKey(shoppingTrip)), e.name);
     const tags = e.recipeTag
       ? [...(existing?.recipeTags || []).filter((t) => t.id !== e.recipeTag.id), e.recipeTag].slice(-12)
       : existing?.recipeTags || [];
@@ -68,7 +70,7 @@ export async function addEntries(ctx, entries) {
       ? (Number(existing.qty) || 0) + Math.max(0, (Number(e.qty) || 1) - alreadyCounted) : null;
     const priority = priorityForEntry(e, existing, existing && isOnList(existing));
     const priorityData = priorityPatch(priority);
-    if (existing) undoOps.push({ type: 'update', coll: 'items', id: existing.id, data: clean({ status: existing.status, qty: existing.qty ?? 1, store: existing.store ?? '', recipeTags: existing.recipeTags || [], priority: existing.priority ?? null, urgent: !!existing.urgent, needBy: existing.needBy ?? null, ...(e.photo ? { photo: existing.photo ?? null } : {}) }) });
+    if (existing) undoOps.push({ type: 'update', coll: 'items', id: existing.id, data: clean({ status: existing.status, addedAt: existing.addedAt ?? null, qty: existing.qty ?? 1, store: existing.store ?? '', recipeTags: existing.recipeTags || [], priority: existing.priority ?? null, urgent: !!existing.urgent, needBy: existing.needBy ?? null, ...(e.photo ? { photo: existing.photo ?? null } : {}) }) });
     const category = e.category ? matchCategory(e.category, cats) : undefined;
     if (existing) {
       ops.push({
@@ -87,6 +89,7 @@ export async function addEntries(ctx, entries) {
       const id = backend.newId(accountId, 'items');
       const data = {
         name: e.name, qty: e.qty || 1, unit: e.unit || '', store: e.store || '',
+        ...(shoppingTrip ? { shoppingTrip } : {}),
         ...(e.recipeTag ? { recipeTags: tags } : {}),
         category: category || guessCategory(e.name, cats), status, ...priorityData, lastPrice: e.price ?? null, cadence: { mode: 'auto' },
         addedAt: Date.now(), addedBy: user.uid, addedByName: user.name,
