@@ -202,7 +202,7 @@ export default function ItemSheet({ item, onClose }) {
                 {draft.photo && <button type="button" className="btn ghost" onClick={removePhoto}>Remove photo</button>}
               </div>
             </div>
-            <button type="button" className="btn primary block item-save-button" onClick={saveChanges} disabled={saving || photoBusy || !dirty}>
+            <button type="button" className="btn primary block item-save-button" onClick={async () => { if (await saveChanges()) onClose(); }} disabled={saving || photoBusy || !dirty}>
               {saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}
             </button>
             <button type="button" className="btn block" onClick={logPurchase} disabled={saving || photoBusy}>Mark bought</button>
