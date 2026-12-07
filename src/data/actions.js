@@ -38,6 +38,26 @@ export async function saveCustomMeal(ctx, week, slot, meal) {
   await ctx.backend.updateAccount(ctx.account.id, { [`settings.${field}.${week}.${slot}`]: value });
 }
 
+export async function deleteShoppingTrip(ctx, name) {
+  const key = tripKey(name);
+  if (!key) throw new Error('Choose a trip group first.');
+  const { backend, accountId, items } = ctx;
+  const ops = [];
+  const undoOps = [];
+  for (const { id, ...item } of items) {
+    if (tripKey(item.shoppingTrip) !== key) continue;
+    if (item.status === 'ordered') {
+      ops.push({ type: 'update', coll: 'items', id, data: { shoppingTrip: '' } });
+      undoOps.push({ type: 'update', coll: 'items', id, data: { shoppingTrip: item.shoppingTrip } });
+    } else {
+      ops.push({ type: 'remove', coll: 'items', id });
+      undoOps.push({ type: 'set', coll: 'items', id, data: clean(item) });
+    }
+  }
+  if (ops.length) await backend.commit(accountId, ops);
+  return () => undoOps.length ? backend.commit(accountId, undoOps) : undefined;
+}
+
 export function findItem(items, name) {
   const key = normalizeName(name);
   return items.find((it) => normalizeName(it.name) === key);

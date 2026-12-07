@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useHold } from './Pick.jsx';
 import { createPortal } from 'react-dom';
 import { describePrediction } from '../lib/predict.js';
-import { fmtMoney, fmtQty, fmtDate, fmtAdded } from '../lib/format.js';
+import { fmtMoney, fmtQty, fmtDate } from '../lib/format.js';
 import { seenPrices, refurbPrice } from '../lib/prices.js';
 import { deptOf } from '../lib/tripPlan.js';
 import { ClockIcon, TrashIcon, NoteIcon } from './Icons.jsx';
@@ -63,7 +63,7 @@ export default function ItemRow({ item, pred, done, last, showHistory = false, s
           {showStore && item.store && <span>{item.store}</span>}
           {showCategory && item.category && <span>{item.category}</span>}
           {predText && !done && !compact && <span className={overdue ? 'chip warn' : ''}>{predText}</span>}
-          {!done && !compact && item.addedAt && <span className="added" title={new Date(item.addedAt).toLocaleString('en-US')}>{fmtAdded(item.addedAt)}</span>}
+          {item.addedAt > 0 && <span className="added">Added {fmtDate(item.addedAt, { withYear: true })}</span>}
           {done && item.lastPurchasedAt && <span>Bought {fmtDate(item.lastPurchasedAt)}</span>}
           {extra}
         </div>

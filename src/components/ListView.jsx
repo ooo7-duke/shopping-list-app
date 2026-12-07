@@ -6,7 +6,7 @@ import SwipeRow from './SwipeRow.jsx';
 import ItemRow from './ItemRow.jsx';
 import ItemSheet from './ItemSheet.jsx';
 import TripsView from './TripsView.jsx';
-import { isOnList, isRecentlyBought, takeBackOps, markBought, snoozeUntil, takeOffList, putOnList, estimate } from '../data/actions.js';
+import { isOnList, isRecentlyBought, takeBackOps, markBought, snoozeUntil, takeOffList, putOnList, estimate, deleteShoppingTrip } from '../data/actions.js';
 import Sheet from './Sheet.jsx';
 import SnoozePicker from './SnoozePicker.jsx';
 import HeadsUpSheet from './HeadsUpSheet.jsx';
@@ -34,6 +34,8 @@ export default function ListView({ integratedStores = true }) {
   const [groupBy, setGroupBy] = useState(() => localStorage.getItem(GROUP_KEY) || 'category');
   const [sortOrder, setSortOrder] = useState(() => localStorage.getItem('sla-list-sort') || 'newest');
   const [tripSelection, setTripSelection] = useState(null);
+  const [tripDeleteOpen, setTripDeleteOpen] = useState(false);
+  const [deletingTrip, setDeletingTrip] = useState(false);
   const [newTrip, setNewTrip] = useState(false);
   const [tripInput, setTripInput] = useState('');
   const shoppingTrip = tripSelection?.accountId === account?.id ? tripSelection.name : '';
@@ -289,6 +291,22 @@ export default function ListView({ integratedStores = true }) {
   const doAdd = act(putOnList, (it) => `Added ${it.name}`);
 
   const total = estimate(shown);
+  async function confirmTripDelete() {
+    if (deletingTrip || !editor || !shoppingTrip) return;
+    setDeletingTrip(true);
+    try {
+      const undo = await deleteShoppingTrip(ctx, shoppingTrip);
+      picks.forEach((pick) => pick.stop());
+      selectTrip('');
+      setTripDeleteOpen(false);
+      showToast(`Deleted ${shoppingTrip}.`, undo, 12000);
+    } catch (error) {
+      showToast(saveErrorMessage(error, 'delete this group'));
+    } finally {
+      setDeletingTrip(false);
+    }
+  }
+  const cancelTripDelete = () => { if (!deletingTrip) setTripDeleteOpen(false); };
   const openItem = items.find((i) => i.id === openId);
 
   return (
@@ -312,6 +330,21 @@ export default function ListView({ integratedStores = true }) {
           </select>
         </label>
       </div>
+      {editor && shoppingTrip && !listPick.on && (
+        <button type="button" className="btn danger" aria-haspopup="dialog" onClick={() => setTripDeleteOpen(true)}>Delete group</button>
+      )}
+      {tripDeleteOpen && shoppingTrip && (
+        <Sheet title={`Delete ${shoppingTrip}?`} onClose={cancelTripDelete}>
+          <p>This deletes the trip group and its items from the shared list. Past purchases stay in your history.</p>
+          {ordered.length > 0 && <p className="small muted">Items with open orders move to the Everyday list.</p>}
+          <div className="row" style={{ gap: 10, marginTop: 14 }}>
+            <button type="button" className="btn grow" onClick={cancelTripDelete} disabled={deletingTrip}>Cancel</button>
+            <button type="button" className="btn danger grow" onClick={confirmTripDelete} disabled={deletingTrip}>
+              {deletingTrip ? 'Deleting…' : 'Yes, delete group'}
+            </button>
+          </div>
+        </Sheet>
+      )}
       {newTrip && <form className="row wrap" onSubmit={(e) => {
         e.preventDefault();
         const name = tripName(tripInput, items);
