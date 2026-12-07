@@ -273,7 +273,7 @@ export default function ListView({ integratedStores = true }) {
   // screen shows items, not a row of buttons.
   const [menuOpen, setMenuOpen] = useState(false);
   const allFolded = groups.length > 0 && groups.every(([n]) => folded.has(foldId(n)));
-  const hasListMenu = onList.length > 0;
+  const hasListMenu = onList.length > 0 || (editor && !!shoppingTrip);
   async function clearAll() {
     const list = shown.filter((it) => it.status !== 'ordered');
     setClearAsk(false);
@@ -330,9 +330,6 @@ export default function ListView({ integratedStores = true }) {
           </select>
         </label>
       </div>
-      {editor && shoppingTrip && !listPick.on && (
-        <button type="button" className="btn danger" aria-haspopup="dialog" onClick={() => setTripDeleteOpen(true)}>Delete group</button>
-      )}
       {tripDeleteOpen && shoppingTrip && (
         <Sheet title={`Delete ${shoppingTrip}?`} onClose={cancelTripDelete}>
           <p>This deletes the trip group and its items from the shared list. Past purchases stay in your history.</p>
@@ -357,17 +354,17 @@ export default function ListView({ integratedStores = true }) {
       </form>}
       <QuickAdd key={`${account?.id}:${tripKey(shoppingTrip)}`} onJump={jumpTo} shoppingTrip={shoppingTrip} />
 
-      {onList.length > 0 && (
+      {hasListMenu && (
         <div className="section-h list-head" style={{ marginTop: 14 }}>
           <div className="grow" style={{ minWidth: 0 }}>
             <h2>{activeFilter.size ? `${shown.length} of ${onList.length} items` : `${onList.length} item${onList.length === 1 ? '' : 's'} to get`}</h2>
             {total > 0 && editor && <div className="small muted">About {fmtMoney(total)} at last prices</div>}
             {shown.some((it) => itemPriority(it) === 'urgent') && <div className="small priority-count">{shown.filter((it) => itemPriority(it) === 'urgent').length} urgent to get first</div>}
           </div>
-          {!listPick.on && (
+          {onList.length > 0 && !listPick.on && (
             <button type="button" className="list-send" aria-label="Send the list by WhatsApp or text" title="Send the list" aria-haspopup="dialog" onClick={() => setHeadsUp(true)}><SendIcon /><span>Send</span></button>
           )}
-          {hasListMenu && !listPick.on && (
+          {!listPick.on && (
             <button type="button" className="icon-btn list-more" aria-label="List options" aria-haspopup="dialog" onClick={() => setMenuOpen(true)}><MoreIcon /></button>
           )}
         </div>
@@ -429,6 +426,15 @@ export default function ListView({ integratedStores = true }) {
             {editor && shown.length > 0 && (
               <button type="button" className="settings-row danger" onClick={() => { setMenuOpen(false); setClearAsk(true); }}>
                 <span className="settings-label">{activeFilter.size || shoppingTrip ? `Clear these ${shown.length} items` : 'Clear the everyday list'}</span><TrashIcon className="settings-chev" width="20" height="20" />
+              </button>
+            )}
+            {editor && shoppingTrip && (
+              <button type="button" className="settings-row danger" aria-haspopup="dialog" onClick={() => {
+                setMenuOpen(false);
+                setFilterOpen(false);
+                setTripDeleteOpen(true);
+              }}>
+                <span className="settings-label">Delete group</span><TrashIcon className="settings-chev" width="20" height="20" />
               </button>
             )}
           </div>
