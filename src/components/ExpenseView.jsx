@@ -50,6 +50,7 @@ export default function ExpenseView() {
   const { ctx, expenseTrips, expenses, expenseError, showToast } = useApp();
   const [openId, setOpenId] = useState(() => { try { return sessionStorage.getItem(OPEN_KEY); } catch { return null; } });
   const [tripForm, setTripForm] = useState(null);
+  const [paymentTripId, setPaymentTripId] = useState(null);
   const [section, setSection] = useState('trips');
   const [analysisFilters, setAnalysisFilters] = useState({});
   const [analysisGroup, setAnalysisGroup] = useState('category');
@@ -60,6 +61,7 @@ export default function ExpenseView() {
     setDrill({ label, rows });
   };
   const open = expenseTrips.find((t) => t.id === openId);
+  const paymentTrip = expenseTrips.find((t) => t.id === paymentTripId);
   const go = (id) => {
     setOpenId(id);
     try { if (id) sessionStorage.setItem(OPEN_KEY, id); else sessionStorage.removeItem(OPEN_KEY); } catch { /* storage blocked */ }
@@ -109,9 +111,9 @@ export default function ExpenseView() {
             <>
               {(active.length > 0 || past.length > 0) && <TripSearch active={active} past={past} onOpen={go} />}
               <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={() => setTripForm({})}><PlusIcon width="20" height="20" /> New trip folder</button>
-              <TripSection title="Active trips" trips={active} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="No active trips. Create a trip or reopen a past trip." />
+              <TripSection title="Active trips" trips={active} expenses={expenses} onOpen={go} onArchive={toggleArchive} onPayment={setPaymentTripId} busy={archiving} empty="No active trips. Create a trip or reopen a past trip." />
               <TravelInbox />
-              <TripSection title="Past trips" trips={past} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="Archived trips appear here with their expenses and receipt photos intact." />
+              <TripSection title="Past trips" trips={past} expenses={expenses} onOpen={go} onArchive={toggleArchive} onPayment={setPaymentTripId} busy={archiving} empty="Archived trips appear here with their expenses and receipt photos intact." />
             </>
           ) : (
             <>
@@ -125,6 +127,10 @@ export default function ExpenseView() {
         </>
       )}
       {tripForm && <TripForm trip={tripForm} onClose={() => setTripForm(null)} onSaved={(id) => { setTripForm(null); go(id); }} />}
+      {paymentTrip && <Sheet title="Trip payment" onClose={() => setPaymentTripId(null)}>
+        <p className="small">{paymentTrip.name}</p>
+        <ReportPayment trip={paymentTrip} totals={tripTotals(paymentTrip, expenses.filter((e) => e.tripId === paymentTrip.id))} onSaved={() => setPaymentTripId(null)} />
+      </Sheet>}
       {drill && <ExpenseDrilldown key={drill.label + ':' + drill.rows.map((r) => r.id).join(',')} drill={drill} trips={expenseTrips} expenses={expenses} onClose={() => setDrill(null)} />}
     </>
   );
@@ -345,19 +351,19 @@ function TripSearch({ active, past, onOpen }) {
   );
 }
 
-function TripSection({ title, trips, expenses, onOpen, onArchive, busy, empty }) {
+function TripSection({ title, trips, expenses, onOpen, onArchive, onPayment, busy, empty }) {
   return (
     <section aria-label={title}>
       <div className="section-h"><h2>{title}</h2><span className="small muted">{trips.length}</span></div>
       {trips.length ? <div className="xfolders">
         {trips.map((t) => <TripCard key={t.id} trip={t} expenses={expenses.filter((e) => e.tripId === t.id)}
-          onOpen={() => onOpen(t.id)} onArchive={() => onArchive(t)} busy={busy} />)}
+          onOpen={() => onOpen(t.id)} onArchive={() => onArchive(t)} onPayment={() => onPayment(t.id)} busy={busy} />)}
       </div> : <div className="card empty"><p>{empty}</p></div>}
     </section>
   );
 }
 
-function TripCard({ trip, expenses, onOpen, onArchive, busy }) {
+function TripCard({ trip, expenses, onOpen, onArchive, onPayment, busy }) {
   const t = tripTotals(trip, expenses);
   const payment = reportPaymentStatus(trip, t);
   const warn = expenses.reduce((n, e) => n + expenseFlags(e, expenses, trip).filter((f) => f.level === 'warn').length, 0);
@@ -376,7 +382,10 @@ function TripCard({ trip, expenses, onOpen, onArchive, busy }) {
           {payment !== 'unpaid' && <span className={`chip ${payment === 'review' ? 'warn' : 'blue'}`}>{payment === 'paid' ? `Paid ${fmtDate(trip.paidAt, { withYear: true })}` : 'Review payment'}</span>}
           {archived && <span className="chip">Archived</span>}
         </div>
-        <button type="button" className="btn ghost" disabled={busy} style={{ marginTop: 6 }} onClick={(ev) => { ev.stopPropagation(); onArchive(); }}>{archived ? 'Reopen trip' : 'Archive trip'}</button>
+        <div className="row wrap" style={{ marginTop: 8 }}>
+          <button type="button" className="btn" onClick={(ev) => { ev.stopPropagation(); onPayment(); }}>{payment === 'unpaid' ? 'Mark paid' : 'Payment details'}</button>
+          <button type="button" className="btn ghost" disabled={busy} onClick={(ev) => { ev.stopPropagation(); onArchive(); }}>{archived ? 'Reopen trip' : 'Archive trip'}</button>
+        </div>
       </div>
     </div>
   );
@@ -619,7 +628,7 @@ function TripDetail({ trip, expenses, onBack, onEdit, onOpenCategory }) {
   );
 }
 
-function ReportPayment({ trip, totals }) {
+function ReportPayment({ trip, totals, onSaved }) {
   const { ctx, showToast } = useApp();
   const [date, setDate] = useState(() => toInputDate(Date.now()));
   const [saving, setSaving] = useState(false);
@@ -630,6 +639,7 @@ function ReportPayment({ trip, totals }) {
     try {
       await setExpenseTripPaid(ctx, trip, paid ? fromInputDate(date) : null, totals.owedToYou);
       showToast(paid ? 'Report marked paid' : 'Paid mark removed');
+      onSaved?.();
     } catch (e) { showToast(saveErrorMessage(e, 'update the payment')); }
     finally { setSaving(false); }
   }
@@ -643,6 +653,7 @@ function ReportPayment({ trip, totals }) {
       <button type="button" className="btn primary" disabled={saving || !date || !totals.owedToYou} onClick={() => change(true)}>{saving ? 'Saving…' : `Mark report paid (${fmtMoney(totals.owedToYou)})`}</button>
     </> : <>
       <p className="small">Paid {fmtDate(trip.paidAt, { withYear: true })} · {fmtMoney(trip.paidAmount)} recorded.</p>
+      <p className="small muted">You can still generate and share this report from the trip’s Submission section.</p>
       {payment === 'review' && <p className="small" role="alert">The claim is now {fmtMoney(totals.owedToYou)}. It changed after payment was recorded. Check the amount, then remove the paid mark if this report is no longer fully paid.</p>}
       <button type="button" className="btn" disabled={saving} onClick={() => change(false)}>{saving ? 'Saving…' : 'Remove paid mark'}</button>
     </>}
