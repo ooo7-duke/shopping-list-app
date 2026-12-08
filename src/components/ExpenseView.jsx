@@ -336,7 +336,7 @@ function TripSearch({ active, past, onOpen }) {
           <button key={t.id} id={'expense-trip-option-' + i} role="option" aria-selected={i === index} type="button" tabIndex={-1}
             className="trip-search-option" onMouseDown={(ev) => ev.preventDefault()} onClick={() => choose(t)}>
             <strong>{t.name}</strong>
-            <span className="tiny muted">{tripIsArchived(t) ? 'Past trip' : 'Active trip'} · {t.location} · {fmtRange(t.startDate, t.endDate)}</span>
+            <span className="tiny muted">{tripIsArchived(t) ? 'Past trip' : 'Active trip'} · {t.reportFor ? `${t.reportFor} · ` : ''}{t.location} · {fmtRange(t.startDate, t.endDate)}</span>
           </button>
         )) : <p className="small muted" role="status">No matching trips</p>}
       </div>}
@@ -366,7 +366,8 @@ function TripCard({ trip, expenses, onOpen, onArchive, busy }) {
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="row-top"><FitText className="xfolder-name" lines={2} fitLines min={0.7} spill={3} title={trip.name}>{trip.name}</FitText></div>
         <FitText className="small muted">{trip.location} · {fmtRange(trip.startDate, trip.endDate)}</FitText>
-        <div className="xfolder-owed"><span className="price">{fmtMoney(t.owedToYou)}</span><FitText as="span" className="small muted">owed to you</FitText></div>
+        {trip.reportFor && <FitText className="small muted">For {trip.reportFor}</FitText>}
+        <div className="xfolder-owed"><span className="price">{fmtMoney(t.owedToYou)}</span><FitText as="span" className="small muted">{trip.reportFor ? `owed to ${trip.reportFor}` : 'owed to you'}</FitText></div>
         <div className="xchips">
           <span className="chip blue">{expenses.length} expense{expenses.length === 1 ? '' : 's'}</span>
           {warn > 0 && <span className="chip warn">{warn} to check</span>}
@@ -385,12 +386,12 @@ function TripForm({ trip, onClose, onSaved }) {
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const nameLen = (f.name || '').trim().length;
   const nameTooLong = nameLen > TRIP_NAME_MAX && (f.name || '') !== (trip.name || '');
-  const ok = f.name?.trim() && !nameTooLong && f.location?.trim() && f.startDate && f.endDate && f.endDate >= f.startDate;
+  const ok = f.name?.trim() && !nameTooLong && f.location?.trim() && f.startDate && f.endDate && f.endDate >= f.startDate && (!f.reportFor || f.reportFor.trim());
 
   async function save() {
     setSaving(true);
     try {
-      const id = await saveExpenseTrip(ctx, { ...f, name: f.name.trim(), location: f.location.trim() });
+      const id = await saveExpenseTrip(ctx, { ...f, name: f.name.trim(), location: f.location.trim(), reportFor: (f.reportFor || '').trim() });
       showToast(trip.id ? 'Trip details saved' : `Folder made for ${f.name.trim()}`);
       onSaved(id);
     } catch (e) {
@@ -411,6 +412,8 @@ function TripForm({ trip, onClose, onSaved }) {
           </span>
         </label>
         <label className="field"><span>Location</span><input className="input" value={f.location || ''} onChange={(e) => set({ location: e.target.value })} /></label>
+        <label className="field"><span>Report for (optional)</span><input className="input" value={f.reportFor || ''} onChange={(e) => set({ reportFor: e.target.value })} maxLength={100} placeholder="Full name of the person claiming expenses" /></label>
+        <p className="tiny muted">If you prepare this for someone else, enter their name here. The report will show them as the employee and your sign-in name as the preparer. The folder stays in your account.</p>
         <div className="grid2">
           <label className="field"><span>First day of travel</span><input type="date" className="input" value={f.startDate ? toInputDate(f.startDate) : ''} onChange={(e) => { const s = fromInputDate(e.target.value); set({ startDate: s, endDate: f.endDate && f.endDate >= s ? f.endDate : s }); }} /></label>
           <label className="field"><span>Last day of travel</span><input type="date" className="input" value={f.endDate ? toInputDate(f.endDate) : ''} min={f.startDate ? toInputDate(f.startDate) : undefined} onChange={(e) => set({ endDate: fromInputDate(e.target.value) })} /></label>
@@ -523,6 +526,7 @@ function TripDetail({ trip, expenses, onBack, onEdit, onOpenCategory }) {
           <div className="grow" style={{ minWidth: 0 }}>
             <FitText as="h1" lines={4}>{trip.name}</FitText>
             <p className="small muted">{trip.location} · {fmtRange(trip.startDate, trip.endDate)} · {tripDays(trip).length} days</p>
+            {trip.reportFor && <p className="small muted">Expense report for {trip.reportFor}</p>}
             {trip.purpose && <p className="small" style={{ marginTop: 4 }}>{trip.purpose}</p>}
             {(trip.employer || trip.project || trip.chargeCode) && <p className="tiny muted" style={{ marginTop: 4 }}>{[trip.employer, trip.project, trip.chargeCode && `Code ${trip.chargeCode}`].filter(Boolean).join(' · ')}</p>}
           </div>
@@ -531,7 +535,7 @@ function TripDetail({ trip, expenses, onBack, onEdit, onOpenCategory }) {
       </div>
 
       <div className="kpis" style={{ marginTop: 12 }}>
-        <div className="kpi"><div className="v">{fmtMoney(totals.owedToYou)}</div><div className="l">Owed to you</div></div>
+        <div className="kpi"><div className="v">{fmtMoney(totals.owedToYou)}</div><div className="l">{trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to you'}</div></div>
         <div className="kpi"><div className="v">{fmtMoney(totals.personal)}</div><div className="l">Personal, not claimed</div></div>
       </div>
 
@@ -1107,7 +1111,7 @@ function SendReport({ trip, expenses, totals }) {
         loadPhoto: async (id) => (await getExpenseImage(ctx, id))?.dataUrl,
       });
       const pdf = new File([pdfBlob], `${base}.pdf`, { type: 'application/pdf' });
-      const xlsx = new File([xlsxBytes(expenseWorkbook(trip, expenses))], `${base}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const xlsx = new File([xlsxBytes(expenseWorkbook(trip, expenses, user?.name || ''))], `${base}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       setFiles({ pdf, xlsx, stamp });
     } catch (e) {
       console.error(e);
@@ -1117,7 +1121,7 @@ function SendReport({ trip, expenses, totals }) {
   }
 
   const subject = `Expense report: ${trip.name} (${fmtRange(trip.startDate, trip.endDate)})`;
-  const body = `Attached is my expense report for ${trip.name}, ${trip.location}, ${fmtRange(trip.startDate, trip.endDate)}.\n\nTotal claimed: ${fmtMoney(totals.business + totals.perDiem)}\nOwed to me: ${fmtMoney(totals.owedToYou)}\n\nThe PDF has every expense and receipt; the Excel file has the same lines.`;
+  const body = `${trip.reportFor ? `Attached is the expense report for ${trip.reportFor}, covering ${trip.name}` : `Attached is my expense report for ${trip.name}`}, ${trip.location}, ${fmtRange(trip.startDate, trip.endDate)}.\n\nTotal claimed: ${fmtMoney(totals.business + totals.perDiem)}\n${trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to me'}: ${fmtMoney(totals.owedToYou)}\n\nThe PDF has every expense and receipt; the Excel file has the same lines.`;
 
   async function share() {
     const both = [files.pdf, files.xlsx];
@@ -1156,7 +1160,7 @@ function SendReport({ trip, expenses, totals }) {
               {!shareable && <button type="button" className="btn primary" onClick={email}>Email</button>}
               <button type="button" className="btn" onClick={() => saveFile(files.pdf)}><DownloadIcon width="20" height="20" /> PDF</button>
               <button type="button" className="btn" onClick={() => saveFile(files.xlsx)}><DownloadIcon width="20" height="20" /> Excel</button>
-              <button type="button" className="btn ghost" onClick={() => saveFile(new File([expensesCSV(trip, expenses)], files.pdf.name.replace(/\.pdf$/, '.csv'), { type: 'text/csv' }))}>CSV</button>
+              <button type="button" className="btn ghost" onClick={() => saveFile(new File([expensesCSV(trip, expenses, user?.name || '')], files.pdf.name.replace(/\.pdf$/, '.csv'), { type: 'text/csv' }))}>CSV</button>
               {shareable && <button type="button" className="btn ghost" onClick={email}>Email draft</button>}
             </div>
             <p className="tiny muted">

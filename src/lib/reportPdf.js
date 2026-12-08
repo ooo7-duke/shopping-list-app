@@ -63,17 +63,24 @@ export async function buildReportPdf({ trip, expenses, userName = '', loadPhoto,
   font(9, false, MUTED); doc.text(`Prepared ${fmtDate(Date.now(), { withYear: true })}`, PAGE.m, y); y += 14;
   rule(y); y += 14;
   const head = [
-    ['Employee', userName], ['Dates', range(trip.startDate, trip.endDate)],
+    ['Employee', trip.reportFor || userName], ['Dates', range(trip.startDate, trip.endDate)],
     ['Location', trip.location || ''], ['Charge code', trip.chargeCode || ''],
     ['Employer', trip.employer || ''], ['Project', trip.project || ''],
   ];
   for (let i = 0; i < head.length; i += 2) {
+    let height = 1;
     for (let j = 0; j < 2; j++) {
       const [k, v] = head[i + j]; const x = PAGE.m + j * (W / 2);
       font(9, true); doc.text(k, x, y);
-      font(9); doc.text(String(v || ''), x + 70, y, { maxWidth: W / 2 - 76 });
+      font(9); const lines = doc.splitTextToSize(String(v || ''), W / 2 - 76);
+      doc.text(lines, x + 70, y); height = Math.max(height, lines.length);
     }
-    y += 14;
+    y += 12 * height + 2;
+  }
+  if (trip.reportFor) {
+    font(9, true); doc.text('Prepared by', PAGE.m, y);
+    font(9); const lines = doc.splitTextToSize(userName || 'Signed-in preparer', W - 76);
+    doc.text(lines, PAGE.m + 70, y); y += 12 * lines.length + 2;
   }
   if (trip.purpose) {
     font(9, true); doc.text('Purpose', PAGE.m, y);
