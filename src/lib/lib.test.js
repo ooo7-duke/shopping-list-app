@@ -657,6 +657,17 @@ describe('expense reports', () => {
   const d = (s) => fromDayKey(s);
   const trip = { id: 't1', name: 'CES 2027', location: 'Las Vegas, NV', startDate: d('2027-01-05'), endDate: d('2027-01-09'), mealsMode: 'actual' };
 
+  it('identifies the employee and preparer separately in reports prepared for someone else', () => {
+    const delegated = { ...trip, reportFor: 'Jordan Smith' };
+    const csv = expensesCSV(delegated, [], 'Pat Jones');
+    expect(csv).toContain('Employee,Jordan Smith');
+    expect(csv).toContain('Prepared by,Pat Jones');
+    expect(csv).toContain('Owed to Jordan Smith');
+    const summary = expenseWorkbook(delegated, [], 'Pat Jones')[0].rows;
+    expect(summary.some((row) => row[0]?.v === 'Employee' && row[1]?.v === 'Jordan Smith')).toBe(true);
+    expect(summary.some((row) => row[0]?.v === 'Prepared by' && row[1]?.v === 'Pat Jones')).toBe(true);
+  });
+
   it('slices expense analysis across trips without counting per diem as actual spending', () => {
     const archived = { ...trip, id: 't2', name: 'Chicago trip', location: 'Chicago, IL', status: 'submitted', mealsMode: 'perDiem', mieRate: 68 };
     const items = [
@@ -682,6 +693,7 @@ describe('expense reports', () => {
     expect(searchExpenseTrips(rows, 'Las Vegas').map((t) => t.id)).toEqual(['t1']);
     expect(searchExpenseTrips(rows, '2027 vegas').map((t) => t.id)).toEqual(['t1']);
     expect(searchExpenseTrips(rows, 'CHIC').map((t) => t.id)).toEqual(['t2']);
+    expect(searchExpenseTrips([{ ...trip, reportFor: 'Jordan Smith' }], 'smith').map((t) => t.id)).toEqual(['t1']);
     expect(searchExpenseTrips(rows, '')).toEqual(rows);
     expect(searchExpenseTrips(rows, 'no match')).toEqual([]);
     expect(groupExpenseTrips(rows)).toEqual({ active: [rows[0]], past: [rows[1]] });
