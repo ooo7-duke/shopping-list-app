@@ -8,6 +8,7 @@ import { fmtMoney } from './format.js';
 
 // Keep the existing stored status for compatibility with previously submitted reports.
 export const tripIsArchived = (trip) => trip?.status === 'submitted';
+export const claimantLabel = (trip) => trip?.reportForType === 'organization' ? 'Organization' : 'Employee';
 export function groupExpenseTrips(trips = []) {
   return {
     active: trips.filter((t) => !tripIsArchived(t)).sort((a, b) => (a.startDate || 0) - (b.startDate || 0)),
@@ -307,7 +308,7 @@ const usDate = (ms) => (ms ? new Date(ms).toLocaleDateString('en-US', { month: '
 export function expensesCSV(trip, expenses, preparer = '') {
   const rows = [
     ['Trip', trip.name], ['Location', trip.location], ['Dates', `${usDate(trip.startDate)} to ${usDate(trip.endDate)}`],
-    ...(trip.reportFor ? [['Employee', trip.reportFor]] : []),
+    ...(trip.reportFor ? [[claimantLabel(trip), trip.reportFor]] : []),
     ...(trip.reportFor ? [['Prepared by', preparer || 'Signed-in preparer']] : []),
     ['Purpose', trip.purpose || ''], ['Employer', trip.employer || ''], ['Project', trip.project || ''], ['Charge code', trip.chargeCode || ''],
     ['Meals', trip.mealsMode === 'perDiem' ? `Per diem, $${trip.mieRate || 0} a day` : 'Actual cost'],
@@ -613,7 +614,7 @@ export function expenseWorkbook(trip, expenses, preparer = '') {
 
   const summary = [
     [{ v: `Expense report: ${trip.name}`, s: 'title' }], [],
-    ...(trip.reportFor ? [[B('Employee'), S(trip.reportFor)]] : []),
+    ...(trip.reportFor ? [[B(claimantLabel(trip)), S(trip.reportFor)]] : []),
     ...(trip.reportFor ? [[B('Prepared by'), S(preparer || 'Signed-in preparer')]] : []),
     [B('Location'), S(trip.location)], [B('Start'), D(trip.startDate)], [B('End'), D(trip.endDate)],
     [B('Purpose'), S(trip.purpose)], [B('Employer'), S(trip.employer)], [B('Project'), S(trip.project)], [B('Charge code'), S(trip.chargeCode)],

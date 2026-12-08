@@ -668,6 +668,17 @@ describe('expense reports', () => {
     expect(summary.some((row) => row[0]?.v === 'Prepared by' && row[1]?.v === 'Pat Jones')).toBe(true);
   });
 
+  it('labels an organization as the claimant rather than an employee', () => {
+    const organization = { ...trip, reportFor: 'Acme Foundation', reportForType: 'organization' };
+    const csv = expensesCSV(organization, [], 'Pat Jones');
+    expect(csv).toContain('Organization,Acme Foundation');
+    expect(csv).toContain('Prepared by,Pat Jones');
+    expect(csv).not.toContain('Employee,Acme Foundation');
+    const summary = expenseWorkbook(organization, [], 'Pat Jones')[0].rows;
+    expect(summary.some((row) => row[0]?.v === 'Organization' && row[1]?.v === 'Acme Foundation')).toBe(true);
+    expect(summary.some((row) => row[0]?.v === 'Employee')).toBe(false);
+  });
+
   it('slices expense analysis across trips without counting per diem as actual spending', () => {
     const archived = { ...trip, id: 't2', name: 'Chicago trip', location: 'Chicago, IL', status: 'submitted', mealsMode: 'perDiem', mieRate: 68 };
     const items = [

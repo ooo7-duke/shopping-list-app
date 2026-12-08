@@ -2,7 +2,7 @@
 // shared from the phone's share sheet, emailed or saved. jsPDF is loaded only when a report
 // is made, so it doesn't slow down the rest of the app.
 import {
-  tripTotals, sortExpenses, categoryLabel, paidWithLabel, isMeal, businessAmount, expenseFlags, hasReceipt, tripPhotos,
+  tripTotals, sortExpenses, categoryLabel, paidWithLabel, isMeal, businessAmount, expenseFlags, hasReceipt, tripPhotos, claimantLabel,
 } from './expenses.js';
 import { fmtMoney, fmtDate } from './format.js';
 
@@ -63,7 +63,7 @@ export async function buildReportPdf({ trip, expenses, userName = '', loadPhoto,
   font(9, false, MUTED); doc.text(`Prepared ${fmtDate(Date.now(), { withYear: true })}`, PAGE.m, y); y += 14;
   rule(y); y += 14;
   const head = [
-    ['Employee', trip.reportFor || userName], ['Dates', range(trip.startDate, trip.endDate)],
+    [claimantLabel(trip), trip.reportFor || userName], ['Dates', range(trip.startDate, trip.endDate)],
     ['Location', trip.location || ''], ['Charge code', trip.chargeCode || ''],
     ['Employer', trip.employer || ''], ['Project', trip.project || ''],
   ];
@@ -105,7 +105,7 @@ export async function buildReportPdf({ trip, expenses, userName = '', loadPhoto,
   rule(y - 9); sumRow('Total', t.spent, t.business + t.perDiem, true);
   y += 4;
   sumRow('Personal, not claimed', null, t.personal);
-  sumRow('Owed to the employee', null, t.owedToYou, true);
+  sumRow(trip.reportForType === 'organization' ? 'Owed to the organization' : 'Owed to the employee', null, t.owedToYou, true);
   y += 10;
 
   // Expenses table
@@ -153,7 +153,7 @@ export async function buildReportPdf({ trip, expenses, userName = '', loadPhoto,
   room(70); y += 26;
   font(8.5, false, MUTED);
   const sw = (W - 3 * 16) / 4;
-  ['Employee signature', 'Date', 'Approver', 'Date'].forEach((label, i) => {
+  [trip.reportForType === 'organization' ? 'Authorized signature' : 'Employee signature', 'Date', 'Approver', 'Date'].forEach((label, i) => {
     const x = PAGE.m + i * (sw + 16);
     doc.setDrawColor(...MUTED); doc.line(x, y, x + sw, y); doc.text(label, x, y + 11);
   });
