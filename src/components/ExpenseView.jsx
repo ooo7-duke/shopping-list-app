@@ -7,6 +7,7 @@ import { isPdfFile, readPdf } from '../lib/pdfPages.js';
 import {
   EXPENSE_CATEGORIES, categoryLabel, isMeal, tripDays, perDiemDays, businessAmount, expenseFlags, tripTotals,
   sortExpenses, tripIsArchived, groupExpenseTrips, searchExpenseTrips, ANALYSIS_DIMENSIONS,
+  reportPaymentStatus,
   expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisOptions, expenseAnalysisTotals, groupExpenseAnalysis, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, bookingOwner, notTravelIds, markNotTravel, unmarkNotTravel, possibleExpenseDuplicates, possibleEmailDuplicates,
   GSA_MIE, hasReceipt, tripPhotos, autoCaption, expenseWorkbook, expensesCSV,
   PAID_WITH, paidWithId, paidWithLabel, claimantLabel,
@@ -15,7 +16,7 @@ import { xlsxBytes } from '../lib/xlsx.js';
 import { buildReportPdf } from '../lib/reportPdf.js';
 import { fetchInbox, withAttachments, ackInbox, reviewInbox } from '../lib/emailReceipts.js';
 import {
-  saveExpenseTrip, updateExpenseTrip, archiveExpenseTrips, saveExpense, getExpenseImage, setPhotoCaption,
+  saveExpenseTrip, updateExpenseTrip, archiveExpenseTrips, setExpenseTripPaid, saveExpense, getExpenseImage, setPhotoCaption,
 } from '../data/actions.js';
 import { fmtMoney, fmtDate, toInputDate, fromInputDate } from '../lib/format.js';
 import { aiErrorMessage, saveErrorMessage } from '../lib/errors.js';
@@ -49,6 +50,7 @@ export default function ExpenseView() {
   const { ctx, expenseTrips, expenses, expenseError, showToast } = useApp();
   const [openId, setOpenId] = useState(() => { try { return sessionStorage.getItem(OPEN_KEY); } catch { return null; } });
   const [tripForm, setTripForm] = useState(null);
+  const [paymentTripId, setPaymentTripId] = useState(null);
   const [section, setSection] = useState('trips');
   const [analysisFilters, setAnalysisFilters] = useState({});
   const [analysisGroup, setAnalysisGroup] = useState('category');
@@ -59,6 +61,7 @@ export default function ExpenseView() {
     setDrill({ label, rows });
   };
   const open = expenseTrips.find((t) => t.id === openId);
+  const paymentTrip = expenseTrips.find((t) => t.id === paymentTripId);
   const go = (id) => {
     setOpenId(id);
     try { if (id) sessionStorage.setItem(OPEN_KEY, id); else sessionStorage.removeItem(OPEN_KEY); } catch { /* storage blocked */ }
@@ -108,9 +111,9 @@ export default function ExpenseView() {
             <>
               {(active.length > 0 || past.length > 0) && <TripSearch active={active} past={past} onOpen={go} />}
               <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={() => setTripForm({})}><PlusIcon width="20" height="20" /> New trip folder</button>
-              <TripSection title="Active trips" trips={active} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="No active trips. Create a trip or reopen a past trip." />
+              <TripSection title="Active trips" trips={active} expenses={expenses} onOpen={go} onArchive={toggleArchive} onPayment={setPaymentTripId} busy={archiving} empty="No active trips. Create a trip or reopen a past trip." />
               <TravelInbox />
-              <TripSection title="Past trips" trips={past} expenses={expenses} onOpen={go} onArchive={toggleArchive} busy={archiving} empty="Archived trips appear here with their expenses and receipt photos intact." />
+              <TripSection title="Past trips" trips={past} expenses={expenses} onOpen={go} onArchive={toggleArchive} onPayment={setPaymentTripId} busy={archiving} empty="Archived trips appear here with their expenses and receipt photos intact." />
             </>
           ) : (
             <>
@@ -124,6 +127,10 @@ export default function ExpenseView() {
         </>
       )}
       {tripForm && <TripForm trip={tripForm} onClose={() => setTripForm(null)} onSaved={(id) => { setTripForm(null); go(id); }} />}
+      {paymentTrip && <Sheet title="Trip payment" onClose={() => setPaymentTripId(null)}>
+        <p className="small">{paymentTrip.name}</p>
+        <ReportPayment trip={paymentTrip} totals={tripTotals(paymentTrip, expenses.filter((e) => e.tripId === paymentTrip.id))} onSaved={() => setPaymentTripId(null)} />
+      </Sheet>}
       {drill && <ExpenseDrilldown key={drill.label + ':' + drill.rows.map((r) => r.id).join(',')} drill={drill} trips={expenseTrips} expenses={expenses} onClose={() => setDrill(null)} />}
     </>
   );
@@ -344,20 +351,21 @@ function TripSearch({ active, past, onOpen }) {
   );
 }
 
-function TripSection({ title, trips, expenses, onOpen, onArchive, busy, empty }) {
+function TripSection({ title, trips, expenses, onOpen, onArchive, onPayment, busy, empty }) {
   return (
     <section aria-label={title}>
       <div className="section-h"><h2>{title}</h2><span className="small muted">{trips.length}</span></div>
       {trips.length ? <div className="xfolders">
         {trips.map((t) => <TripCard key={t.id} trip={t} expenses={expenses.filter((e) => e.tripId === t.id)}
-          onOpen={() => onOpen(t.id)} onArchive={() => onArchive(t)} busy={busy} />)}
+          onOpen={() => onOpen(t.id)} onArchive={() => onArchive(t)} onPayment={() => onPayment(t.id)} busy={busy} />)}
       </div> : <div className="card empty"><p>{empty}</p></div>}
     </section>
   );
 }
 
-function TripCard({ trip, expenses, onOpen, onArchive, busy }) {
+function TripCard({ trip, expenses, onOpen, onArchive, onPayment, busy }) {
   const t = tripTotals(trip, expenses);
+  const payment = reportPaymentStatus(trip, t);
   const warn = expenses.reduce((n, e) => n + expenseFlags(e, expenses, trip).filter((f) => f.level === 'warn').length, 0);
   const archived = tripIsArchived(trip);
   return (
@@ -367,13 +375,17 @@ function TripCard({ trip, expenses, onOpen, onArchive, busy }) {
         <div className="row-top"><FitText className="xfolder-name" lines={2} fitLines min={0.7} spill={3} title={trip.name}>{trip.name}</FitText></div>
         <FitText className="small muted">{trip.location} · {fmtRange(trip.startDate, trip.endDate)}</FitText>
         {trip.reportFor && <FitText className="small muted">{claimantLabel(trip)}: {trip.reportFor}</FitText>}
-        <div className="xfolder-owed"><span className="price">{fmtMoney(t.owedToYou)}</span><FitText as="span" className="small muted">{trip.reportFor ? `owed to ${trip.reportFor}` : 'owed to you'}</FitText></div>
+        <div className="xfolder-owed"><span className="price">{fmtMoney(t.owedToYou)}</span><FitText as="span" className="small muted">{payment === 'paid' ? 'claim paid' : payment === 'review' ? 'current claim' : trip.reportFor ? `owed to ${trip.reportFor}` : 'owed to you'}</FitText></div>
         <div className="xchips">
           <span className="chip blue">{expenses.length} expense{expenses.length === 1 ? '' : 's'}</span>
           {warn > 0 && <span className="chip warn">{warn} to check</span>}
+          {payment !== 'unpaid' && <span className={`chip ${payment === 'review' ? 'warn' : 'blue'}`}>{payment === 'paid' ? `Paid ${fmtDate(trip.paidAt, { withYear: true })}` : 'Review payment'}</span>}
           {archived && <span className="chip">Archived</span>}
         </div>
-        <button type="button" className="btn ghost" disabled={busy} style={{ marginTop: 6 }} onClick={(ev) => { ev.stopPropagation(); onArchive(); }}>{archived ? 'Reopen trip' : 'Archive trip'}</button>
+        <div className="row wrap" style={{ marginTop: 8 }}>
+          <button type="button" className="btn" onClick={(ev) => { ev.stopPropagation(); onPayment(); }}>{payment === 'unpaid' ? 'Mark paid' : 'Payment details'}</button>
+          <button type="button" className="btn ghost" disabled={busy} onClick={(ev) => { ev.stopPropagation(); onArchive(); }}>{archived ? 'Reopen trip' : 'Archive trip'}</button>
+        </div>
       </div>
     </div>
   );
@@ -545,9 +557,10 @@ function TripDetail({ trip, expenses, onBack, onEdit, onOpenCategory }) {
       </div>
 
       <div className="kpis" style={{ marginTop: 12 }}>
-        <div className="kpi"><div className="v">{fmtMoney(totals.owedToYou)}</div><div className="l">{trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to you'}</div></div>
+        <div className="kpi"><div className="v">{fmtMoney(totals.owedToYou)}</div><div className="l">{trip.paidAt ? 'Current reimbursement claim' : trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to you'}</div></div>
         <div className="kpi"><div className="v">{fmtMoney(totals.personal)}</div><div className="l">Personal, not claimed</div></div>
       </div>
+      <ReportPayment trip={trip} totals={totals} />
 
       <div
         className={`drop${over ? ' over' : ''}`} style={{ marginTop: 12 }}
@@ -613,6 +626,38 @@ function TripDetail({ trip, expenses, onBack, onEdit, onOpenCategory }) {
       {editing && <ExpenseSheet initial={editing} trip={trip} all={expenses} onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />}
     </>
   );
+}
+
+function ReportPayment({ trip, totals, onSaved }) {
+  const { ctx, showToast } = useApp();
+  const [date, setDate] = useState(() => toInputDate(Date.now()));
+  const [saving, setSaving] = useState(false);
+  const payment = reportPaymentStatus(trip, totals);
+  async function change(paid) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await setExpenseTripPaid(ctx, trip, paid ? fromInputDate(date) : null, totals.owedToYou);
+      showToast(paid ? 'Report marked paid' : 'Paid mark removed');
+      onSaved?.();
+    } catch (e) { showToast(saveErrorMessage(e, 'update the payment')); }
+    finally { setSaving(false); }
+  }
+  return <section className="card stack" aria-label="Report payment" style={{ marginTop: 12 }}>
+    <div className="section-h"><h2>Payment status</h2><span className={`chip ${payment === 'review' ? 'warn' : payment === 'paid' ? 'blue' : ''}`}>
+      {payment === 'paid' ? 'Paid' : payment === 'review' ? 'Review payment' : 'Not marked paid'}
+    </span></div>
+    {payment === 'unpaid' ? <>
+      <p className="small muted">Once the full claim is paid, record the payment here. Archiving the trip does not mark it paid.</p>
+      <label className="field"><span>Date paid</span><input className="input" type="date" value={date} max={toInputDate(Date.now())} onChange={(ev) => setDate(ev.target.value)} /></label>
+      <button type="button" className="btn primary" disabled={saving || !date || !totals.owedToYou} onClick={() => change(true)}>{saving ? 'Saving…' : `Mark report paid (${fmtMoney(totals.owedToYou)})`}</button>
+    </> : <>
+      <p className="small">Paid {fmtDate(trip.paidAt, { withYear: true })} · {fmtMoney(trip.paidAmount)} recorded.</p>
+      <p className="small muted">You can still generate and share this report from the trip’s Submission section.</p>
+      {payment === 'review' && <p className="small" role="alert">The claim is now {fmtMoney(totals.owedToYou)}. It changed after payment was recorded. Check the amount, then remove the paid mark if this report is no longer fully paid.</p>}
+      <button type="button" className="btn" disabled={saving} onClick={() => change(false)}>{saving ? 'Saving…' : 'Remove paid mark'}</button>
+    </>}
+  </section>;
 }
 
 function ExpenseRow({ e, all, trip, onOpen }) {
@@ -1131,7 +1176,7 @@ function SendReport({ trip, expenses, totals }) {
   }
 
   const subject = `Expense report: ${trip.name} (${fmtRange(trip.startDate, trip.endDate)})`;
-  const body = `${trip.reportFor ? `Attached is the expense report for ${trip.reportFor}, covering ${trip.name}` : `Attached is my expense report for ${trip.name}`}, ${trip.location}, ${fmtRange(trip.startDate, trip.endDate)}.\n\nTotal claimed: ${fmtMoney(totals.business + totals.perDiem)}\n${trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to me'}: ${fmtMoney(totals.owedToYou)}\n\nThe PDF has every expense and receipt; the Excel file has the same lines.`;
+  const body = `${trip.reportFor ? `Attached is the expense report for ${trip.reportFor}, covering ${trip.name}` : `Attached is my expense report for ${trip.name}`}, ${trip.location}, ${fmtRange(trip.startDate, trip.endDate)}.\n\nTotal claimed: ${fmtMoney(totals.business + totals.perDiem)}\n${trip.paidAt ? 'Reimbursement claim' : trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to me'}: ${fmtMoney(totals.owedToYou)}${trip.paidAt ? `\nPayment recorded: ${fmtMoney(trip.paidAmount)} on ${fmtDate(trip.paidAt, { withYear: true })}${reportPaymentStatus(trip, totals) === 'review' ? ' (review needed: the claim has changed)' : ''}` : ''}\n\nThe PDF has every expense and receipt; the Excel file has the same lines.`;
 
   async function share() {
     const both = [files.pdf, files.xlsx];

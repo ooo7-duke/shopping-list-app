@@ -9,6 +9,10 @@ import { fmtMoney } from './format.js';
 // Keep the existing stored status for compatibility with previously submitted reports.
 export const tripIsArchived = (trip) => trip?.status === 'submitted';
 export const claimantLabel = (trip) => trip?.reportForType === 'organization' ? 'Organization' : 'Employee';
+export const reportPaymentStatus = (trip, totals) => {
+  if (!trip?.paidAt) return 'unpaid';
+  return Math.abs((Number(trip.paidAmount) || 0) - (Number(totals?.owedToYou) || 0)) < 0.005 ? 'paid' : 'review';
+};
 export function groupExpenseTrips(trips = []) {
   return {
     active: trips.filter((t) => !tripIsArchived(t)).sort((a, b) => (a.startDate || 0) - (b.startDate || 0)),
@@ -211,16 +215,24 @@ export function tripTotals(trip, expenses) {
 export const ANALYSIS_DIMENSIONS = [
   ['location', 'Trip location'], ['category', 'Category'], ['merchant', 'Merchant'],
   ['status', 'Trip status'], ['tripId', 'Trip'], ['month', 'Month'],
+  ['reimbursement', 'Reimbursement status'],
   ['payment', 'Payment method'], ['receipt', 'Receipt status'], ['employer', 'Employer/client'],
   ['project', 'Project'], ['chargeCode', 'Charge code'],
 ];
 export function expenseAnalysisRows(trips = [], expenses = []) {
   const byId = new Map(trips.map((t) => [t.id, t]));
+  const expensesByTrip = new Map();
+  for (const e of expenses) {
+    if (!expensesByTrip.has(e.tripId)) expensesByTrip.set(e.tripId, []);
+    expensesByTrip.get(e.tripId).push(e);
+  }
+  const paymentByTrip = new Map(trips.map((t) => [t.id, reportPaymentStatus(t, tripTotals(t, expensesByTrip.get(t.id) || []))]));
   const text = (v, fallback = 'Not specified') => String(v || '').trim() || fallback;
   const common = (trip, tripId, date) => ({
     tripId: tripId || '', tripName: text(trip?.name, 'Unknown trip'),
     location: text(trip?.location, 'Unknown location'),
     status: trip ? (tripIsArchived(trip) ? 'Past trip' : 'Active trip') : 'Unknown status',
+    reimbursement: trip ? ({ paid: 'Paid', review: 'Review payment', unpaid: 'Not marked paid' })[paymentByTrip.get(tripId)] : 'Unknown status',
     employer: text(trip?.employer), project: text(trip?.project), chargeCode: text(trip?.chargeCode),
     date: date || '', month: date ? date.slice(0, 7) : 'No date',
   });
@@ -312,6 +324,8 @@ export function expensesCSV(trip, expenses, preparer = '') {
     ...(trip.reportFor ? [['Prepared by', preparer || 'Signed-in preparer']] : []),
     ['Purpose', trip.purpose || ''], ['Employer', trip.employer || ''], ['Project', trip.project || ''], ['Charge code', trip.chargeCode || ''],
     ['Meals', trip.mealsMode === 'perDiem' ? `Per diem, $${trip.mieRate || 0} a day` : 'Actual cost'],
+    ['Payment status', ({ paid: 'Paid', review: 'Review payment', unpaid: 'Not marked paid' })[reportPaymentStatus(trip, tripTotals(trip, expenses))]],
+    ...(trip.paidAt ? [['Date paid', usDate(trip.paidAt)], ['Paid amount (USD)', round2(trip.paidAmount).toFixed(2)]] : []),
     [],
     ['Date', 'Time', 'Category', 'Merchant', 'Amount (USD)', 'Original amount', 'Paid with', 'Business (claimed)', 'Personal', 'Receipt', 'Flags', 'Notes'],
   ];
@@ -330,7 +344,7 @@ export function expensesCSV(trip, expenses, preparer = '') {
     for (const d of t.perDiemDays) rows.push([usDate(fromDayKey(d.day)), d.base.toFixed(2), d.provided.join(' ') || '', d.amount.toFixed(2)]);
   }
   rows.push([], ['Total spent', t.spent.toFixed(2)], ['Business (claimed)', t.business.toFixed(2)], ['Personal', t.personal.toFixed(2)],
-    ['Per diem', t.perDiem.toFixed(2)], [trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to you', t.owedToYou.toFixed(2)]);
+    ['Per diem', t.perDiem.toFixed(2)], [trip.paidAt ? 'Reimbursement claim' : trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to you', t.owedToYou.toFixed(2)]);
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
 }
 
@@ -619,13 +633,15 @@ export function expenseWorkbook(trip, expenses, preparer = '') {
     [B('Location'), S(trip.location)], [B('Start'), D(trip.startDate)], [B('End'), D(trip.endDate)],
     [B('Purpose'), S(trip.purpose)], [B('Employer'), S(trip.employer)], [B('Project'), S(trip.project)], [B('Charge code'), S(trip.chargeCode)],
     [B('Meals'), S(trip.mealsMode === 'perDiem' ? `Per diem, $${trip.mieRate || 0} a day` : 'Actual cost, with receipts')], [],
+    [B('Payment status'), S(({ paid: 'Paid', review: 'Review payment', unpaid: 'Not marked paid' })[reportPaymentStatus(trip, t)])],
+    ...(trip.paidAt ? [[B('Date paid'), D(trip.paidAt)], [B('Paid amount'), M(trip.paidAmount)]] : []), [],
     ['Category', 'Spent', 'Claimed'].map(B),
     ...t.byCategory.map((c) => [S(c.label), M(c.spent), M(c.business)]),
   ];
   if (t.perDiem > 0) summary.push([S('Meals per diem'), S(''), M(t.perDiem)]);
   summary.push([B('Total'), M(t.spent, 'moneyBold'), M(t.business + t.perDiem, 'moneyBold')], [],
     [S('Personal, not claimed'), S(''), M(t.personal)],
-    [B(trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to you'), S(''), M(t.owedToYou, 'moneyBold')]);
+    [B(trip.paidAt ? 'Reimbursement claim' : trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to you'), S(''), M(t.owedToYou, 'moneyBold')]);
 
   const sheets = [
     { name: 'Summary', rows: summary, widths: [26, 16, 16] },

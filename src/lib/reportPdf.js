@@ -2,7 +2,7 @@
 // shared from the phone's share sheet, emailed or saved. jsPDF is loaded only when a report
 // is made, so it doesn't slow down the rest of the app.
 import {
-  tripTotals, sortExpenses, categoryLabel, paidWithLabel, isMeal, businessAmount, expenseFlags, hasReceipt, tripPhotos, claimantLabel,
+  tripTotals, sortExpenses, categoryLabel, paidWithLabel, isMeal, businessAmount, expenseFlags, hasReceipt, tripPhotos, claimantLabel, reportPaymentStatus,
 } from './expenses.js';
 import { fmtMoney, fmtDate } from './format.js';
 
@@ -105,7 +105,11 @@ export async function buildReportPdf({ trip, expenses, userName = '', loadPhoto,
   rule(y - 9); sumRow('Total', t.spent, t.business + t.perDiem, true);
   y += 4;
   sumRow('Personal, not claimed', null, t.personal);
-  sumRow(trip.reportForType === 'organization' ? 'Owed to the organization' : 'Owed to the employee', null, t.owedToYou, true);
+  sumRow(trip.paidAt ? 'Reimbursement claim' : trip.reportForType === 'organization' ? 'Owed to the organization' : 'Owed to the employee', null, t.owedToYou, true);
+  if (trip.paidAt) {
+    y += 4;
+    sumRow(reportPaymentStatus(trip, t) === 'paid' ? `Paid ${fmtDate(trip.paidAt, { withYear: true })}` : 'Payment needs review', null, trip.paidAmount);
+  }
   y += 10;
 
   // Expenses table

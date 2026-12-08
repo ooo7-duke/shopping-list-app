@@ -651,11 +651,33 @@ describe('AI retries', async () => {
   });
 });
 
-import { expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisTotals, groupExpenseAnalysis, expenseAnalysisOptions, groupExpenseTrips, searchExpenseTrips, tripDays, perDiemDays, businessAmount, expenseFlags, possibleExpenseDuplicates, possibleEmailDuplicates, tripTotals, expensesCSV, emailTrip, matchTrip, bookingGuests, bookingOwner, datesIn, normalizeRead, fromDayKey, autoCaption, captionFor, expenseWorkbook, paidWithLabel, paidWithId } from './expenses.js';
+import { expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisTotals, groupExpenseAnalysis, expenseAnalysisOptions, groupExpenseTrips, searchExpenseTrips, tripDays, perDiemDays, businessAmount, expenseFlags, possibleExpenseDuplicates, possibleEmailDuplicates, tripTotals, expensesCSV, emailTrip, matchTrip, bookingGuests, bookingOwner, datesIn, normalizeRead, fromDayKey, autoCaption, captionFor, expenseWorkbook, paidWithLabel, paidWithId, reportPaymentStatus } from './expenses.js';
 import { xlsxBytes, colName } from './xlsx.js';
+import { buildReportPdf } from './reportPdf.js';
 describe('expense reports', () => {
   const d = (s) => fromDayKey(s);
   const trip = { id: 't1', name: 'CES 2027', location: 'Las Vegas, NV', startDate: d('2027-01-05'), endDate: d('2027-01-09'), mealsMode: 'actual' };
+
+  it('tracks a full report payment separately from trip archive and flags later claim changes', () => {
+    const item = { id: 'a', tripId: trip.id, category: 'lodging', merchant: 'Hotel', amount: 120, date: d('2027-01-06') };
+    const paid = { ...trip, status: 'open', paidAt: d('2027-01-15'), paidAmount: 120 };
+    expect(reportPaymentStatus(trip, tripTotals(trip, [item]))).toBe('unpaid');
+    expect(reportPaymentStatus(paid, tripTotals(paid, [item]))).toBe('paid');
+    expect(groupExpenseTrips([paid]).active).toHaveLength(1);
+    expect(expenseAnalysisRows([paid], [item])[0].reimbursement).toBe('Paid');
+    expect(expensesCSV(paid, [item])).toContain('Date paid,01/15/2027');
+    expect(expenseWorkbook(paid, [item])[0].rows.some((row) => row[0]?.v === 'Payment status' && row[1]?.v === 'Paid')).toBe(true);
+    expect(reportPaymentStatus(paid, tripTotals(paid, [{ ...item, amount: 150 }]))).toBe('review');
+    expect(expenseAnalysisRows([paid], [{ ...item, amount: 150 }])[0].reimbursement).toBe('Review payment');
+  });
+
+  it('still generates a PDF after the trip is marked paid', async () => {
+    const paid = { ...trip, paidAt: d('2027-01-15'), paidAmount: 120 };
+    const item = { id: 'a', tripId: trip.id, category: 'lodging', merchant: 'Hotel', amount: 120, date: d('2027-01-06') };
+    const report = await buildReportPdf({ trip: paid, expenses: [item], userName: 'Jordan Smith', loadPhoto: async () => null });
+    expect(report.type).toBe('application/pdf');
+    expect(await report.text()).toContain('Paid Jan 15, 2027');
+  });
 
   it('identifies the employee and preparer separately in reports prepared for someone else', () => {
     const delegated = { ...trip, reportFor: 'Jordan Smith' };
