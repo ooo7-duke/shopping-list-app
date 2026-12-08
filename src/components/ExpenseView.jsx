@@ -9,7 +9,7 @@ import {
   sortExpenses, tripIsArchived, groupExpenseTrips, searchExpenseTrips, ANALYSIS_DIMENSIONS,
   expenseAnalysisRows, filterExpenseAnalysis, expenseAnalysisOptions, expenseAnalysisTotals, groupExpenseAnalysis, dayKey, fromDayKey, extractExpense, extractExpenseText, matchTrip, bookingOwner, notTravelIds, markNotTravel, unmarkNotTravel, possibleExpenseDuplicates, possibleEmailDuplicates,
   GSA_MIE, hasReceipt, tripPhotos, autoCaption, expenseWorkbook, expensesCSV,
-  PAID_WITH, paidWithId, paidWithLabel,
+  PAID_WITH, paidWithId, paidWithLabel, claimantLabel,
 } from '../lib/expenses.js';
 import { xlsxBytes } from '../lib/xlsx.js';
 import { buildReportPdf } from '../lib/reportPdf.js';
@@ -366,7 +366,7 @@ function TripCard({ trip, expenses, onOpen, onArchive, busy }) {
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="row-top"><FitText className="xfolder-name" lines={2} fitLines min={0.7} spill={3} title={trip.name}>{trip.name}</FitText></div>
         <FitText className="small muted">{trip.location} · {fmtRange(trip.startDate, trip.endDate)}</FitText>
-        {trip.reportFor && <FitText className="small muted">For {trip.reportFor}</FitText>}
+        {trip.reportFor && <FitText className="small muted">{claimantLabel(trip)}: {trip.reportFor}</FitText>}
         <div className="xfolder-owed"><span className="price">{fmtMoney(t.owedToYou)}</span><FitText as="span" className="small muted">{trip.reportFor ? `owed to ${trip.reportFor}` : 'owed to you'}</FitText></div>
         <div className="xchips">
           <span className="chip blue">{expenses.length} expense{expenses.length === 1 ? '' : 's'}</span>
@@ -381,12 +381,12 @@ function TripCard({ trip, expenses, onOpen, onArchive, busy }) {
 
 function TripForm({ trip, onClose, onSaved }) {
   const { ctx, showToast } = useApp();
-  const [f, setF] = useState(() => ({ mealsMode: 'actual', ...trip }));
+  const [f, setF] = useState(() => ({ mealsMode: 'actual', reportForType: 'person', ...trip }));
   const [saving, setSaving] = useState(false);
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const nameLen = (f.name || '').trim().length;
   const nameTooLong = nameLen > TRIP_NAME_MAX && (f.name || '') !== (trip.name || '');
-  const ok = f.name?.trim() && !nameTooLong && f.location?.trim() && f.startDate && f.endDate && f.endDate >= f.startDate && (!f.reportFor || f.reportFor.trim());
+  const ok = f.name?.trim() && !nameTooLong && f.location?.trim() && f.startDate && f.endDate && f.endDate >= f.startDate && (f.reportForType !== 'organization' || f.reportFor?.trim());
 
   async function save() {
     setSaving(true);
@@ -412,8 +412,18 @@ function TripForm({ trip, onClose, onSaved }) {
           </span>
         </label>
         <label className="field"><span>Location</span><input className="input" value={f.location || ''} onChange={(e) => set({ location: e.target.value })} /></label>
-        <label className="field"><span>Report for (optional)</span><input className="input" value={f.reportFor || ''} onChange={(e) => set({ reportFor: e.target.value })} maxLength={100} placeholder="Full name of the person claiming expenses" /></label>
-        <p className="tiny muted">If you prepare this for someone else, enter their name here. The report will show them as the employee and your sign-in name as the preparer. The folder stays in your account.</p>
+        <div>
+          <div className="small muted" style={{ marginBottom: 4 }}>Who is claiming these expenses?</div>
+          <div className="seg" role="group" aria-label="Claimant type">
+            <button type="button" aria-pressed={f.reportForType !== 'organization'} onClick={() => set({ reportForType: 'person' })}>Person</button>
+            <button type="button" aria-pressed={f.reportForType === 'organization'} onClick={() => set({ reportForType: 'organization' })}>Organization</button>
+          </div>
+        </div>
+        <label className="field"><span>{f.reportForType === 'organization' ? 'Organization name' : 'Person’s name (optional)'}</span>
+          <input className="input" value={f.reportFor || ''} onChange={(e) => set({ reportFor: e.target.value })} maxLength={100}
+            placeholder={f.reportForType === 'organization' ? 'Name of the organization claiming expenses' : 'Leave blank if this is your report'} />
+        </label>
+        <p className="tiny muted">The claimant appears on the report. Your sign-in name appears as the preparer when you file for someone else or an organization. The folder stays in your account.</p>
         <div className="grid2">
           <label className="field"><span>First day of travel</span><input type="date" className="input" value={f.startDate ? toInputDate(f.startDate) : ''} onChange={(e) => { const s = fromInputDate(e.target.value); set({ startDate: s, endDate: f.endDate && f.endDate >= s ? f.endDate : s }); }} /></label>
           <label className="field"><span>Last day of travel</span><input type="date" className="input" value={f.endDate ? toInputDate(f.endDate) : ''} min={f.startDate ? toInputDate(f.startDate) : undefined} onChange={(e) => set({ endDate: fromInputDate(e.target.value) })} /></label>
@@ -438,7 +448,7 @@ function TripForm({ trip, onClose, onSaved }) {
           )}
         </div>
         <button type="button" className="btn primary block" onClick={save} disabled={!ok || saving}>{saving ? 'Saving…' : trip.id ? 'Save trip details' : 'Make the folder'}</button>
-        {!ok && <p className="tiny muted">A name, a location and both dates are needed.</p>}
+        {!ok && <p className="tiny muted">A trip name, location and both dates are needed. Organization reports also need an organization name.</p>}
       </div>
     </Sheet>
   );
@@ -526,7 +536,7 @@ function TripDetail({ trip, expenses, onBack, onEdit, onOpenCategory }) {
           <div className="grow" style={{ minWidth: 0 }}>
             <FitText as="h1" lines={4}>{trip.name}</FitText>
             <p className="small muted">{trip.location} · {fmtRange(trip.startDate, trip.endDate)} · {tripDays(trip).length} days</p>
-            {trip.reportFor && <p className="small muted">Expense report for {trip.reportFor}</p>}
+            {trip.reportFor && <p className="small muted">{claimantLabel(trip)}: {trip.reportFor}</p>}
             {trip.purpose && <p className="small" style={{ marginTop: 4 }}>{trip.purpose}</p>}
             {(trip.employer || trip.project || trip.chargeCode) && <p className="tiny muted" style={{ marginTop: 4 }}>{[trip.employer, trip.project, trip.chargeCode && `Code ${trip.chargeCode}`].filter(Boolean).join(' · ')}</p>}
           </div>
