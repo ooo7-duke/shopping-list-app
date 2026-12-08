@@ -403,7 +403,7 @@ export async function deleteReceipts(ctx, receipts, purchases) {
 
 // ---- Travel expense reports (private to the signed-in person, under users/{uid}) ----
 
-const TRIP_FIELDS = ['name', 'location', 'startDate', 'endDate', 'purpose', 'employer', 'project', 'chargeCode', 'reportFor', 'reportForType', 'mealsMode', 'mieRate', 'mealsProvided', 'status', 'notes'];
+const TRIP_FIELDS = ['name', 'location', 'startDate', 'endDate', 'purpose', 'employer', 'project', 'chargeCode', 'reportFor', 'reportForType', 'mealsMode', 'mieRate', 'mealsProvided', 'status', 'notes', 'paidAt', 'paidAmount'];
 const EXPENSE_FIELDS = ['tripId', 'category', 'merchant', 'date', 'time', 'amount', 'originalAmount', 'originalCurrency', 'paidWith', 'business', 'nights', 'notes', 'summary', 'captions', 'imageIds', 'source', 'emailId', 'emailEvidence', 'receiptNumber'];
 const pick = (o, keys) => clean(Object.fromEntries(keys.map((k) => [k, o[k] === undefined ? undefined : o[k]])));
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Math.round(Number(v) * 100) / 100);
@@ -420,6 +420,11 @@ export async function saveExpenseTrip(ctx, trip) {
 
 export async function updateExpenseTrip(ctx, id, patch) {
   await ctx.backend.commitMine(ctx.user.uid, [{ type: 'update', coll: 'expenseTrips', id, data: { ...patch, updatedAt: Date.now() } }]);
+}
+
+export async function setExpenseTripPaid(ctx, trip, paidAt, amount) {
+  if (paidAt && (!Number.isFinite(amount) || amount <= 0)) throw new Error('Add a claim before marking this report paid.');
+  await updateExpenseTrip(ctx, trip.id, { paidAt: paidAt || null, paidAmount: paidAt ? Math.round(amount * 100) / 100 : null });
 }
 
 // Archive without touching expenses or receipt photos.
