@@ -17,7 +17,7 @@ export function groupExpenseTrips(trips = []) {
 export function searchExpenseTrips(trips = [], query = '') {
   const words = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
   return trips.filter((t) => {
-    const hay = [t.name, t.location].filter(Boolean).join(' ').toLowerCase();
+    const hay = [t.name, t.location, t.reportFor].filter(Boolean).join(' ').toLowerCase();
     return words.every((word) => hay.includes(word));
   });
 }
@@ -304,9 +304,11 @@ const csvCell = (v) => {
 };
 const usDate = (ms) => (ms ? new Date(ms).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '');
 
-export function expensesCSV(trip, expenses) {
+export function expensesCSV(trip, expenses, preparer = '') {
   const rows = [
     ['Trip', trip.name], ['Location', trip.location], ['Dates', `${usDate(trip.startDate)} to ${usDate(trip.endDate)}`],
+    ...(trip.reportFor ? [['Employee', trip.reportFor]] : []),
+    ...(trip.reportFor ? [['Prepared by', preparer || 'Signed-in preparer']] : []),
     ['Purpose', trip.purpose || ''], ['Employer', trip.employer || ''], ['Project', trip.project || ''], ['Charge code', trip.chargeCode || ''],
     ['Meals', trip.mealsMode === 'perDiem' ? `Per diem, $${trip.mieRate || 0} a day` : 'Actual cost'],
     [],
@@ -327,7 +329,7 @@ export function expensesCSV(trip, expenses) {
     for (const d of t.perDiemDays) rows.push([usDate(fromDayKey(d.day)), d.base.toFixed(2), d.provided.join(' ') || '', d.amount.toFixed(2)]);
   }
   rows.push([], ['Total spent', t.spent.toFixed(2)], ['Business (claimed)', t.business.toFixed(2)], ['Personal', t.personal.toFixed(2)],
-    ['Per diem', t.perDiem.toFixed(2)], ['Owed to you', t.owedToYou.toFixed(2)]);
+    ['Per diem', t.perDiem.toFixed(2)], [trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to you', t.owedToYou.toFixed(2)]);
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
 }
 
@@ -585,7 +587,7 @@ export function tripPhotos(expenses) {
 }
 
 // The sheets of the Excel workbook: a summary, the expenses with live totals, and the per diem.
-export function expenseWorkbook(trip, expenses) {
+export function expenseWorkbook(trip, expenses, preparer = '') {
   const t = tripTotals(trip, expenses);
   const list = sortExpenses(expenses);
   const S = (v) => ({ v: v ?? '' });
@@ -611,6 +613,8 @@ export function expenseWorkbook(trip, expenses) {
 
   const summary = [
     [{ v: `Expense report: ${trip.name}`, s: 'title' }], [],
+    ...(trip.reportFor ? [[B('Employee'), S(trip.reportFor)]] : []),
+    ...(trip.reportFor ? [[B('Prepared by'), S(preparer || 'Signed-in preparer')]] : []),
     [B('Location'), S(trip.location)], [B('Start'), D(trip.startDate)], [B('End'), D(trip.endDate)],
     [B('Purpose'), S(trip.purpose)], [B('Employer'), S(trip.employer)], [B('Project'), S(trip.project)], [B('Charge code'), S(trip.chargeCode)],
     [B('Meals'), S(trip.mealsMode === 'perDiem' ? `Per diem, $${trip.mieRate || 0} a day` : 'Actual cost, with receipts')], [],
@@ -620,7 +624,7 @@ export function expenseWorkbook(trip, expenses) {
   if (t.perDiem > 0) summary.push([S('Meals per diem'), S(''), M(t.perDiem)]);
   summary.push([B('Total'), M(t.spent, 'moneyBold'), M(t.business + t.perDiem, 'moneyBold')], [],
     [S('Personal, not claimed'), S(''), M(t.personal)],
-    [B('Owed to you'), S(''), M(t.owedToYou, 'moneyBold')]);
+    [B(trip.reportFor ? `Owed to ${trip.reportFor}` : 'Owed to you'), S(''), M(t.owedToYou, 'moneyBold')]);
 
   const sheets = [
     { name: 'Summary', rows: summary, widths: [26, 16, 16] },
