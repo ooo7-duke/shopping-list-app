@@ -855,6 +855,43 @@ describe('expense reports', () => {
     expect(bookingOwner({ ...mail, text: 'Your stay starts Jan 5' }, ['Sola Olaode']).status).toBe('unknown');
   });
 
+  it('picks up an airline itinerary whose subject never says receipt', () => {
+    // Shaped like an airline confirmation: HTML turned into text, with hundreds of empty indented
+    // lines between the header and the itinerary, a fee in a travel notice, and fine-print dates.
+    const blank = '\n            \n'.repeat(400);
+    const air = {
+      id: 'gmail:air1', gmail: true, from: 'Example Air <noreply@example-air.com>',
+      subject: "You\u2019re going to Las Vegas on 01/04 (ZZ9Q1X)!", date: d('2026-12-17'),
+      text: `Here's your itinerary & receipt. See ya soon!\nManage Flight | Flight Status\nTravel notice\nPassengers without ID can pay a $45 fee. Starting February 1, 2026 rules change.${blank}`
+        + 'January 4 - January 10\nBaltimore to Las Vegas\nConfirmation # ZZ9Q1X\n| PASSENGER | Antony Lee Rivera |\n| TICKET # | 0000000000000 |\n'
+        + `Flight 1: Monday, 01/04/2027\nDEPARTS BWI 09:20AM ARRIVES LAS 11:45AM${blank}Payment information\nTotal: $ 612.40\nPayment Amount: $612.40\n`
+        + 'Fine print: credits from fares bought after May 28, 2025 expire twelve months later.',
+    };
+    const ces = { ...trip, startDate: d('2027-01-04'), endDate: d('2027-01-10') };
+    expect(isReceiptCandidate(air)).toBe(true);
+    expect(isExpenseCandidate(air)).toBe(true);
+    expect(looksLikeReceipt(air)).toBe(true);
+    expect(matchTrip(air, [ces], [])?.why).toBe('Travel to Las Vegas on Jan\u00a04, during the trip');
+    // The subject's "01/04" alone is enough when the body gives no date.
+    expect(matchTrip({ ...air, text: 'Flight confirmation' }, [ces], [])?.trip?.id).toBe('t1');
+    // Full legal name with a middle name still belongs to the traveler.
+    expect(bookingGuests(air)).toEqual(['Antony Lee Rivera']);
+    expect(bookingOwner(air, ['Tony Rivera']).status).toBe('mine');
+    expect(bookingOwner(air, ['Tony Rivers']).status).toBe('other');
+  });
+
+  it('counts hotel, car, ride and conference confirmations as trip expenses', () => {
+    for (const m of [
+      { subject: 'Your upcoming stay at the Example Resort', text: 'Reservation number 1234\nCheck-in: Jan 4, 2027\nTotal for stay $480.00' },
+      { subject: 'Your rental is confirmed', text: 'Hertz rental car\nConfirmation number K12345\nEstimated total $210.55' },
+      { subject: 'Your Tuesday evening trip with Uber', text: 'Total $23.10\nThanks for riding' },
+      { subject: 'Registration confirmation: Example Expo 2027', text: 'Conference badge for 1 attendee\nAmount paid $350.00' },
+    ]) expect(isExpenseCandidate(m)).toBe(true);
+    // Marketing about a trip is still not an expense.
+    expect(isExpenseCandidate({ subject: 'Your next trip: hotel deals inside', text: 'Book now and save up to 30%' })).toBe(false);
+    expect(isExpenseCandidate({ subject: 'Your trip to Las Vegas starts soon', text: 'Plan your visit. Shows and dining from $49.' })).toBe(false);
+  });
+
   it('reads dates written in an email', () => {
     const sent = d('2026-11-20');
     const keys = (t) => datesIn(t, sent).map((x) => new Date(x).toISOString().slice(0, 10));

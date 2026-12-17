@@ -5,6 +5,7 @@ import { DEMO_MODE } from './config.js';
 import { generateJSON } from './ai.js';
 import { takeAiRead } from './aiCap.js';
 import { fmtMoney } from './format.js';
+import { squish } from './emailCandidates.js';
 
 // Keep the existing stored status for compatibility with previously submitted reports.
 export const tripIsArchived = (trip) => trip?.status === 'submitted';
@@ -379,7 +380,8 @@ const MON = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|au
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 // Dates written in an email: "Dec 18", "December 18, 2026", "18 Dec", "12/18/2026", "2026-12-18".
 // A date with no year takes the year that puts it nearest the day the email was sent.
-export function datesIn(text, sent) {
+// With bareSlash, "01/04" with no year counts too (a subject like "You're going to Las Vegas on 01/04").
+export function datesIn(text, sent, { bareSlash = false } = {}) {
   const out = [];
   const add = (mo, dd, yy) => {
     if (!(mo >= 0 && mo <= 11 && dd >= 1 && dd <= 31)) return;
@@ -398,6 +400,7 @@ export function datesIn(text, sent) {
   for (const m of s.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MON})\\b\\.?(?:,?\\s+(\\d{4})\\b)?`, 'gi'))) add(mo(m[2]), +m[1], m[3] && +m[3]);
   for (const m of s.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) add(+m[2] - 1, +m[3], +m[1]);
   for (const m of s.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/g)) add(+m[1] - 1, +m[2], +m[3]);
+  if (bareSlash) for (const m of s.matchAll(/(?<![\d/])(\d{1,2})\/(\d{1,2})(?![\d/])/g)) add(+m[1] - 1, +m[2]);
   return out;
 }
 const shortDay = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).replace(' ', '\u00a0');
@@ -406,7 +409,12 @@ const names = (text, place) => new RegExp(`\\b${place.replace(/[.*+?^${}()|[\]\\
 export function matchTrip(m, trips = [], expenses = []) {
   const at = m?.date || m?.receivedAt;
   if (!at) return null;
-  const hay = `${m?.from || ''} ${m?.subject || ''} ${String(m?.text || '').slice(0, 4000)}`;
+  // The whole email (up to 20,000 characters, empty lines dropped) is searched for the trip's
+  // place and travel dates, since an airline puts the itinerary below a long header. Only the
+  // first part rules a trip out, so a policy date in the fine print can't hide a booking.
+  const body = squish(m?.text);
+  const hay = `${m?.from || ''} ${m?.subject || ''} ${body.slice(0, 20000)}`;
+  const top = `${m?.from || ''} ${m?.subject || ''} ${body.slice(0, 4000)}`;
   const head = `${m?.from || ''} ${m?.subject || ''}`;
   let best = null;
   for (const t of trips) {
@@ -418,9 +426,9 @@ export function matchTrip(m, trips = [], expenses = []) {
     const travel = TRAVEL.test(hay);
     // For a booking, the travel dates it gives count, not the day it was bought. A date within a
     // day and a half of sending is usually the booking date itself, so it doesn't rule a trip out.
-    const dated = travel ? datesIn(hay, at) : [];
+    const dated = travel ? [...datesIn(m?.subject, at, { bareSlash: true }), ...datesIn(hay, at)] : [];
     const inTrip = dated.find((x) => x >= t.startDate - DAY && x <= t.endDate + DAY);
-    const elsewhere = !inTrip && dated.some((x) => Math.abs(x - at) > 1.5 * DAY);
+    const elsewhere = !inTrip && travel && [...datesIn(m?.subject, at, { bareSlash: true }), ...datesIn(top, at)].some((x) => Math.abs(x - at) > 1.5 * DAY);
     const during = before <= DAY && after <= DAY;
     const known = expenses.some((e) => e.tripId === t.id && norm(e.merchant).length > 3 && norm(head).includes(norm(e.merchant)));
     let score = 0;
@@ -458,8 +466,10 @@ export function emailTrip(m, trips = [], expenses = []) {
 // A booking's recipient can be different from its guest. Only labeled guest or
 // traveler fields count; a greeting to the mailbox owner is not evidence.
 export function bookingGuests(m) {
-  const lines = String(m?.text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-  const label = /^(?:primary\s+)?(?:guests?|travelers?|travellers?|passengers?|name on reservation|reservation (?:for|under)|booked for|attendees?)(?:\s+(?:name|details))?\s*[:\-]\s*(.*)$/i;
+  // A table row written as "| Passenger | Name |" reads like "Passenger: Name".
+  const lines = String(m?.text || '').split(/\r?\n/)
+    .map((s) => s.trim().replace(/^\|\s*/, '').replace(/\s*\|$/, '').replace(/^([^|:]{3,40}?)\s+\|\s+/, '$1: ').trim()).filter(Boolean);
+  const label = /^(?:primary\s+)?(?:guests?|travelers?|travellers?|passengers?|name on reservation|reservation (?:for|under)|booked for|attendees?|renter|driver)(?:\s+(?:name|details))?\s*[:\-]\s*(.*)$/i;
   const out = [];
   for (let i = 0; i < lines.length; i++) {
     const found = lines[i].match(label);
@@ -471,14 +481,19 @@ export function bookingGuests(m) {
 }
 
 export function bookingOwner(m, allowedNames = []) {
-  if (!/\b(reservation|booking|confirmation|itinerary|ticket|folio)\b/i.test(`${m?.subject || ''} ${String(m?.text || '').slice(0, 500)}`)) return { status: 'ordinary', guests: [] };
+  if (!/\b(reservation|booking|confirmation|itinerary|ticket|folio)\b/i.test(`${m?.subject || ''} ${squish(m?.text).slice(0, 1500)}`)) return { status: 'ordinary', guests: [] };
   const guests = bookingGuests(m);
   if (!guests.length) return { status: 'unknown', guests };
   const clean = (s) => String(s).toLowerCase().replace(/[^\p{L} ]/gu, '').replace(/\s+/g, ' ').trim();
+  // Same surname, and the first name matches one of the guest's given names, so "Sola Olaode"
+  // owns "Olusola Olaode" and an airline's full legal name with a middle name.
   const owned = (guest) => allowedNames.some((name) => {
-    const [first, ...last] = clean(name).split(' ');
-    const [guestFirst, ...guestLast] = clean(guest).split(' ');
-    return first?.length >= 3 && last.length && last.join(' ') === guestLast.join(' ') && (first === guestFirst || (first.length >= 4 && guestFirst.endsWith(first)));
+    const words = clean(name).split(' ');
+    const guestWords = clean(guest).split(' ');
+    const first = words[0];
+    if (!(first?.length >= 3) || words.length < 2 || guestWords.length < 2) return false;
+    if (words.at(-1) !== guestWords.at(-1)) return false;
+    return guestWords.slice(0, -1).some((g) => g === first || (first.length >= 4 && g.endsWith(first)));
   });
   return { status: guests.every(owned) ? 'mine' : 'other', guests };
 }
