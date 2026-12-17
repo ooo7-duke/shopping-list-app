@@ -997,8 +997,8 @@ function TravelInbox({ tripId, onReview }) {
 
   return (
     <>
-      <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><button type="button" className="btn" onClick={() => scan(true)} disabled={DEMO_MODE || inbox.loading} aria-busy={inbox.loading}>{inbox.loading ? 'Scanning…' : 'Scan for travel receipts'}</button></div>
-      <p className="tiny muted">{DEMO_MODE ? 'Email scanning is available after you sign in to the app.' : 'The travel scan checks forwarded receipts and up to 60 travel-related Gmail messages from the last year. Google will ask for read-only access. Your unread emails stay unread.'}</p>
+      <div className="section-h"><h2>Emailed receipts for {tripId ? 'this trip' : 'your trips'}</h2><button type="button" className="btn" onClick={() => scan(true)} disabled={inbox.loading} aria-busy={inbox.loading}>{inbox.loading ? 'Scanning…' : 'Scan for travel receipts'}</button></div>
+      <p className="tiny muted">{DEMO_MODE ? 'In this demo, the scan reads sample emails saved on this device.' : 'The travel scan checks forwarded receipts and up to 100 Gmail messages from the last year: flights, hotels, car rentals, rides, meals and registrations, including itineraries that never say receipt. Google will ask for read-only access. Your unread emails stay unread.'}</p>
       {!DEMO_MODE && <details className="email-how"><summary>Traveler names for booking matches</summary>
         <p className="tiny muted">Your sign-in name is included. Add full names of family travelers, including any name you use on bookings. Names stay on this device.</p>
         <textarea className="input" rows={3} value={namesText} onChange={(ev) => setNamesText(ev.target.value)} placeholder="One full name per line" aria-label="Other traveler names" />
