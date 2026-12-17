@@ -227,6 +227,13 @@ function seedInbox() {
     // A flight bought three weeks ago for the Warsaw trip that starts in 20 days: matched by its travel dates.
     { id: 'qa-mail-4', from: 'LOT Polish Airlines <demo@example.com>', subject: 'Your flight to Warsaw is booked', date: now - 21 * 864e5,
       text: `Departs ${new Date(now + 20 * 864e5).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} from Washington Dulles. Returns ${new Date(now + 24 * 864e5).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}.` },
+    // An airline itinerary whose subject never says receipt, with the payment far below a long header and
+    // a middle name on the ticket: matched to the Davos trip by the date in its subject and body.
+    { id: 'qa-mail-7', from: 'Example Air <demo@example.com>', date: now - 864e5,
+      subject: `You\u2019re going to Davos on ${new Date(now + 40 * 864e5).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit' })} (QA7XYZ)!`,
+      text: `Here's your itinerary & receipt. See ya soon!\nManage Flight | Flight Status\nTravel notice\nPassengers without ID can pay a $45 fee.${'\n          \n'.repeat(400)}`
+        + `${new Date(now + 40 * 864e5).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} - ${new Date(now + 42 * 864e5).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}\nZurich to Davos\n`
+        + `PASSENGER: Demo Quinn User\nConfirmation # QA7XYZ${'\n          \n'.repeat(400)}Payment information\nTotal: $ 612.40\nPayment Amount: $612.40` },
     // Everyday mail, as when all mail is forwarded: set aside without an AI read, never listed.
     { id: 'qa-mail-5', from: 'demo@example.com', subject: 'Dinner on Sunday?', date: now - 2 * 36e5, text: 'Are you free after church? Bring the kids.' },
     // A paper receipt photo too large for the script to send: the skipped row says so.
