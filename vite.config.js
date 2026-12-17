@@ -30,7 +30,7 @@ export default defineConfig({
           { src: '/icon-forest-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { importScripts: ['/share-target-sw.js'], navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/\.netlify\//, /^\/\.well-known\//, /^\/privacy/, /^\/delete-account/, /^\/contact/, /^\/share-receipt/, /^\/shopping-list-guide\.pdf$/], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, globIgnores: ['**/shopping-list-guide.pdf', '**/node_modules/**/*', '**/heic2any-*.js', '**/pdf-*.js', '**/pdf.worker*'] },
+      workbox: { importScripts: ['/share-target-sw.js'], navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/qa/, /^\/\.netlify\//, /^\/\.well-known\//, /^\/privacy/, /^\/delete-account/, /^\/contact/, /^\/share-receipt/, /^\/shopping-list-guide\.pdf$/], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, globIgnores: ['**/qa/**', '**/shopping-list-guide.pdf', '**/node_modules/**/*', '**/heic2any-*.js', '**/pdf-*.js', '**/pdf.worker*'] },
     }),
   ],
   build: {
