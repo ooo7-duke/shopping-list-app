@@ -3,11 +3,13 @@
 import backend from '../data/backend.js';
 import { DEMO_MODE } from './config.js';
 import { fetchInbox } from './emailReceipts.js';
-import { isReceiptCandidate, isExpenseCandidate } from './emailCandidates.js';
+import { isReceiptCandidate, isExpenseCandidate, squish } from './emailCandidates.js';
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
 const RECEIPT_QUERY = 'newer_than:30d {receipt invoice "order confirmation" "payment confirmation" hotel flight taxi rideshare printing "office supplies"}';
-const TRAVEL_QUERY = 'newer_than:1y {receipt invoice hotel airfare flight taxi rideshare "car rental" restaurant printing "office supplies" caesars horseshoe}';
+// Trip expenses: Gmail's own Purchases and Reservations sorting, plus the words travel
+// companies use when they don't say "receipt" (an airline's "You're going to Las Vegas").
+const TRAVEL_QUERY = 'newer_than:1y -category:promotions {category:reservations category:purchases receipt invoice folio itinerary "e-ticket" "boarding pass" reservation booking "confirmation number" "you\'re going" airfare airline flight hotel resort airbnb taxi rideshare uber lyft "car rental" "rental car" parking restaurant registration conference expo printing "office supplies" caesars horseshoe}';
 const FILE_TYPES = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif|gif))$/i;
 const MAX_FILE = 4_300_000;
 const DISMISSED = 'sla-gmail-dismissed';
@@ -39,7 +41,7 @@ export function gmailMessage(raw, files = []) {
   return {
     id: `gmail:${raw.id}`, gmail: true, from: header('from'), subject: header('subject'),
     date: Number(raw.internalDate) || Date.now(),
-    text: (plain ? decodeGmailText(plain.body.data) : htmlText || raw.snippet || '').slice(0, 40_000),
+    text: squish(plain ? decodeGmailText(plain.body.data) : htmlText || raw.snippet || '').slice(0, 40_000),
     pdfs: files, files: [],
   };
 }
@@ -83,7 +85,7 @@ export async function getPersonalGmailMessage(emailId) {
 export async function scanPersonalGmail(travel = false) {
   if (DEMO_MODE) return [];
   const token = await backend.gmailAccessToken();
-  const search = await getJson(`${API}?q=${encodeURIComponent(travel ? TRAVEL_QUERY : RECEIPT_QUERY)}&maxResults=${travel ? 60 : 30}`, token);
+  const search = await getJson(`${API}?q=${encodeURIComponent(travel ? TRAVEL_QUERY : RECEIPT_QUERY)}&maxResults=${travel ? 100 : 30}`, token);
   const dismissed = new Set(dismissedIds());
   const messages = (search.messages || []).filter((m) => !dismissed.has(`gmail:${m.id}`));
   const results = [];

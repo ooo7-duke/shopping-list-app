@@ -80,7 +80,7 @@ export const keyPart = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9@._
 // a person forwards all their mail, most of it isn't receipts: mail that fails this is never
 // stored by the server, never sent to the AI reader and never shown in the list. It leans
 // toward yes, so a receipt is rarely set aside; the AI reader then makes the real call.
-const RECEIPT_WORDS = /\b(receipts?|invoices?|orders?|ordered|purchases?|purchased|payments?|paid|charged?|transactions?|totals?|subtotal|amount due|bill|billed|billing|folio|itinerar(?:y|ies)|e-?tickets?|tickets?|boarding pass|flights?|hotels?|booking|booked|reservations?|confirmations?|confirmed|refund(?:ed)?|rentals?|subscriptions?|renewal|renewed|shipped|delivered|checkout)\b/i;
+const RECEIPT_WORDS = /\b(receipts?|invoices?|orders?|ordered|purchases?|purchased|payments?|paid|charged?|transactions?|totals?|subtotal|amount due|bill|billed|billing|folio|itinerar(?:y|ies)|trips?|you(?:'|\u2019)?re going to|e-?tickets?|tickets?|boarding pass|flights?|hotels?|booking|booked|reservations?|confirmations?|confirmed|refund(?:ed)?|rentals?|subscriptions?|renewal|renewed|shipped|delivered|checkout)\b/i;
 const MONEY = /(?:US\$|C\$|\$|USD|€|£|EUR|GBP|PLN|zł|CAD)\s?\d|\d[\d,]*\.\d{2}\s?(?:USD|EUR|GBP|PLN|zł|CAD)\b/i;
 export function looksLikeReceipt(m) {
   // A PDF or a photo attached to the email (a photo of a paper receipt) counts.
