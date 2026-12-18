@@ -24,7 +24,7 @@ import { DEMO_MODE } from '../lib/config.js';
 import FitText, { FitTable } from './FitText.jsx';
 import AiNote from './AiNote.jsx';
 import ExpenseCharts from './ExpenseCharts.jsx';
-import { scanBothEmailSources, dismissGmail, restoreGmail, getPersonalGmailMessage } from '../lib/gmailScan.js';
+import { scanPersonalGmail, dismissGmail, restoreGmail, getPersonalGmailMessage } from '../lib/gmailScan.js';
 import { isExpenseCandidate } from '../lib/emailCandidates.js';
 
 const OPEN_KEY = 'sla-open-trip';
@@ -933,22 +933,39 @@ function TravelInbox({ tripId, onReview }) {
     showToast('Traveler names saved on this device.');
   }
 
+  // Forwarded receipts load when this section opens, so they show even if Google's permission
+  // window reloads the app or never comes back.
+  useEffect(() => { scan(false); }, [ctx?.user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
   async function scan(manual = false) {
-    if (scanning.current) return;
-    scanning.current = true;
-    setInbox({ loading: true, error: '', items: [] });
+    // A tap on Scan still runs while the opening load is under way, so Google's window can open.
+    const kind = manual ? 'manual' : 'auto';
+    if (scanning.current === 'manual' || (scanning.current && !manual)) return;
+    scanning.current = kind;
+    setInbox((old) => ({ ...old, loading: true, error: '' }));
     try {
-      const data = manual ? await scanBothEmailSources({ travel: true }) : await fetchInbox();
-      if (manual) {
-        setInbox((old) => ({ ...old, ...(data.forwarded || {}), loading: false,
-          error: data.errors.join(' '), items: [
-            ...(data.forwarded?.items || []), ...data.gmail,
-          ].filter(isExpenseCandidate) }));
-        showToast(data.errors.length ? 'One email source could not be scanned. See the message below.' : data.gmail.length || data.forwarded?.items?.length ? 'Email scan finished. Review travel receipts below.' : 'No new receipts found in either email source.', null, 6000);
-      } else setInbox((old) => ({ ...data, loading: false, items: [...(data.items || []), ...old.items.filter((m) => m.gmail)] }));
+      if (!manual) {
+        const data = await fetchInbox();
+        setInbox((old) => ({ ...old, ...data, loading: scanning.current === 'manual', items: [...(data.items || []), ...old.items.filter((m) => m.gmail)] }));
+        return;
+      }
+      // Gmail starts first, while the tap can still open Google's window. Forwarded receipts
+      // show as soon as they arrive instead of waiting for Google to answer.
+      const gmailRun = scanPersonalGmail(true).then((v) => ({ ok: true, v }), (e) => ({ ok: false, e }));
+      let forwarded = null;
+      let fwdError = '';
+      try {
+        forwarded = await fetchInbox();
+        setInbox((old) => ({ ...old, ...forwarded, loading: true, items: [...(forwarded.items || []), ...old.items.filter((m) => m.gmail)].filter(isExpenseCandidate) }));
+      } catch (e) { fwdError = `Forwarded inbox: ${e.message || 'Scan failed.'}`; }
+      const g = await gmailRun;
+      const gmail = g.ok ? g.v : [];
+      const errors = [fwdError, g.ok ? '' : `Gmail: ${g.e?.message || 'Scan failed.'}`].filter(Boolean);
+      setInbox((old) => ({ ...old, ...(forwarded || {}), loading: false, error: errors.join(' '),
+        items: [...(forwarded?.items || old.items.filter((m) => !m.gmail)), ...gmail].filter(isExpenseCandidate) }));
+      showToast(errors.length ? 'One email source could not be scanned. See the message below.' : gmail.length || forwarded?.items?.length ? 'Email scan finished. Review travel receipts below.' : 'No new receipts found in either email source.', null, 6000);
     } catch (e) {
-      setInbox((old) => ({ ...old, loading: false, error: e.message }));
-    } finally { scanning.current = false; }
+      if (manual || scanning.current !== 'manual') setInbox((old) => ({ ...old, loading: false, error: e.message }));
+    } finally { if (scanning.current === kind) scanning.current = false; }
   }
   const mail = inbox.items || [];
 
