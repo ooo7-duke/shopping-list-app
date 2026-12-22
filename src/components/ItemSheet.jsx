@@ -42,6 +42,9 @@ export default function ItemSheet({ item, onClose }) {
   // A plain list, not a type-ahead box: on Android the type-ahead arrow only focuses the text box.
   const [addingStore, setAddingStore] = useState(false);
   const storeKnown = !draft.store || stores.includes(draft.store) || commonStores.includes(draft.store);
+  const trips = useMemo(() => shoppingTrips(items), [items]);
+  const [addingTrip, setAddingTrip] = useState(false);
+  const tripKnown = !draft.shoppingTrip || trips.includes(draft.shoppingTrip);
   const history = purchases.filter((p) => p.itemId === item.id).sort((a, b) => b.purchasedAt - a.purchasedAt);
   const cadence = { mode: draft.cadenceMode, days: draft.days };
   const [quota, setQuota] = useState(currentQuota());
@@ -276,11 +279,20 @@ export default function ItemSheet({ item, onClose }) {
             <label className="field"><span>Last price paid (each)</span>
               <input className="input" inputMode="decimal" value={draft.lastPrice} placeholder="0.00" onChange={(e) => change('lastPrice', e.target.value)} />
             </label>
-            <label className="field"><span>Shopping trip (optional)</span>
-              <input className="input" list="item-shopping-trips" value={draft.shoppingTrip} maxLength={60}
-                placeholder="Everyday list" onChange={(e) => change('shoppingTrip', e.target.value)} />
-              <datalist id="item-shopping-trips">{shoppingTrips(items).map((name) => <option key={name} value={name} />)}</datalist>
-            </label>
+            <div className="stack">
+              <label className="field"><span>Shopping trip (optional)</span>
+                <select className="input" value={addingTrip ? '__new__' : draft.shoppingTrip}
+                  onChange={(e) => { const v = e.target.value; setAddingTrip(v === '__new__'); change('shoppingTrip', v === '__new__' ? '' : v); }}>
+                  <option value="">Everyday list</option>
+                  <option value="__new__">+ New trip list</option>
+                  {!addingTrip && !tripKnown && <option value={draft.shoppingTrip}>{draft.shoppingTrip}</option>}
+                  {trips.map((name) => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </label>
+              {addingTrip && <label className="field"><span>New trip name</span>
+                <input className="input" value={draft.shoppingTrip} maxLength={60} autoFocus placeholder="e.g., Cancun Trip" onChange={(e) => change('shoppingTrip', e.target.value)} />
+              </label>}
+            </div>
             <label className="field"><span>Type</span>
               <select className="input" value={draft.category} onChange={(e) => change('category', e.target.value)}>
                 {[...new Set([...cats, item.category || 'Other'])].map((c) => <option key={c}>{c}</option>)}
