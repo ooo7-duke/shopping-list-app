@@ -387,8 +387,8 @@ export default function QuickAdd({ onJump, shoppingTrip = '' }) {
         <label className="field"><span>Where to buy (optional)</span>
           <select className="input" value={storeChoice} onChange={(e) => setStoreChoice(e.target.value)}>
             <option value="">Any store</option>
-            {storeOptions.length > 0 && <optgroup label="Your saved stores">{storeOptions.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>}
             <option value="__new__">+ Add a new store</option>
+            {storeOptions.length > 0 && <optgroup label="Your saved stores">{storeOptions.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>}
             <optgroup label="Common stores">{commonStores.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>
           </select>
         </label>

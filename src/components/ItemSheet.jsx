@@ -14,7 +14,7 @@ import { can, DEMO_MODE } from '../lib/config.js';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
 import { itemPriority, priorityPatch, PRIORITY_OPTIONS } from '../lib/priority.js';
 import { rememberNamedStore } from '../data/actions.js';
-import { storeLabel } from '../lib/tripPlan.js';
+import { storeLabel, COMMON_STORES } from '../lib/tripPlan.js';
 
 const draftOf = (item, pred) => ({
   shoppingTrip: item.shoppingTrip || '', name: item.name || '', qty: String(item.qty ?? 1), unit: item.unit || '', store: item.store || '',
@@ -38,6 +38,13 @@ export default function ItemSheet({ item, onClose }) {
   const change = (key, value) => setDraft((before) => ({ ...before, [key]: value }));
   const cats = account?.categories || HOUSEHOLD_CATEGORIES;
   const stores = useMemo(() => [...new Set([...(account?.settings?.stores || []).map(storeLabel), ...items.map((i) => i.store).filter(Boolean)])].sort(), [items, account]);
+  const commonStores = COMMON_STORES.filter((name) => !stores.some((saved) => saved.toLowerCase() === name.toLowerCase()));
+  // A plain list, not a type-ahead box: on Android the type-ahead arrow only focuses the text box.
+  const [addingStore, setAddingStore] = useState(false);
+  const storeKnown = !draft.store || stores.includes(draft.store) || commonStores.includes(draft.store);
+  const trips = useMemo(() => shoppingTrips(items), [items]);
+  const [addingTrip, setAddingTrip] = useState(false);
+  const tripKnown = !draft.shoppingTrip || trips.includes(draft.shoppingTrip);
   const history = purchases.filter((p) => p.itemId === item.id).sort((a, b) => b.purchasedAt - a.purchasedAt);
   const cadence = { mode: draft.cadenceMode, days: draft.days };
   const [quota, setQuota] = useState(currentQuota());
@@ -253,21 +260,39 @@ export default function ItemSheet({ item, onClose }) {
               </label>
             </div>
             {!!item.recipeTags?.length && <p className="small">For: {item.recipeTags.map((tag) => tag.title + (tag.day ? ` (${tag.day})` : '')).join(', ')}</p>}
-            {/* Keep category names at full width on phones. */}
-            <div className="grid2">
+            {/* Full width, so long store names like "Walmart Supercenter · Germantown, MD" show whole. */}
+            <div className="stack">
               <label className="field"><span>Where to buy</span>
-                <input className="input" list="stores" value={draft.store} onChange={(e) => change('store', e.target.value)} />
-                <datalist id="stores">{stores.map((s) => <option key={s} value={s} />)}</datalist>
+                <select className="input" value={addingStore ? '__new__' : draft.store}
+                  onChange={(e) => { const v = e.target.value; setAddingStore(v === '__new__'); change('store', v === '__new__' ? '' : v); }}>
+                  <option value="">Any store</option>
+                  <option value="__new__">+ Add a new store</option>
+                  {!addingStore && !storeKnown && <option value={draft.store}>{draft.store}</option>}
+                  {stores.length > 0 && <optgroup label="Your saved stores">{stores.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>}
+                  <optgroup label="Common stores">{commonStores.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>
+                </select>
               </label>
-              <label className="field"><span>Last price paid (each)</span>
-                <input className="input" inputMode="decimal" value={draft.lastPrice} placeholder="0.00" onChange={(e) => change('lastPrice', e.target.value)} />
-              </label>
+              {addingStore && <label className="field"><span>New store name</span>
+                <input className="input" value={draft.store} maxLength={30} autoFocus placeholder="e.g., Giant" onChange={(e) => change('store', e.target.value)} />
+              </label>}
             </div>
-            <label className="field"><span>Shopping trip (optional)</span>
-              <input className="input" list="item-shopping-trips" value={draft.shoppingTrip} maxLength={60}
-                placeholder="Everyday list" onChange={(e) => change('shoppingTrip', e.target.value)} />
-              <datalist id="item-shopping-trips">{shoppingTrips(items).map((name) => <option key={name} value={name} />)}</datalist>
+            <label className="field"><span>Last price paid (each)</span>
+              <input className="input" inputMode="decimal" value={draft.lastPrice} placeholder="0.00" onChange={(e) => change('lastPrice', e.target.value)} />
             </label>
+            <div className="stack">
+              <label className="field"><span>Shopping trip (optional)</span>
+                <select className="input" value={addingTrip ? '__new__' : draft.shoppingTrip}
+                  onChange={(e) => { const v = e.target.value; setAddingTrip(v === '__new__'); change('shoppingTrip', v === '__new__' ? '' : v); }}>
+                  <option value="">Everyday list</option>
+                  <option value="__new__">+ New trip list</option>
+                  {!addingTrip && !tripKnown && <option value={draft.shoppingTrip}>{draft.shoppingTrip}</option>}
+                  {trips.map((name) => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </label>
+              {addingTrip && <label className="field"><span>New trip name</span>
+                <input className="input" value={draft.shoppingTrip} maxLength={60} autoFocus placeholder="e.g., Cancun Trip" onChange={(e) => change('shoppingTrip', e.target.value)} />
+              </label>}
+            </div>
             <label className="field"><span>Type</span>
               <select className="input" value={draft.category} onChange={(e) => change('category', e.target.value)}>
                 {[...new Set([...cats, item.category || 'Other'])].map((c) => <option key={c}>{c}</option>)}
