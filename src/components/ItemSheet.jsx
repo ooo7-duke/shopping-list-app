@@ -257,9 +257,8 @@ export default function ItemSheet({ item, onClose }) {
               </label>
             </div>
             {!!item.recipeTags?.length && <p className="small">For: {item.recipeTags.map((tag) => tag.title + (tag.day ? ` (${tag.day})` : '')).join(', ')}</p>}
-            {/* Keep category names at full width on phones. */}
-            <div className="grid2">
-              <div className="stack">
+            {/* Full width, so long store names like "Walmart Supercenter · Germantown, MD" show whole. */}
+            <div className="stack">
               <label className="field"><span>Where to buy</span>
                 <select className="input" value={addingStore ? '__new__' : draft.store}
                   onChange={(e) => { const v = e.target.value; setAddingStore(v === '__new__'); change('store', v === '__new__' ? '' : v); }}>
@@ -273,11 +272,10 @@ export default function ItemSheet({ item, onClose }) {
               {addingStore && <label className="field"><span>New store name</span>
                 <input className="input" value={draft.store} maxLength={30} autoFocus placeholder="e.g., Giant" onChange={(e) => change('store', e.target.value)} />
               </label>}
-              </div>
-              <label className="field"><span>Last price paid (each)</span>
-                <input className="input" inputMode="decimal" value={draft.lastPrice} placeholder="0.00" onChange={(e) => change('lastPrice', e.target.value)} />
-              </label>
             </div>
+            <label className="field"><span>Last price paid (each)</span>
+              <input className="input" inputMode="decimal" value={draft.lastPrice} placeholder="0.00" onChange={(e) => change('lastPrice', e.target.value)} />
+            </label>
             <label className="field"><span>Shopping trip (optional)</span>
               <input className="input" list="item-shopping-trips" value={draft.shoppingTrip} maxLength={60}
                 placeholder="Everyday list" onChange={(e) => change('shoppingTrip', e.target.value)} />
