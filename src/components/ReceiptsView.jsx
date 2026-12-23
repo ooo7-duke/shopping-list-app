@@ -1,3 +1,4 @@
+import DownloadPhoto from './DownloadPhoto.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../AppContext.jsx';
@@ -361,7 +362,7 @@ export function ReceiptDetail({ receipt, onClose, onDelete }) {
       showToast(name ? `Added to ${name}.${n ? ` Checked off ${n} item${n === 1 ? '' : 's'}.` : ''}` : 'Taken off the shopping list.', undo);
     } catch (e) { console.error(e); showToast("Couldn't change the shopping list. Try again."); } finally { setAssigning(false); }
   }
-  const fileName = `${(receipt.store || 'receipt').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 40) || 'receipt'}-${toInputDate(receipt.date || Date.now())}.${/^data:image\/png/.test(img || '') ? 'png' : /^data:image\/svg/.test(img || '') ? 'svg' : 'jpg'}`;
+  const fileName = `${receipt.store || 'receipt'}-${toInputDate(receipt.date || Date.now())}`;
   useEffect(() => {
     if (receipt.hasImage) backend.getDocData(ctx.accountId, 'receiptImages', receipt.id).then((d) => setImg(d?.dataUrl || null));
   }, [receipt.id]);
@@ -382,7 +383,7 @@ export function ReceiptDetail({ receipt, onClose, onDelete }) {
           <span className="small">Tap to see the full receipt</span>
         </button>
       )}
-      {img && <a className="btn block" style={{ marginTop: 10, textDecoration: 'none' }} href={img} download={fileName}>Download photo</a>}
+      <DownloadPhoto src={img} name={fileName} onSaved={() => showToast('Downloading the photo. Look in your Downloads.')} />
       <label className="field" style={{ marginTop: 14 }}>
         <span>Counts toward a shopping list</span>
         <select className="input" value={live.shoppingTrip || ''} disabled={assigning || !canEdit} onChange={(e) => pickList(e.target.value)}>
