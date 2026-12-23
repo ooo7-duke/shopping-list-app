@@ -362,7 +362,9 @@ export function expensesCSV(trip, expenses, preparer = '') {
 //     displays, printing) up to 2 weeks ahead.
 //   After the trip: only a final hotel or travel bill naming the city or show, within a week.
 //     Anything bought more than a week after the trip ended is left alone.
-const TRAVEL = /\b(flights?|airlines?|airways|airfare|itinerary|boarding pass|e-?ticket|folio|hotels?|resort|suites|inn|lodging|marriott|hilton|hyatt|ihg|holiday inn|hampton|courtyard|westin|sheraton|wyndham|best western|caesars|horseshoe|mgm|airbnb|vrbo|expedia|booking\.com|hotels\.com|delta|united|american airlines|southwest|alaska airlines|jetblue|spirit|frontier|hertz|avis|enterprise rent|national car|alamo|sixt|uber|lyft|taxi|parking|toll|amtrak|rental car|car rental|registration|badge|exhibitor|conference|expo|summit)\b/i;
+const TRAVEL = /\b(flights?|airlines?|airways|airfare|itinerary|boarding pass|e-?ticket|folio|hotels?|resort|suites|inn|lodging|marriott|hilton|hyatt|ihg|holiday inn|hampton|courtyard|westin|sheraton|wyndham|best western|caesars|horseshoe|mgm|airbnb|vrbo|expedia|booking\.com|hotels\.com|delta|united|american airlines|southwest|alaska airlines|jetblue|spirit|frontier|hertz|avis|enterprise rent|national car|alamo|sixt|uber|lyft|rideempower|ride receipt|ride (?:booked )?through empower|rideshare|taxi|parking|toll|amtrak|rental car|car rental|registration|badge|exhibitor|conference|expo|summit)\b/i;
+// A ride is taken the day it's paid for, so a ride before the trip began was a ride at home.
+const RIDE = /\b(uber|lyft|rideempower|ride receipt|ride (?:booked )?through empower|rideshare|taxi|cab)\b/i;
 const ON_TRIP = /\b(receipt|restaurant|grill|cafe|coffee|bistro|kitchen|bar|starbucks|toast|square|doordash|grubhub|gratuity|tip|meal|dinner|lunch|breakfast)\b/i;
 const GEAR = /\b(network(ing)?|router|switch(es)?|ethernet|cat ?6a?|cables?|adapters?|chargers?|power strip|extension cord|surge|monitors?|displays?|tv|projector|hdmi|usb-?c|wi-?fi|hotspot|e?sim|banners?|booth|backdrop|tablecloth|signage|brochures?|flyers?|business cards|printing|prints|lanyards?|badge holders?|shipping|freight|crates?|staples|fedex office|ups store|vistaprint|micro ?center|best buy|b&h|newegg|cdw)\b/i;
 const DAY = 864e5;
@@ -448,7 +450,7 @@ export function matchTrip(m, trips = [], expenses = []) {
       if (place && travel) { score = 4; why = `Travel naming ${place}, ${lead} before the trip`; }
       else if (place && before <= 60 * DAY) { score = 3; why = `Names ${place}, ${lead} before the trip`; }
       else if (GEAR.test(hay) && before <= 14 * DAY) { score = 3; why = `Work or show gear, ${lead} before the trip`; }
-      else if (travel && before <= 21 * DAY) { score = 2; why = `Travel booked ${lead} before the trip`; }
+      else if (travel && !RIDE.test(head) && before <= 21 * DAY) { score = 2; why = `Travel booked ${lead} before the trip`; }
     } else if (travel && (place || /\bfolio\b/i.test(hay))) {
       score = 3; why = `Sent ${ago(days(after))} after the trip, likely a final bill`;
     }
