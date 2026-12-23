@@ -892,6 +892,31 @@ describe('expense reports', () => {
     expect(isExpenseCandidate({ subject: 'Your trip to Las Vegas starts soon', text: 'Plan your visit. Shows and dining from $49.' })).toBe(false);
   });
 
+  it('keeps Uber, Lyft and Empower ride receipts and files rides taken during the trip', () => {
+    const at = (day) => d(day) + 9 * 36e5;
+    const rides = [
+      { id: 'e1', from: 'Driver Sam <noreply@rideempower.com>', subject: 'Ride Receipt from Sam', date: at('2027-01-06'),
+        text: 'Your ride booked through Empower on 01/06/2027 at 8:10 PM with Sam\nDistance: 4.5 miles\nTrip Fare\n$18.65\nTolls\n$0.00\nTotal\n$18.65\nAmount Charged through Stripe' },
+      { id: 'e2', from: 'Driver Sam <noreply@rideempower.com>', subject: 'Updated receipt with tip from Sam', date: at('2027-01-06'),
+        text: 'Thanks for adding a tip! Please find the updated receipt below for your ride booked through Empower on 01/06/2027\nTips\n$3.00\nTotal\n$21.65' },
+      { id: 'u1', from: 'Uber Receipts <noreply@uber.com>', subject: 'Your Wednesday evening trip with Uber', date: at('2027-01-06'),
+        text: 'Jan 6, 2027 7:40 PM Thanks for riding, SAM Total $25.39 Trip fare $20.23 Booking Fee $2.26' },
+      { id: 'l1', from: 'Lyft Receipts <no-reply@lyftmail.com>', subject: 'Your ride with Pat on January 7', date: at('2027-01-07'),
+        text: 'Lyft\nThanks for riding with Pat!\nVisa *1111 | $18.50\nStandard fare (4.2mi, 14m) | $16.40\nReceipt #1234567890' },
+    ];
+    for (const m of rides) {
+      expect(looksLikeReceipt(m), m.id).toBe(true);
+      expect(isReceiptCandidate(m), m.id).toBe(true);
+      expect(isExpenseCandidate(m), m.id).toBe(true);
+      expect(emailTrip(m, [trip], [])?.id, m.id).toBe('t1');
+    }
+    // A ride at home weeks before the trip stays a household receipt.
+    expect(emailTrip({ ...rides[0], date: at('2026-12-22'), text: rides[0].text.replace('01/06/2027', '12/22/2026') }, [trip], [])).toBeNull();
+    expect(emailTrip({ ...rides[2], date: at('2026-12-26'), text: rides[2].text.replace('Jan 6, 2027', 'Dec 26, 2026') }, [trip], [])).toBeNull();
+    // A retirement-plan mail from a company with a similar name is not a ride.
+    expect(isExpenseCandidate({ subject: 'Your Empower statement is ready', text: 'Account balance $12,345.00 as of Dec 31' })).toBe(false);
+  });
+
   it('reads dates written in an email', () => {
     const sent = d('2026-11-20');
     const keys = (t) => datesIn(t, sent).map((x) => new Date(x).toISOString().slice(0, 10));
