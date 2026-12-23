@@ -16,9 +16,9 @@ import { lastPurchaseMap, lastBuy } from '../lib/history.js';
 import { describePrediction, DAY } from '../lib/predict.js';
 import { can, DEMO_MODE } from '../lib/config.js';
 import { classifyNames } from '../lib/classify.js';
-import { fmtMoney, fmtDate } from '../lib/format.js';
+import { fmtMoney } from '../lib/format.js';
 import { saveErrorMessage } from '../lib/errors.js';
-import { TrashIcon, MoreIcon, SendIcon } from './Icons.jsx';
+import { TrashIcon, MoreIcon, SendIcon, ChevronDown } from './Icons.jsx';
 import { usePick, PickHeader, PickBar, ConfirmDelete, plural } from './Pick.jsx';
 import { sharedThemes } from '../lib/themes.js';
 import { guessCategory, HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
@@ -611,8 +611,7 @@ function TripReceipts({ name, receipts, purchases, ctx, showToast }) {
   const mine = receipts.filter((r) => tripKey(r.shoppingTrip) === tripKey(name)).sort((a, b) => (b.date || 0) - (a.date || 0));
   if (!mine.length) return null;
   const total = mine.reduce((sum, r) => sum + (Number(r.total) || 0), 0);
-  // Each receipt's lines, one item to a row with its price, the same as the receipt itself shows.
-  const linesOf = (id) => purchases.filter((p) => p.receiptId === id);
+  // One row per receipt: the store and what it cost. Tapping a row opens the itemized receipt.
   return (
     <details className="card trip-receipts" style={{ marginTop: 12 }}>
       <summary className="section-h" style={{ cursor: 'pointer' }}>
@@ -620,23 +619,14 @@ function TripReceipts({ name, receipts, purchases, ctx, showToast }) {
         <strong>{fmtMoney(total)}</strong>
       </summary>
       {mine.map((r) => (
-        <div key={r.id} className="trip-receipt" style={{ marginTop: 10 }}>
-          <button type="button" className="item" style={{ width: '100%', textAlign: 'left', background: 'none', border: 0, font: 'inherit', color: 'inherit', padding: '6px 0' }} onClick={() => setViewing(r)}
-            aria-label={`Open the ${r.store || 'receipt'} receipt`}>
-            <div className="grow" style={{ minWidth: 0 }}>
-              <FitText className="name">{r.store || 'Receipt'}</FitText>
-              <div className="meta-line small muted">{fmtDate(r.date, { withYear: true })}{r.hasImage ? ' · tap for the photo' : ''}</div>
-            </div>
-          </button>
-          {linesOf(r.id).length > 0 && (
-            <table className="data receipt-lines">
-              <tbody>
-                {linesOf(r.id).map((p) => <tr key={p.id}><td>{p.name}</td><td className="num">{p.qty}</td><td className="num">{fmtMoney(p.total ?? (p.unitPrice != null ? p.unitPrice * (Number(p.qty) || 1) : null))}</td></tr>)}
-                <tr><td><strong>Total</strong></td><td /><td className="num"><strong>{fmtMoney(r.total)}</strong></td></tr>
-              </tbody>
-            </table>
-          )}
-        </div>
+        <button key={r.id} type="button" className="item trip-receipt-row" onClick={() => setViewing(r)} aria-label={`${r.store || 'Receipt'}, ${fmtMoney(r.total)}. See the items`}>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <FitText className="name">{r.store || 'Receipt'}</FitText>
+            <div className="small muted">Tap to see the items</div>
+          </div>
+          <div className="price">{fmtMoney(r.total)}</div>
+          <ChevronDown className="trip-receipt-chev" width="20" height="20" aria-hidden="true" />
+        </button>
       ))}
       {viewing && <ReceiptDetail receipt={viewing} onClose={() => setViewing(null)} onDelete={async () => { await deleteReceipt(ctx, viewing, purchases); setViewing(null); showToast('Receipt deleted.'); }} />}
     </details>
