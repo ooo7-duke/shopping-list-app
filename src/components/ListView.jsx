@@ -611,6 +611,7 @@ function TripReceipts({ name, receipts, purchases, ctx, showToast }) {
   const mine = receipts.filter((r) => tripKey(r.shoppingTrip) === tripKey(name)).sort((a, b) => (b.date || 0) - (a.date || 0));
   if (!mine.length) return null;
   const total = mine.reduce((sum, r) => sum + (Number(r.total) || 0), 0);
+  const bought = (id) => purchases.filter((p) => p.receiptId === id).map((p) => p.name).filter(Boolean).join(', ');
   return (
     <details className="card trip-receipts" style={{ marginTop: 12 }}>
       <summary className="section-h" style={{ cursor: 'pointer' }}>
@@ -622,6 +623,7 @@ function TripReceipts({ name, receipts, purchases, ctx, showToast }) {
           <div className="grow" style={{ minWidth: 0 }}>
             <FitText className="name">{r.store || 'Receipt'}</FitText>
             <div className="meta-line small muted">{fmtDate(r.date, { withYear: true })}{r.hasImage ? ' · photo' : ''}</div>
+            {bought(r.id) && <div className="small" style={{ overflowWrap: 'break-word' }}>Bought: {bought(r.id)}</div>}
           </div>
           <div className="price">{fmtMoney(r.total)}</div>
         </button>
