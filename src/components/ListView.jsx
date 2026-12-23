@@ -611,7 +611,8 @@ function TripReceipts({ name, receipts, purchases, ctx, showToast }) {
   const mine = receipts.filter((r) => tripKey(r.shoppingTrip) === tripKey(name)).sort((a, b) => (b.date || 0) - (a.date || 0));
   if (!mine.length) return null;
   const total = mine.reduce((sum, r) => sum + (Number(r.total) || 0), 0);
-  const bought = (id) => purchases.filter((p) => p.receiptId === id).map((p) => p.name).filter(Boolean).join(', ');
+  // Each receipt's lines, one item to a row with its price, the same as the receipt itself shows.
+  const linesOf = (id) => purchases.filter((p) => p.receiptId === id);
   return (
     <details className="card trip-receipts" style={{ marginTop: 12 }}>
       <summary className="section-h" style={{ cursor: 'pointer' }}>
@@ -619,14 +620,23 @@ function TripReceipts({ name, receipts, purchases, ctx, showToast }) {
         <strong>{fmtMoney(total)}</strong>
       </summary>
       {mine.map((r) => (
-        <button key={r.id} type="button" className="item" style={{ width: '100%', textAlign: 'left', background: 'none', border: 0, font: 'inherit', color: 'inherit' }} onClick={() => setViewing(r)}>
-          <div className="grow" style={{ minWidth: 0 }}>
-            <FitText className="name">{r.store || 'Receipt'}</FitText>
-            <div className="meta-line small muted">{fmtDate(r.date, { withYear: true })}{r.hasImage ? ' · photo' : ''}</div>
-            {bought(r.id) && <div className="small" style={{ overflowWrap: 'break-word' }}>Bought: {bought(r.id)}</div>}
-          </div>
-          <div className="price">{fmtMoney(r.total)}</div>
-        </button>
+        <div key={r.id} className="trip-receipt" style={{ marginTop: 10 }}>
+          <button type="button" className="item" style={{ width: '100%', textAlign: 'left', background: 'none', border: 0, font: 'inherit', color: 'inherit', padding: '6px 0' }} onClick={() => setViewing(r)}
+            aria-label={`Open the ${r.store || 'receipt'} receipt`}>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <FitText className="name">{r.store || 'Receipt'}</FitText>
+              <div className="meta-line small muted">{fmtDate(r.date, { withYear: true })}{r.hasImage ? ' · tap for the photo' : ''}</div>
+            </div>
+          </button>
+          {linesOf(r.id).length > 0 && (
+            <table className="data receipt-lines">
+              <tbody>
+                {linesOf(r.id).map((p) => <tr key={p.id}><td>{p.name}</td><td className="num">{p.qty}</td><td className="num">{fmtMoney(p.total ?? (p.unitPrice != null ? p.unitPrice * (Number(p.qty) || 1) : null))}</td></tr>)}
+                <tr><td><strong>Total</strong></td><td /><td className="num"><strong>{fmtMoney(r.total)}</strong></td></tr>
+              </tbody>
+            </table>
+          )}
+        </div>
       ))}
       {viewing && <ReceiptDetail receipt={viewing} onClose={() => setViewing(null)} onDelete={async () => { await deleteReceipt(ctx, viewing, purchases); setViewing(null); showToast('Receipt deleted.'); }} />}
     </details>

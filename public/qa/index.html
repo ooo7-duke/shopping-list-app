@@ -52,6 +52,11 @@ function buildSeed() {
   receiptImages[r1] = { dataUrl: photo(1080, 2400, 'HOME DEPOT') };
   const xb = mk('20W xenon bulb', { status: 'stocked', store: 'The Home Depot', lastPrice: 10.98, qty: 2 });
   buy(xb, now - DAY, { receiptId: r1, total: 21.96, store: 'The Home Depot', qty: 2 });
+  // A long gift receipt already counted toward the Christmas 2026 trip list.
+  const r3 = id('r'); const gifts = [['Medium sponge holder silver', 9.99], ['200-count floss picks green', 4.99], ['Knitside liquid puff taupe', 24.99], ['Puff chestzip beige', 29.99], ['2-piece pom hat and glove purple', 12.99], ['Metal heart bow ankle strap', 19.99], ['Wood stick loofah lilac', 5.99], ['6-pack toothbrush blue/green', 7.99], ['White bottom lu oxford cognac', 39.99], ['Mankind body spray', 8.99], ['300-count floss picks cool mint', 5.99], ['Deodorant spray spiced latao', 6.99], ['Leave in conditioner', 9.99], ['3-pack toothpaste', 7.99], ['Sherpa platform cozy with bow', 24.99], ['Girls hair bows', 6.99], ['Eau de parfum pistachio', 19.99], ['Vertical line tph black', 14.99]];
+  receipts[r3] = { id: r3, store: 'Burlington', date: now - DAY, total: 351.88, tax: 18.2, lineCount: gifts.length, matched: 0, uploadedBy: 'demo-user', uploadedByName: 'Demo user', createdAt: now - DAY, hasImage: true, source: 'photo', shoppingTrip: 'Christmas 2026' };
+  receiptImages[r3] = { dataUrl: photo(1080, 2400, 'BURLINGTON') };
+  for (const [n, price] of gifts) { const g = mk(n, { status: 'stocked', store: 'Burlington', lastPrice: price }); buy(g, now - DAY, { receiptId: r3, total: price, store: 'Burlington', qty: 1 }); }
   const r2 = id('r'); receipts[r2] = { id: r2, store: STORE, date: now - 2 * DAY, total: 123456.78, tax: 9876.54, lineCount: 3, matched: 2, uploadedBy: 'demo-user', uploadedByName: 'Demo user with a long display name', createdAt: now - 2 * DAY, hasImage: true, qrUrl: 'https://www.costco.com/receipts/lookup?id=000000000000000000000000', source: 'photo' };
   receiptImages[r2] = { dataUrl: photo(3000, 4000, 'COSTCO') };
   buy(a, now - 2 * DAY, { receiptId: r2, total: 98765.43, store: STORE });
