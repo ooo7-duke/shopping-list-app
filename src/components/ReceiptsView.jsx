@@ -357,7 +357,7 @@ function ReceiptDetail({ receipt, onClose, onDelete }) {
     if (!folder) return;
     const names = lines.map((p) => p.name).filter(Boolean);
     setAdding({ tripId: folder.id, paidWith: 'personal', source: 'receipt', category: 'other', merchant: receipt.store || '', date: receipt.date || Date.now(),
-      amount: receipt.total ?? '', summary: names.slice(0, 6).join(', ').slice(0, 200), receiptId: receipt.id, newImages: img ? [img] : [] });
+      amount: receipt.total ?? '', summary: names.slice(0, 6).join(', ').slice(0, 80), notes: names.join(', ').slice(0, 500), receiptId: receipt.id, newImages: img ? [img] : [] });
   }
   useEffect(() => {
     if (receipt.hasImage) backend.getDocData(ctx.accountId, 'receiptImages', receipt.id).then((d) => setImg(d?.dataUrl || null));
