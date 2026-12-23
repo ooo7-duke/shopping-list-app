@@ -1,3 +1,4 @@
+import DownloadPhoto from './DownloadPhoto.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
@@ -265,7 +266,7 @@ function ExpenseDrilldown({ drill, trips, expenses, onClose }) {
           <p className="small" style={{ marginTop: 12 }}>This is a daily allowance from the trip's per diem settings. There is no individual receipt.</p>
         ) : <>
           {(expense?.imageIds || []).length > 0 && <section className="expense-evidence"><h3>Receipt photo</h3>
-            {expense.imageIds.map((id, i) => <EvidencePhoto key={id} id={id} label={`Receipt page ${i + 1}`} />)}
+            {expense.imageIds.map((id, i) => <EvidencePhoto key={id} id={id} label={`Receipt page ${i + 1}`} name={`${expense.merchant || 'receipt'}-${expense.date ? toInputDate(expense.date) : ''}${expense.imageIds.length > 1 ? `-page-${i + 1}` : ''}`} />)}
           </section>}
           {expense?.emailId && <section className="expense-evidence"><h3>Source email</h3>
             {evidence ? <>
@@ -297,9 +298,13 @@ function ExpenseDrilldown({ drill, trips, expenses, onClose }) {
   );
 }
 
-function EvidencePhoto({ id, label }) {
+function EvidencePhoto({ id, label, name }) {
+  const { showToast } = useApp();
   const src = usePhoto(id);
-  return src ? <img className="expense-evidence-photo" src={src} alt={label} /> : <p className="small muted">Loading {label.toLowerCase()}…</p>;
+  return src ? <>
+    <img className="expense-evidence-photo" src={src} alt={label} />
+    <DownloadPhoto src={src} name={name} onSaved={() => showToast('Downloading the photo. Look in your Downloads.')} />
+  </> : <p className="small muted">Loading {label.toLowerCase()}…</p>;
 }
 
 function TripSearch({ active, past, onOpen }) {
@@ -874,6 +879,11 @@ function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
             ))}
             <label className="xthumb add"><PlusIcon width="22" height="22" /><span className="tiny">Add photo</span><input ref={addRef} type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={(e) => addPhoto(e.target.files?.[0])} /></label>
           </div>
+          {(() => {
+            const saved = images.filter((im) => im.fresh == null && im.src);
+            return saved.map((im, i) => <DownloadPhoto key={im.id} src={im.src} label={saved.length > 1 ? `Download photo ${i + 1}` : 'Download photo'}
+              name={`${f.merchant || 'receipt'}-${f.date ? toInputDate(f.date) : ''}${saved.length > 1 ? `-page-${i + 1}` : ''}`} onSaved={() => showToast('Downloading the photo. Look in your Downloads.')} />);
+          })()}
         </div>
 
         {flags.length > 0 && <div className="xchips">{flags.map((x) => <span key={x.code} className={`chip ${x.level === 'warn' ? 'warn' : ''}`}>{x.label}</span>)}</div>}
@@ -1138,6 +1148,7 @@ function PhotoViewer({ p, onClose, onOpenExpense }) {
   return (
     <Sheet title="Receipt" onClose={onClose} wide>
       <div className="xviewer">{src ? <img src={src} alt={text} /> : <p className="muted">Loading the photo…</p>}</div>
+      <DownloadPhoto src={src} name={`${p.e.merchant || 'receipt'}-${p.e.date ? toInputDate(p.e.date) : ''}`} onSaved={() => showToast('Downloading the photo. Look in your Downloads.')} />
       <label className="field" style={{ marginTop: 12 }}>
         <span>Caption</span>
         <input className="input" value={text} maxLength={140} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save(text)} />
@@ -1147,7 +1158,6 @@ function PhotoViewer({ p, onClose, onOpenExpense }) {
         <button type="button" className="btn primary" disabled={saving || text.trim() === (typed || auto)} onClick={() => save(text)}>Save caption</button>
         {typed && <button type="button" className="btn ghost" disabled={saving} onClick={() => { setText(auto); save(''); }}>Use the automatic caption</button>}
         <button type="button" className="btn" onClick={onOpenExpense}>Open the expense</button>
-        {src && <a className="btn ghost" href={src} download={`${text.replace(/[^\w ,.$-]+/g, '').slice(0, 60) || 'receipt'}.${(src.match(/^data:image\/(\w+)/) || [])[1]?.replace('jpeg', 'jpg').replace('svg+xml', 'svg') || 'jpg'}`}>Save photo</a>}
       </div>
     </Sheet>
   );

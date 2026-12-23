@@ -1348,3 +1348,11 @@ describe('Share the app with installation guide', () => {
     expect(await shareWithGuide({}, 'Shopping List', msg, null)).toBe('manual');
   });
 });
+
+import { photoFileName } from '../components/DownloadPhoto.jsx';
+describe('receipt photo file names', () => {
+  it('names the file after the store and date, with the right extension', () => {
+    expect(photoFileName('The Home Depot-2026-12-20', 'data:image/jpeg;base64,AAAA')).toBe('The-Home-Depot-2026-12-20.jpg');
+    expect(photoFileName('', 'data:image/png;base64,AAAA')).toBe('receipt.png');
+  });
+});
