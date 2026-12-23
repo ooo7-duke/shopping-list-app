@@ -378,6 +378,8 @@ export async function assignReceiptToList(ctx, receipt, listName, purchases = []
   const { backend, accountId, items } = ctx;
   const name = listName ? tripName(listName, items) : '';
   const ops = [{ type: 'update', coll: 'receipts', id: receipt.id, data: { shoppingTrip: name || null } }];
+  // What Undo puts back: the receipt's old list and each checked-off item as it was.
+  const undoOps = [{ type: 'update', coll: 'receipts', id: receipt.id, data: { shoppingTrip: receipt.shoppingTrip || null } }];
   let checked = 0;
   if (name) {
     const open = items.filter((it) => tripKey(it.shoppingTrip) === tripKey(name) && isOnList(it));
@@ -389,12 +391,15 @@ export async function assignReceiptToList(ctx, receipt, listName, purchases = []
       if (!m.item || m.score < 0.85) continue;
       used.add(m.item.id);
       checked++;
+      const it = m.item;
+      undoOps.push({ type: 'update', coll: 'items', id: it.id, data: { status: it.status ?? null, batchId: it.batchId ?? null, snoozeUntil: it.snoozeUntil ?? null, removedAt: it.removedAt ?? null,
+        priority: it.priority ?? null, urgent: !!it.urgent, needBy: it.needBy ?? null, lastPurchasedAt: it.lastPurchasedAt ?? null, lastStore: it.lastStore ?? null, lastPrice: it.lastPrice ?? null } });
       ops.push({ type: 'update', coll: 'items', id: m.item.id, data: clean({ status: 'stocked', batchId: null, snoozeUntil: null, removedAt: null, ...priorityPatch(''),
         lastPurchasedAt: p.purchasedAt || receipt.date, lastStore: p.store || receipt.store || undefined, lastPrice: p.unitPrice ?? undefined }) });
     }
   }
   await backend.commit(accountId, ops);
-  return checked;
+  return { checked, undo: () => backend.commit(accountId, undoOps) };
 }
 
 export async function deleteReceipt(ctx, receipt, purchases) {

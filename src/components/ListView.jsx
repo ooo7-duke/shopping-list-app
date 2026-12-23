@@ -16,9 +16,9 @@ import { lastPurchaseMap, lastBuy } from '../lib/history.js';
 import { describePrediction, DAY } from '../lib/predict.js';
 import { can, DEMO_MODE } from '../lib/config.js';
 import { classifyNames } from '../lib/classify.js';
-import { fmtMoney, fmtDate } from '../lib/format.js';
+import { fmtMoney } from '../lib/format.js';
 import { saveErrorMessage } from '../lib/errors.js';
-import { TrashIcon, MoreIcon, SendIcon } from './Icons.jsx';
+import { TrashIcon, MoreIcon, SendIcon, ChevronDown } from './Icons.jsx';
 import { usePick, PickHeader, PickBar, ConfirmDelete, plural } from './Pick.jsx';
 import { sharedThemes } from '../lib/themes.js';
 import { guessCategory, HOUSEHOLD_CATEGORIES } from '../lib/categories.js';
@@ -313,7 +313,7 @@ export default function ListView({ integratedStores = true }) {
 
   return (
     <>
-      <div className="grid2">
+      <div className="grid2 list-pickers">
         <label className="field"><span>Shopping list</span>
           <select className="input" value={shoppingTrip ? `trip:${tripKey(shoppingTrip)}` : ''} disabled={listPick.on}
             onChange={(e) => e.target.value === '+new' ? (setNewTrip(true), setTripInput('')) : selectTrip(tripOptions.find((name) => e.target.value === `trip:${tripKey(name)}`) || '')}>
@@ -611,24 +611,24 @@ function TripReceipts({ name, receipts, purchases, ctx, showToast }) {
   const mine = receipts.filter((r) => tripKey(r.shoppingTrip) === tripKey(name)).sort((a, b) => (b.date || 0) - (a.date || 0));
   if (!mine.length) return null;
   const total = mine.reduce((sum, r) => sum + (Number(r.total) || 0), 0);
-  const bought = (id) => purchases.filter((p) => p.receiptId === id).map((p) => p.name).filter(Boolean).join(', ');
+  // One row per receipt: the store and what it cost. Tapping a row opens the itemized receipt.
   return (
-    <details className="card trip-receipts" style={{ marginTop: 12 }}>
-      <summary className="section-h" style={{ cursor: 'pointer' }}>
+    <section className="card trip-receipts" style={{ marginTop: 12 }} aria-label="Spent on this list">
+      <div className="section-h">
         <span className="grow" style={{ minWidth: 0 }}><strong>Spent</strong> <span className="small muted">· {mine.length} receipt{mine.length === 1 ? '' : 's'}</span></span>
         <strong>{fmtMoney(total)}</strong>
-      </summary>
+      </div>
       {mine.map((r) => (
-        <button key={r.id} type="button" className="item" style={{ width: '100%', textAlign: 'left', background: 'none', border: 0, font: 'inherit', color: 'inherit' }} onClick={() => setViewing(r)}>
+        <button key={r.id} type="button" className="item trip-receipt-row" onClick={() => setViewing(r)} aria-label={`${r.store || 'Receipt'}, ${fmtMoney(r.total)}. See the items`}>
           <div className="grow" style={{ minWidth: 0 }}>
             <FitText className="name">{r.store || 'Receipt'}</FitText>
-            <div className="meta-line small muted">{fmtDate(r.date, { withYear: true })}{r.hasImage ? ' · photo' : ''}</div>
-            {bought(r.id) && <div className="small" style={{ overflowWrap: 'break-word' }}>Bought: {bought(r.id)}</div>}
+            <div className="small muted">Tap to see the items</div>
           </div>
           <div className="price">{fmtMoney(r.total)}</div>
+          <ChevronDown className="trip-receipt-chev" width="20" height="20" aria-hidden="true" />
         </button>
       ))}
       {viewing && <ReceiptDetail receipt={viewing} onClose={() => setViewing(null)} onDelete={async () => { await deleteReceipt(ctx, viewing, purchases); setViewing(null); showToast('Receipt deleted.'); }} />}
-    </details>
+    </section>
   );
 }
