@@ -9,7 +9,7 @@ const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
 const RECEIPT_QUERY = 'newer_than:30d {receipt invoice "order confirmation" "payment confirmation" hotel flight taxi rideshare printing "office supplies"}';
 // Trip expenses: Gmail's own Purchases and Reservations sorting, plus the words travel
 // companies use when they don't say "receipt" (an airline's "You're going to Las Vegas").
-const TRAVEL_QUERY = 'newer_than:1y -category:promotions {category:reservations category:purchases receipt invoice folio itinerary "e-ticket" "boarding pass" reservation booking "confirmation number" "you\'re going" airfare airline flight hotel resort airbnb taxi rideshare uber lyft "car rental" "rental car" parking restaurant registration conference expo printing "office supplies" caesars horseshoe}';
+const TRAVEL_QUERY = 'newer_than:1y -category:promotions {category:reservations category:purchases receipt invoice folio itinerary "e-ticket" "boarding pass" reservation booking "confirmation number" "you\'re going" airfare airline flight hotel resort airbnb taxi rideshare uber lyft "ride receipt" from:rideempower.com "car rental" "rental car" parking restaurant registration conference expo printing "office supplies" caesars horseshoe}';
 const FILE_TYPES = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif|gif))$/i;
 const MAX_FILE = 4_300_000;
 const DISMISSED = 'sla-gmail-dismissed';
