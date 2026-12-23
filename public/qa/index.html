@@ -44,6 +44,9 @@ function buildSeed() {
   const o1 = mk('Ordered: Apple AirPods Pro 2 with MagSafe USB-C charging case', { status: 'ordered', store: 'Amazon', lastPrice: 12345.67 });
   const b = id('b'); batches[b] = { id: b, name: 'Amazon order', store: 'Amazon', status: 'ordered', orderedAt: now - DAY, orderedBy: 'demo-user', orderedByName: 'Demo user', itemIds: [o1], estTotal: 12345.67 };
   items[o1].batchId = b;
+  // A holiday trip list with things still to buy; the Home Depot receipt can be put on it.
+  mk('20W xenon bulb', { shoppingTrip: 'Christmas 2026', store: 'The Home Depot', category: 'Household' });
+  mk('Gift wrap, 3 rolls', { shoppingTrip: 'Christmas 2026', store: 'Target' });
   for (let k = 0; k < 3; k++) { const s = mk(`Stocked pantry staple ${k + 1}, family size`, { status: 'stocked' }); buy(s, now - (5 + k) * DAY); items[s].lastPurchasedAt = now - (5 + k) * DAY; }
   const r1 = id('r'); receipts[r1] = { id: r1, store: 'The Home Depot', date: now - DAY, total: 23.28, tax: 1.32, lineCount: 1, matched: 0, uploadedBy: 'demo-user', uploadedByName: 'Demo user', createdAt: now - DAY, hasImage: true, source: 'photo' };
   receiptImages[r1] = { dataUrl: photo(1080, 2400, 'HOME DEPOT') };

@@ -5,11 +5,12 @@ import Sheet from './Sheet.jsx';
 import { compressImage, extractReceipt, isImageFile, toReadableImage } from '../lib/receipts.js';
 import { decodeQr, parseQr, qrHost } from '../lib/qr.js';
 import { bestMatch } from '../lib/match.js';
-import { saveReceipt, deleteReceipt, deleteReceipts, isOnList, receiptCheckCandidates } from '../data/actions.js';
+import { saveReceipt, deleteReceipt, deleteReceipts, isOnList, receiptCheckCandidates, assignReceiptToList } from '../data/actions.js';
+import { shoppingTrips, tripKey } from '../lib/shoppingLists.js';
 import { useHold, usePick, PickHeader, PickBar, PickBox, ConfirmDelete, plural } from './Pick.jsx';
 import { fmtMoney, fmtDate, toInputDate, fromInputDate, fmtQty } from '../lib/format.js';
 import { normalizeName } from '../lib/parse.js';
-import { DEMO_MODE } from '../lib/config.js';
+import { DEMO_MODE, can } from '../lib/config.js';
 import { aiErrorMessage } from '../lib/errors.js';
 import { CameraIcon } from './Icons.jsx';
 import { extractReceiptText } from '../lib/receipts.js';
@@ -339,12 +340,26 @@ function ReceiptReview({ data, onClose, onSaved }) {
   );
 }
 
-function ReceiptDetail({ receipt, onClose, onDelete }) {
-  const { backend, ctx, purchases } = useApp();
+export function ReceiptDetail({ receipt, onClose, onDelete }) {
+  const { backend, ctx, purchases, items, receipts = [], role, showToast } = useApp();
   const [img, setImg] = useState(null);
   const [zoom, setZoom] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const lines = purchases.filter((p) => p.receiptId === receipt.id);
+  // The receipt can count toward one shopping list, such as Christmas 2026. Read it live, so the
+  // choice shows as soon as it's saved.
+  const live = receipts.find((r) => r.id === receipt.id) || receipt;
+  const listNames = [...new Map([...shoppingTrips(items), ...receipts.map((r) => r.shoppingTrip).filter(Boolean)].map((n) => [tripKey(n), n])).values()].sort((a, b) => a.localeCompare(b));
+  const [assigning, setAssigning] = useState(false);
+  const canEdit = can(role, 'spend');
+  async function pickList(name) {
+    setAssigning(true);
+    try {
+      const n = await assignReceiptToList(ctx, live, name, purchases);
+      showToast(name ? `Counts toward ${name}.${n ? ` Checked off ${n} item${n === 1 ? '' : 's'}.` : ''}` : 'Taken off the shopping list.');
+    } catch (e) { console.error(e); showToast("Couldn't change the shopping list. Try again."); } finally { setAssigning(false); }
+  }
+  const fileName = `${(receipt.store || 'receipt').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 40) || 'receipt'}-${toInputDate(receipt.date || Date.now())}.jpg`;
   useEffect(() => {
     if (receipt.hasImage) backend.getDocData(ctx.accountId, 'receiptImages', receipt.id).then((d) => setImg(d?.dataUrl || null));
   }, [receipt.id]);
@@ -365,6 +380,15 @@ function ReceiptDetail({ receipt, onClose, onDelete }) {
           <span className="small">Tap to see the full receipt</span>
         </button>
       )}
+      {img && <a className="btn block" style={{ marginTop: 10 }} href={img} download={fileName}>Download photo</a>}
+      <label className="field" style={{ marginTop: 14 }}>
+        <span>Counts toward a shopping list</span>
+        <select className="input" value={live.shoppingTrip || ''} disabled={assigning || !canEdit} onChange={(e) => pickList(e.target.value)}>
+          <option value="">No list</option>
+          {listNames.map((n) => <option key={tripKey(n)} value={n}>{n}</option>)}
+        </select>
+      </label>
+      {!listNames.length && <p className="tiny muted">Make a trip list on the List page first, such as Christmas 2026.</p>}
       {zoom && img && createPortal(
         <div className="photo-view" role="dialog" aria-label={`Receipt from ${receipt.store || 'the store'}`} onClick={() => setZoom(false)}>
           <img src={img} alt={`Receipt from ${receipt.store || 'the store'}`} />
@@ -798,7 +822,7 @@ function ReceiptRow({ r, picking, picked, onHold, onOpen, onToggle }) {
       {picking && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
       <div className="grow" style={{ minWidth: 0 }}>
         <FitText className="name" lines={2}>{r.store || 'Receipt'}</FitText>
-        <FitText className="meta-line">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')} · {r.matched} matched to your list · {r.source === 'email' ? 'emailed' : r.uploadedByName}</FitText>
+        <FitText className="meta-line">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'email' ? 'emailed' : r.uploadedByName}</FitText>
       </div>
       <div className="price">{fmtMoney(r.total)}</div>
     </div>
