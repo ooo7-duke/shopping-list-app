@@ -16,7 +16,8 @@ import { extractReceiptText } from '../lib/receipts.js';
 import { fetchInbox, fetchInboxItem, withAttachments, ackInbox, cachedRead, cacheRead, dropRead, keptIds, keepId, dropKept } from '../lib/emailReceipts.js';
 import { planLines, alreadySaved, looksLikeReceipt, INBOX_ADDRESS } from '../lib/inbox.js';
 import { HOUSEHOLD_CATEGORIES, householdCategories, isHouseholdList, foldCategory } from '../lib/categories.js';
-import { emailTrip, notTravelIds } from '../lib/expenses.js';
+import { emailTrip, notTravelIds, tripIsArchived } from '../lib/expenses.js';
+import { ExpenseSheet } from './ExpenseView.jsx';
 import FitText from './FitText.jsx';
 import useStackPrice from './useStackPrice.js';
 import AiNote from './AiNote.jsx';
@@ -340,11 +341,24 @@ function ReceiptReview({ data, onClose, onSaved }) {
 }
 
 function ReceiptDetail({ receipt, onClose, onDelete }) {
-  const { backend, ctx, purchases } = useApp();
+  const { backend, ctx, purchases, expenseTrips = [], expenses = [] } = useApp();
   const [img, setImg] = useState(null);
   const [zoom, setZoom] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [folderId, setFolderId] = useState('');
+  const [adding, setAdding] = useState(null);
   const lines = purchases.filter((p) => p.receiptId === receipt.id);
+  // A copy of this receipt can go into one of your expense folders (a trip, or any event such as
+  // Christmas 2026). The receipt itself stays here, so the household's purchase history keeps it.
+  const folders = expenseTrips.filter((t) => !tripIsArchived(t)).sort((a, b) => (b.startDate || 0) - (a.startDate || 0));
+  const filed = expenses.filter((e) => e.receiptId === receipt.id).map((e) => expenseTrips.find((t) => t.id === e.tripId)?.name).filter(Boolean);
+  const folder = folders.find((t) => t.id === folderId);
+  function addToFolder() {
+    if (!folder) return;
+    const names = lines.map((p) => p.name).filter(Boolean);
+    setAdding({ tripId: folder.id, paidWith: 'personal', source: 'receipt', category: 'other', merchant: receipt.store || '', date: receipt.date || Date.now(),
+      amount: receipt.total ?? '', summary: names.slice(0, 6).join(', ').slice(0, 200), receiptId: receipt.id, newImages: img ? [img] : [] });
+  }
   useEffect(() => {
     if (receipt.hasImage) backend.getDocData(ctx.accountId, 'receiptImages', receipt.id).then((d) => setImg(d?.dataUrl || null));
   }, [receipt.id]);
@@ -372,6 +386,21 @@ function ReceiptDetail({ receipt, onClose, onDelete }) {
         </div>,
         document.body,
       )}
+      <div className="stack" style={{ marginTop: 14 }}>
+        <div className="small"><strong>Add to an expense folder</strong></div>
+        {filed.length > 0 && <p className="small muted">Already in {filed.join(', ')}.</p>}
+        {folders.length ? (
+          <>
+            <select className="input" value={folderId} onChange={(e) => setFolderId(e.target.value)} aria-label="Expense folder">
+              <option value="">Choose a folder</option>
+              {folders.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+            <button type="button" className="btn block" disabled={!folder} onClick={addToFolder}>Add to folder</button>
+            <p className="tiny muted">The receipt stays in Receipts too. Only you can see your expense folders.</p>
+          </>
+        ) : <p className="tiny muted">Make a folder in Expense Report first, such as Christmas 2026. Then come back here.</p>}
+      </div>
+      {adding && folder && <ExpenseSheet initial={adding} trip={folder} all={expenses.filter((e) => e.tripId === folder.id)} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); setFolderId(''); }} />}
       <button type="button" className="btn danger block" style={{ marginTop: 14 }} onClick={() => (confirm ? onDelete() : setConfirm(true))}>{confirm ? 'Tap again to delete the receipt' : 'Delete receipt'}</button>
     </Sheet>
   );
