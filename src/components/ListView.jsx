@@ -6,7 +6,9 @@ import SwipeRow from './SwipeRow.jsx';
 import ItemRow from './ItemRow.jsx';
 import ItemSheet from './ItemSheet.jsx';
 import TripsView from './TripsView.jsx';
-import { isOnList, isRecentlyBought, takeBackOps, markBought, snoozeUntil, takeOffList, putOnList, estimate, deleteShoppingTrip } from '../data/actions.js';
+import { ReceiptDetail } from './ReceiptsView.jsx';
+import FitText from './FitText.jsx';
+import { isOnList, isRecentlyBought, takeBackOps, markBought, snoozeUntil, takeOffList, putOnList, estimate, deleteShoppingTrip, deleteReceipt } from '../data/actions.js';
 import Sheet from './Sheet.jsx';
 import SnoozePicker from './SnoozePicker.jsx';
 import HeadsUpSheet from './HeadsUpSheet.jsx';
@@ -14,7 +16,7 @@ import { lastPurchaseMap, lastBuy } from '../lib/history.js';
 import { describePrediction, DAY } from '../lib/predict.js';
 import { can, DEMO_MODE } from '../lib/config.js';
 import { classifyNames } from '../lib/classify.js';
-import { fmtMoney } from '../lib/format.js';
+import { fmtMoney, fmtDate } from '../lib/format.js';
 import { saveErrorMessage } from '../lib/errors.js';
 import { TrashIcon, MoreIcon, SendIcon } from './Icons.jsx';
 import { usePick, PickHeader, PickBar, ConfirmDelete, plural } from './Pick.jsx';
@@ -29,7 +31,7 @@ const LOW_LIMIT = 6; // chips shown before "Show all"
 const SORT_PASS = 3; // 2: Electronics became its own type, and Other became a last resort. 3: frozen items move to Frozen
 
 export default function ListView({ integratedStores = true }) {
-  const { ctx, items, purchases, predictions, role, account, showToast, backend } = useApp();
+  const { ctx, items, purchases, receipts = [], predictions, role, account, showToast, backend } = useApp();
   const [headsUp, setHeadsUp] = useState(false);
   const [groupBy, setGroupBy] = useState(() => localStorage.getItem(GROUP_KEY) || 'category');
   const [sortOrder, setSortOrder] = useState(() => localStorage.getItem('sla-list-sort') || 'newest');
@@ -353,6 +355,7 @@ export default function ListView({ integratedStores = true }) {
         <button className="btn" type="button" onClick={() => setNewTrip(false)}>Cancel</button>
       </form>}
       <QuickAdd key={`${account?.id}:${tripKey(shoppingTrip)}`} onJump={jumpTo} shoppingTrip={shoppingTrip} />
+      {shoppingTrip && <TripReceipts name={shoppingTrip} receipts={receipts} purchases={purchases} ctx={ctx} showToast={showToast} />}
 
       {hasListMenu && (
         <div className="section-h list-head" style={{ marginTop: 14 }}>
@@ -598,5 +601,34 @@ export default function ListView({ integratedStores = true }) {
       )}
       {openItem && <ItemSheet item={openItem} onClose={() => setOpenId(null)} />}
     </>
+  );
+}
+
+// Receipts that count toward this trip list (such as Christmas 2026): what has been spent on it so
+// far, with each receipt one tap away for its photo.
+function TripReceipts({ name, receipts, purchases, ctx, showToast }) {
+  const [viewing, setViewing] = useState(null);
+  const mine = receipts.filter((r) => tripKey(r.shoppingTrip) === tripKey(name)).sort((a, b) => (b.date || 0) - (a.date || 0));
+  if (!mine.length) return null;
+  const total = mine.reduce((sum, r) => sum + (Number(r.total) || 0), 0);
+  const bought = (id) => purchases.filter((p) => p.receiptId === id).map((p) => p.name).filter(Boolean).join(', ');
+  return (
+    <details className="card trip-receipts" style={{ marginTop: 12 }}>
+      <summary className="section-h" style={{ cursor: 'pointer' }}>
+        <span className="grow" style={{ minWidth: 0 }}><strong>Spent</strong> <span className="small muted">· {mine.length} receipt{mine.length === 1 ? '' : 's'}</span></span>
+        <strong>{fmtMoney(total)}</strong>
+      </summary>
+      {mine.map((r) => (
+        <button key={r.id} type="button" className="item" style={{ width: '100%', textAlign: 'left', background: 'none', border: 0, font: 'inherit', color: 'inherit' }} onClick={() => setViewing(r)}>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <FitText className="name">{r.store || 'Receipt'}</FitText>
+            <div className="meta-line small muted">{fmtDate(r.date, { withYear: true })}{r.hasImage ? ' · photo' : ''}</div>
+            {bought(r.id) && <div className="small" style={{ overflowWrap: 'break-word' }}>Bought: {bought(r.id)}</div>}
+          </div>
+          <div className="price">{fmtMoney(r.total)}</div>
+        </button>
+      ))}
+      {viewing && <ReceiptDetail receipt={viewing} onClose={() => setViewing(null)} onDelete={async () => { await deleteReceipt(ctx, viewing, purchases); setViewing(null); showToast('Receipt deleted.'); }} />}
+    </details>
   );
 }
