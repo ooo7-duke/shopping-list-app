@@ -613,11 +613,11 @@ function TripReceipts({ name, receipts, purchases, ctx, showToast }) {
   const total = mine.reduce((sum, r) => sum + (Number(r.total) || 0), 0);
   // One row per receipt: the store and what it cost. Tapping a row opens the itemized receipt.
   return (
-    <details className="card trip-receipts" style={{ marginTop: 12 }}>
-      <summary className="section-h" style={{ cursor: 'pointer' }}>
+    <section className="card trip-receipts" style={{ marginTop: 12 }} aria-label="Spent on this list">
+      <div className="section-h">
         <span className="grow" style={{ minWidth: 0 }}><strong>Spent</strong> <span className="small muted">· {mine.length} receipt{mine.length === 1 ? '' : 's'}</span></span>
         <strong>{fmtMoney(total)}</strong>
-      </summary>
+      </div>
       {mine.map((r) => (
         <button key={r.id} type="button" className="item trip-receipt-row" onClick={() => setViewing(r)} aria-label={`${r.store || 'Receipt'}, ${fmtMoney(r.total)}. See the items`}>
           <div className="grow" style={{ minWidth: 0 }}>
@@ -629,6 +629,6 @@ function TripReceipts({ name, receipts, purchases, ctx, showToast }) {
         </button>
       ))}
       {viewing && <ReceiptDetail receipt={viewing} onClose={() => setViewing(null)} onDelete={async () => { await deleteReceipt(ctx, viewing, purchases); setViewing(null); showToast('Receipt deleted.'); }} />}
-    </details>
+    </section>
   );
 }
