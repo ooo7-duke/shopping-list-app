@@ -1,4 +1,5 @@
 import { tripKey, tripName } from '../lib/shoppingLists.js';
+import { bestMatch } from '../lib/match.js';
 // Domain actions shared by every screen. Each takes a context
 // { backend, accountId, user, role, items, account } so screens stay thin.
 import { normalizeName } from '../lib/parse.js';
@@ -368,6 +369,32 @@ function removeReceiptLine(purchase) {
     return { type: 'set', coll: 'purchases', id: purchase.id, data: purchase.checkBeforeReceipt };
   }
   return { type: 'remove', coll: 'purchases', id: purchase.id };
+}
+
+// Puts a saved receipt on one shopping list (a trip list such as "Christmas 2026"), or takes it
+// off with an empty name. A receipt belongs to one list at a time. Things on that list still to
+// buy that the receipt's lines clearly match are checked off as bought. Returns how many.
+export async function assignReceiptToList(ctx, receipt, listName, purchases = []) {
+  const { backend, accountId, items } = ctx;
+  const name = listName ? tripName(listName, items) : '';
+  const ops = [{ type: 'update', coll: 'receipts', id: receipt.id, data: { shoppingTrip: name || null } }];
+  let checked = 0;
+  if (name) {
+    const open = items.filter((it) => tripKey(it.shoppingTrip) === tripKey(name) && isOnList(it));
+    const used = new Set();
+    for (const p of purchases.filter((x) => x.receiptId === receipt.id)) {
+      const left = open.filter((it) => !used.has(it.id));
+      const direct = left.find((it) => it.id === p.itemId);
+      const m = direct ? { item: direct, score: 1 } : bestMatch({ name: p.name, rawText: p.rawText }, left);
+      if (!m.item || m.score < 0.85) continue;
+      used.add(m.item.id);
+      checked++;
+      ops.push({ type: 'update', coll: 'items', id: m.item.id, data: clean({ status: 'stocked', batchId: null, snoozeUntil: null, removedAt: null, ...priorityPatch(''),
+        lastPurchasedAt: p.purchasedAt || receipt.date, lastStore: p.store || receipt.store || undefined, lastPrice: p.unitPrice ?? undefined }) });
+    }
+  }
+  await backend.commit(accountId, ops);
+  return checked;
 }
 
 export async function deleteReceipt(ctx, receipt, purchases) {

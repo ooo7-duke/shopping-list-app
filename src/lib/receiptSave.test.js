@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deleteReceipt, receiptCheckCandidates, saveReceipt } from '../data/actions.js';
+import { deleteReceipt, receiptCheckCandidates, saveReceipt, assignReceiptToList } from '../data/actions.js';
 
 const day = new Date(2026, 10, 30, 12).getTime();
 const yesterday = new Date(2026, 10, 29, 12).getTime();
@@ -65,5 +65,36 @@ describe('saving a shopping receipt', () => {
     const linkedLine = { ...line, purchaseId: check.id };
     await expect(saveReceipt(ctx, { date: day }, [linkedLine, linkedLine], [check])).rejects.toThrow('purchase match changed');
     expect(purchaseWrites()).toHaveLength(0);
+  });
+});
+
+describe('putting a receipt on a trip list', () => {
+  const xmas = 'Christmas 2026';
+  const items = [
+    { id: 'throw', name: 'Plush throw blanket', status: 'needed', shoppingTrip: xmas },
+    { id: 'lights', name: 'String lights', status: 'needed', shoppingTrip: xmas },
+    { id: 'milk', name: 'Milk', status: 'needed' },
+  ];
+  const purchases = [
+    { id: 'p1', receiptId: 'r1', itemId: 'new1', name: 'Plush throw blanket', unitPrice: 19.99, purchasedAt: day, store: 'Burlington' },
+    { id: 'p2', receiptId: 'r1', itemId: 'new2', name: 'Kids gloves', unitPrice: 6.99, purchasedAt: day, store: 'Burlington' },
+    { id: 'p3', receiptId: 'r2', itemId: 'milk', name: 'Milk', unitPrice: 3.59, purchasedAt: day },
+  ];
+  function run(name) {
+    let writes = [];
+    const ctx = { backend: { commit: async (_, ops) => { writes = ops; } }, accountId: 'home', items };
+    return assignReceiptToList(ctx, { id: 'r1', date: day, store: 'Burlington' }, name, purchases).then((n) => ({ n, writes }));
+  }
+  it('saves the list on the receipt and checks off what the receipt bought from that list', async () => {
+    const { n, writes } = await run('christmas 2026');
+    expect(writes[0]).toMatchObject({ coll: 'receipts', id: 'r1', data: { shoppingTrip: xmas } });
+    expect(n).toBe(1);
+    expect(writes.filter((w) => w.coll === 'items').map((w) => w.id)).toEqual(['throw']);
+    expect(writes[1].data).toMatchObject({ status: 'stocked', lastPrice: 19.99, lastStore: 'Burlington' });
+  });
+  it('takes the receipt off a list without changing any item', async () => {
+    const { n, writes } = await run('');
+    expect(n).toBe(0);
+    expect(writes).toEqual([{ type: 'update', coll: 'receipts', id: 'r1', data: { shoppingTrip: null } }]);
   });
 });
