@@ -737,7 +737,7 @@ function PerDiem({ trip, days }) {
 }
 
 // The check-and-save form. Everything the AI read is only a suggestion until Save.
-export function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
+function ExpenseSheet({ initial, trip, all, onClose, onSaved }) {
   const { ctx, showToast, expenses: allExpenses, expenseTrips } = useApp();
   const [f, setF] = useState(() => ({ currency: 'USD', paidWith: 'personal', nights: [], ...initial, newImages: undefined, _trip: undefined, isReceipt: undefined }));
   const [newImages, setNewImages] = useState(initial.newImages || []);
