@@ -150,6 +150,8 @@ label.field > span { display: block; font-size: 0.85rem; color: var(--muted); ma
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 12px; }
 /* Grid cells may shrink below their content, so a wide table or picture can't spill into the next cell. */
 .grid2 > * { min-width: 0; }
+/* The list and sort pickers stack on phones so "Date added (newest first)" is never cut off. */
+.list-pickers { grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr)); }
 
 /* ---------- quick add ---------- */
 .quickadd { position: sticky; top: var(--top-h, 64px); z-index: 15; background: var(--cream); padding: 4px 0 10px; margin: -4px 0 4px; }

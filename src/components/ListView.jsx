@@ -313,7 +313,7 @@ export default function ListView({ integratedStores = true }) {
 
   return (
     <>
-      <div className="grid2">
+      <div className="grid2 list-pickers">
         <label className="field"><span>Shopping list</span>
           <select className="input" value={shoppingTrip ? `trip:${tripKey(shoppingTrip)}` : ''} disabled={listPick.on}
             onChange={(e) => e.target.value === '+new' ? (setNewTrip(true), setTripInput('')) : selectTrip(tripOptions.find((name) => e.target.value === `trip:${tripKey(name)}`) || '')}>
