@@ -73,17 +73,25 @@ export async function compressImage(file, { maxSide = 2000, maxChars = 880_000 }
   }
 }
 
+const NAME_RULES = `Naming rules for printed receipt lines:
+- Lead the name with what the product is (deodorant, toothpaste, candy, hat). Never name a product by its flavor, scent, color or size alone.
+- On department store and pharmacy receipts the text before a colon is usually the product and the text after it is the scent, flavor, color or variant, often squeezed together. Example: "2.6OZ DEO SOLID:SEASLTCEDR3:Q" -> "Deodorant stick, sea salt cedar"; "5.9OZ SEA SALT PCH BAG:CARAME" -> "Sea salt caramel candy, pouch bag"; "4OZ DEO SPRAY:SPICED LATAO" -> "Deodorant spray, spiced latao".
+- Expand short forms: DEO deodorant, ED or EDP eau de parfum, EDT eau de toilette, PK pack, CT count, OZ ounce, COND conditioner, TPH or TPHB toothbrush holder, LOOF loofah, PF puffer, CZY cozy, PLFTM platform, ANKLSTP ankle strap, BTTM bottom, CZHD chest zip hood.
+- Leave out trailing codes like ":Q", ":QTY", "ONES" or a run of I characters; they are not part of the name.
+- A product often prints on two rows (an item code with the description, then a tag number with quantity and price); that is one product. Two identical products bought separately are two lines.`;
+
 const PROMPT = (known) => `You read store receipts for a shopping list app.
 Return every purchased product line. Skip subtotal, tax, total, payment, change, coupons summary and loyalty lines; fold a coupon or discount into the line it applies to.
 For each line give:
 - rawText: the line as printed
-- name: a plain-English product name a shopper would write on a list (expand abbreviations: "GV 2% MLK GAL" -> "2% milk")
+- name: a plain-English product name a shopper would write on a list (expand abbreviations: "GV 2% MLK GAL" -> "2% milk"), following the naming rules below
 - quantity: units bought (default 1; for weighed items use 1)
 - unitPrice: price per unit after discounts
 - lineTotal: amount charged for the line
 - category: best fit from this list, or "Other": Produce, Dairy & eggs, Meat & seafood, Bakery, Pantry, Frozen, Beverages, Snacks, Household, Cleaning, Paper goods, Personal care, Health, Baby, Pets, Office & stationery, Printing, Kitchen & breakroom, Tech & electronics, Other
 - matchName: if the product is clearly the same thing as one of the KNOWN ITEMS below, copy that known name exactly; otherwise an empty string
 Also return store (store name), date (YYYY-MM-DD), tax and total.
+${NAME_RULES}
 KNOWN ITEMS: ${known.slice(0, 250).join(' | ') || '(none yet)'}`;
 
 export async function extractReceipt(dataUrl, knownNames, app) {
@@ -128,6 +136,7 @@ For each product give:
 - category: exactly one of: ${cats.join(', ')}
 - matchName: if the product is clearly the same thing as one of the KNOWN ITEMS below, copy that known name exactly; otherwise an empty string
 Also return store (the store or website the order was placed with, not the person who forwarded it), orderId (the order or receipt number, or empty), date of purchase (YYYY-MM-DD), tax and total.
+For a photo or PDF of a paper receipt: ${NAME_RULES}
 KNOWN ITEMS: ${known.slice(0, 250).join(' | ') || '(none yet)'}`;
 
 export async function extractReceiptText({ subject = '', text = '', pdfs = [], id = '' }, knownNames, app, cats = HOUSEHOLD_CATEGORIES) {
