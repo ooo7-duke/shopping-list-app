@@ -355,8 +355,10 @@ export function ReceiptDetail({ receipt, onClose, onDelete }) {
   async function pickList(name) {
     setAssigning(true);
     try {
-      const n = await assignReceiptToList(ctx, live, name, purchases);
-      showToast(name ? `Counts toward ${name}.${n ? ` Checked off ${n} item${n === 1 ? '' : 's'}.` : ''}` : 'Taken off the shopping list.');
+      const { checked: n, undo } = await assignReceiptToList(ctx, live, name, purchases);
+      // Close the receipt once it is on a list; the toast says what happened and offers Undo.
+      onClose();
+      showToast(name ? `Added to ${name}.${n ? ` Checked off ${n} item${n === 1 ? '' : 's'}.` : ''}` : 'Taken off the shopping list.', undo);
     } catch (e) { console.error(e); showToast("Couldn't change the shopping list. Try again."); } finally { setAssigning(false); }
   }
   const fileName = `${(receipt.store || 'receipt').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 40) || 'receipt'}-${toInputDate(receipt.date || Date.now())}.${/^data:image\/png/.test(img || '') ? 'png' : /^data:image\/svg/.test(img || '') ? 'svg' : 'jpg'}`;

@@ -83,7 +83,7 @@ describe('putting a receipt on a trip list', () => {
   function run(name) {
     let writes = [];
     const ctx = { backend: { commit: async (_, ops) => { writes = ops; } }, accountId: 'home', items };
-    return assignReceiptToList(ctx, { id: 'r1', date: day, store: 'Burlington' }, name, purchases).then((n) => ({ n, writes }));
+    return assignReceiptToList(ctx, { id: 'r1', date: day, store: 'Burlington' }, name, purchases).then(({ checked: n, undo }) => ({ n, writes, undo, last: () => writes }));
   }
   it('saves the list on the receipt and checks off what the receipt bought from that list', async () => {
     const { n, writes } = await run('christmas 2026');
@@ -91,6 +91,13 @@ describe('putting a receipt on a trip list', () => {
     expect(n).toBe(1);
     expect(writes.filter((w) => w.coll === 'items').map((w) => w.id)).toEqual(['throw']);
     expect(writes[1].data).toMatchObject({ status: 'stocked', lastPrice: 19.99, lastStore: 'Burlington' });
+  });
+  it('Undo puts the receipt back on its old list and the checked-off item back on the list', async () => {
+    const { undo, last } = await run('christmas 2026');
+    await undo();
+    const back = last();
+    expect(back[0]).toMatchObject({ coll: 'receipts', id: 'r1', data: { shoppingTrip: null } });
+    expect(back[1]).toMatchObject({ coll: 'items', id: 'throw', data: { status: 'needed' } });
   });
   it('takes the receipt off a list without changing any item', async () => {
     const { n, writes } = await run('');
