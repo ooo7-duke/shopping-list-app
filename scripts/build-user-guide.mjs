@@ -127,7 +127,7 @@ try{
   function text(x,y,value,size=14,bold=false,color=ink){doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.setTextColor(color);doc.text(value,x,y);}
   function para(x,y,value,width,size=14,leading=18,color=ink){doc.setFont('helvetica','normal');doc.setFontSize(size);for(const row of doc.splitTextToSize(value,width)){text(x,y,row,size,false,color);y+=leading;}return y;}
   function number(x,y,n){doc.setFillColor(accent);doc.circle(x,y,10,'F');doc.setTextColor('#FFFFFF');doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(String(n),x,y+4,{align:'center'});}
-  const appUrl='https://loye10-shopping-list.netlify.app';
+  const appUrl='https://shopping.loye10ventures.com';
   const total=pages.length+extra.length;
   function header(i,title,sub){if(i)doc.addPage();doc.setFillColor(teal);doc.rect(0,0,612,9,'F');text(38,37,'SHOPPING LIST  /  USER GUIDE',11,true,teal);text(38,74,title,24,true);para(38,100,sub,536,13,17,muted);doc.setDrawColor(line);doc.line(38,130,574,130);text(38,765,'Loye 10 Ventures  |  User and installation guide',10,false,muted);doc.setFontSize(10);doc.setTextColor(muted);doc.text((i+1)+' / '+total,574,765,{align:'right'});}
   function screenshot(pic,x,y,w){const scale=w/412,h=850*scale;doc.addImage(new Uint8Array(pic.bytes),'PNG',x,y,w,h,undefined,'FAST');doc.setDrawColor('#B74424');doc.setLineWidth(1.7);for(const r of pic.boxes){doc.setDrawColor(accent);doc.setLineWidth(1.7);doc.roundedRect(x+r.x*scale,y+r.y*scale,Math.max(8,r.width*scale),Math.max(8,r.height*scale),3,3,'S');number(Math.max(x+11,x+r.x*scale),Math.max(y+11,y+r.y*scale),r.n);}doc.setDrawColor(line);doc.setLineWidth(.8);doc.rect(x,y,w,h,'S');return y+h;}

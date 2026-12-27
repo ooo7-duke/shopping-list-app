@@ -15,6 +15,17 @@ export const GEMINI_MODEL = env.VITE_GEMINI_MODEL || 'gemini-3.8-flash';
 export const GEMINI_FALLBACK_MODEL = env.VITE_GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
 export const APP_NAME = env.VITE_APP_NAME || 'Shopping List';
 
+// The app's public address. Links the app sends to people (Share the app, invitations, the
+// list sent by text) use it, so they keep working whichever address the sender opened.
+export const APP_URL = 'https://shopping.loye10ventures.com';
+export const OLD_HOST = 'loye10-shopping-list.netlify.app';
+// The preview and local copies share their own address so test links stay on the test copy.
+export const shareLink = () => {
+  if (typeof location === 'undefined') return APP_URL;
+  const h = location.hostname;
+  return h === OLD_HOST || h === new URL(APP_URL).hostname ? APP_URL : location.origin;
+};
+
 // With no Firebase keys (or ?demo in the URL) the app runs on this device only,
 // with sample data. That lets the preview branch be reviewed before Firebase exists.
 export const DEMO_MODE =
