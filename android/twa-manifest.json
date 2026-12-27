@@ -1,6 +1,6 @@
 {
   "packageId": "com.loye10ventures.shoppinglist",
-  "host": "loye10-shopping-list.netlify.app",
+  "host": "shopping.loye10ventures.com",
   "name": "Shopping List",
   "launcherName": "Shopping",
   "display": "standalone",
@@ -12,8 +12,8 @@
   "backgroundColor": "#FDF1C9",
   "enableNotifications": false,
   "startUrl": "/",
-  "iconUrl": "https://loye10-shopping-list.netlify.app/icon-512.png",
-  "maskableIconUrl": "https://loye10-shopping-list.netlify.app/icon-512.png",
+  "iconUrl": "https://shopping.loye10ventures.com/icon-512.png",
+  "maskableIconUrl": "https://shopping.loye10ventures.com/icon-512.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "./upload-key.keystore",
@@ -23,12 +23,12 @@
   "appVersion": "1.0.0",
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://loye10-shopping-list.netlify.app/manifest.webmanifest",
+  "webManifestUrl": "https://shopping.loye10ventures.com/manifest.webmanifest",
   "fallbackType": "customtabs",
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
-  "fullScopeUrl": "https://loye10-shopping-list.netlify.app/",
+  "fullScopeUrl": "https://shopping.loye10ventures.com/",
   "minSdkVersion": 21,
   "orientation": "default",
   "fingerprints": []

@@ -24,7 +24,7 @@
 
 const HOUSEHOLD = '';
 
-const APP_URL = 'https://loye10-shopping-list.netlify.app/.netlify/functions/receipts-inbox';
+const APP_URL = 'https://shopping.loye10ventures.com/.netlify/functions/receipts-inbox';
 const LABEL = 'sent-to-app';
 const NOT_SENT = 'not-sent';
 const MAX_TEXT = 60000;

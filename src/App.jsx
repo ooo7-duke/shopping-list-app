@@ -1,3 +1,4 @@
+import MovedBanner from './components/MovedBanner.jsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppProvider, useApp } from './AppContext.jsx';
 import ListView from './components/ListView.jsx';
@@ -156,6 +157,7 @@ function Shell() {
       </nav>
 
       <main className={current === 'insights' || current === 'trips' ? 'wide' : ''}>
+        <MovedBanner />
         <InviteBanner />
         {current === 'list' ? <ListView integratedStores={!classicShopping} /> : current === 'meals' ? <MealPlanView key={account.id} mealType={mealType} mealDay={mealDay}
           onChooseType={(type) => go(type === 'lunch' ? 'meals/lunch' : 'meals')}
