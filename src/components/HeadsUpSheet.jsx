@@ -5,7 +5,7 @@ import {
   headsUpText, whatsAppUrl, smsUrl, phoneDigits, fmtPhone,
   loadSendPrefs, saveSendPrefs, MAX_PEOPLE,
 } from '../lib/headsUp.js';
-import { APP_NAME } from '../lib/config.js';
+import { APP_NAME, shareLink } from '../lib/config.js';
 import { priorityRank } from '../lib/priority.js';
 
 const ONCE = 'once';
@@ -25,7 +25,7 @@ export default function HeadsUpSheet({ items, onClose, showToast }) {
   const [formErr, setFormErr] = useState('');
 
   const chosen = sorted.filter((i) => picked.has(i.id));
-  const text = chosen.length ? headsUpText(chosen, location.origin) : '';
+  const text = chosen.length ? headsUpText(chosen, shareLink()) : '';
   const allOn = picked.size === items.length;
   const person = to === ONCE ? once : prefs.people.find((p) => p.id === to) || null;
   const phone = person?.phone || '';

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
-import { ROLES, can, DEMO_MODE, APP_NAME } from '../lib/config.js';
+import { ROLES, can, DEMO_MODE, APP_NAME, APP_URL, shareLink } from '../lib/config.js';
 import { initials } from '../lib/format.js';
 import { HOUSEHOLD_CATEGORIES, ORG_CATEGORIES } from '../lib/categories.js';
 import { FeedbackSheet, InboxSheet } from './FeedbackSheet.jsx';
@@ -42,7 +42,7 @@ export default function AccountSheet({ onClose }) {
     }
     setEmail('');
     setInviting(false);
-    const link = location.origin;
+    const link = shareLink();
     const msg = withGuide(`I added you to "${account.name}" on our shopping list. Open ${link} and sign in with Google as ${em}.`, link);
     await sendGuideMessage(msg, true);
   }
@@ -55,7 +55,7 @@ export default function AccountSheet({ onClose }) {
   }
 
   // Recommending the app does not grant access to any private list.
-  function shareApp() { return sendGuideMessage(shareMessage(location.origin)); }
+  function shareApp() { return sendGuideMessage(shareMessage(shareLink())); }
 
   const members = Object.entries(account?.members || {});
   const lookahead = account?.settings?.lookaheadDays ?? 10;
@@ -281,7 +281,7 @@ function DeleteAccount({ onClose }) {
       onClose();
       showToast('Your account and data are deleted.');
     } catch (e) {
-      setErr(`Couldn't finish: ${e?.message || e}. Nothing more was deleted. Try again, or use the request form at loye10-shopping-list.netlify.app/delete-account/.`);
+      setErr(`Couldn't finish: ${e?.message || e}. Nothing more was deleted. Try again, or use the request form at ${APP_URL.replace('https://', '')}/delete-account/.`);
       setBusy(false);
     }
   }
