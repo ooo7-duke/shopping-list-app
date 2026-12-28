@@ -287,7 +287,7 @@ f.addEventListener('load', () => {
   cw.addEventListener('unhandledrejection', (e) => keep('rejection')(e.reason));
 });
 f.addEventListener('load', () => { if (big && !live) { const s = f.contentDocument.createElement('style'); s.textContent = 'html{font-size:22px !important}'; f.contentDocument.head.appendChild(s); } });
-f.src = `${live ? 'https://loye10-shopping-list.netlify.app' : ''}/?demo${q.get('start') ? '&start=' + encodeURIComponent(q.get('start')) : ''}#/${hash}`;
+f.src = `${live ? 'https://loye10-shopping-list.netlify.app' : ''}/?demo${q.get('start') ? '&start=' + encodeURIComponent(q.get('start')) : ''}${q.has('moved') ? '&moved' : ''}#/${hash}`;
 // Sweep: open each screen and sheet that has text boxes or pickers, check it, close it.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function sweep() {
