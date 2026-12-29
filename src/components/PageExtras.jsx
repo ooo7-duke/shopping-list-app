@@ -74,7 +74,7 @@ export function BackToTop() {
   );
 }
 
-// Five color looks at the very bottom of every page, well below the page's own content. The pick is saved for this person only.
+// Color looks at the very bottom of every page, well below the page's own content. The pick is saved for this person only.
 export function LookPicker() {
   const { look, setLook, showToast } = useApp();
   return (
@@ -83,9 +83,9 @@ export function LookPicker() {
       <div className="looks" role="radiogroup" aria-labelledby="look-h">
         {LOOKS.map((l) => (
           <button key={l.id} type="button" role="radio" aria-checked={look === l.id} className="look" onClick={() => { setLook(l.id); showToast(`Look changed to ${l.name}`); }}
-            style={{ background: l.vars.cream, borderColor: look === l.id ? l.vars.bb : l.vars.line, color: l.vars['bb-ink'] }}>
+            style={{ background: l.vars.cream, borderColor: look === l.id ? l.vars.bb : l.vars.muted, color: l.vars['bb-ink'] }}>
             <span className="look-dots" aria-hidden="true">
-              <i style={{ background: l.vars.bb }} /><i style={{ background: l.vars.gold }} /><i style={{ background: l.vars.card, borderColor: l.vars.line }} />
+              <i style={{ background: l.vars.bb }} /><i style={{ background: l.vars.gold }} /><i style={{ background: l.vars.card, borderColor: l.vars.muted }} />
             </span>
             <span className="look-name">{l.name}</span>
             {look === l.id && <span className="look-on" style={{ color: l.vars.bb }}>In use</span>}
