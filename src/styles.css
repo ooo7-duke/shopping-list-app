@@ -1,16 +1,16 @@
 :root {
-  --bb: #243b8f;        /* Blueberry: headings, accents, primary fill */
-  --bb-ink: #1c2c6b;    /* body text, a shade darker than Blueberry for long reading */
-  --bb-soft: #e4e9f8;
-  --muted: #4d5c96;     /* secondary text, 5.7:1 on cream */
-  --cream: #fdf1c9;     /* page */
-  --card: #fffbee;      /* cards and rows */
-  --line: #e9d898;
-  --gold: #ffc20d;      /* fills only; never as text on light backgrounds */
-  --gold-ink: #8a6500;  /* gold when it must be text, 5.3:1 */
-  --gold-soft: #fff3c4;
-  --on-gold: #1c2c6b;   /* text on a gold fill */
-  --line-soft: #f1e5b5; /* faint dividers inside cards */
+  --bb: #a34a2e;        /* Terracotta: headings, accents, primary fill */
+  --bb-ink: #51271f;    /* dark ink for long reading */
+  --bb-soft: #f6ded0;
+  --muted: #765047;     /* accessible secondary text */
+  --cream: #fff3e6;     /* page */
+  --card: #fffbf6;      /* cards and rows */
+  --line: #dec5b1;
+  --gold: #732d3d;      /* fills only; never as text on light backgrounds */
+  --gold-ink: #732d3d;  /* burgundy when used as text */
+  --gold-soft: #f7e2e6;
+  --on-gold: #ffffff;   /* text on a gold fill */
+  --line-soft: #f0dfd1; /* faint dividers inside cards */
   --danger: #a3221b;
   --radius: 12px;
   --tap: 44px;

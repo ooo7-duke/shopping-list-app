@@ -7,8 +7,8 @@ export const LOOKS = [
     vars: { bb: '#243b8f', 'bb-ink': '#1c2c6b', 'bb-soft': '#e4e9f8', muted: '#4d5c96', cream: '#fdf1c9', card: '#fffbee', line: '#e9d898', 'line-soft': '#f1e5b5', gold: '#ffc20d', 'on-gold': '#1c2c6b', 'gold-ink': '#8a6500', 'gold-soft': '#fff3c4' },
   },
   {
-    id: 'forest', name: 'Forest and Oat Milk',
-    vars: { bb: '#1d4a35', 'bb-ink': '#173a2a', 'bb-soft': '#dfe9e2', muted: '#4a6255', cream: '#eee5d4', card: '#faf6ee', line: '#d6c8ad', 'line-soft': '#e7dcc8', gold: '#c2220c', 'on-gold': '#ffffff', 'gold-ink': '#a3220e', 'gold-soft': '#f8e1da' },
+    id: 'forest', name: 'Terracotta and Ivory',
+    vars: { 'bb': '#a34a2e', 'bb-ink': '#51271f', 'bb-soft': '#f6ded0', 'muted': '#765047', 'cream': '#fff3e6', 'card': '#fffbf6', 'line': '#dec5b1', 'line-soft': '#f0dfd1', 'gold': '#732d3d', 'on-gold': '#ffffff', 'gold-ink': '#732d3d', 'gold-soft': '#f7e2e6' },
   },
   {
     id: 'clay', name: 'Clay and Butter',
@@ -24,8 +24,8 @@ export const LOOKS = [
   },
 ];
 
-export const DEFAULT_LOOK = 'blueberry';
-export const lookById = (id) => LOOKS.find((l) => l.id === id) || LOOKS[0];
+export const DEFAULT_LOOK = 'forest';
+export const lookById = (id) => LOOKS.find((l) => l.id === id) || LOOKS.find((l) => l.id === DEFAULT_LOOK);
 
 const KEY = (uid) => `sla-look-${uid || 'anon'}`;
 export function savedLookLocal(uid) {
