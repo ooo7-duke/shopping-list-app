@@ -443,10 +443,17 @@ describe('feedback spam checks', () => {
   });
 });
 
-import { LOOKS, contrast } from './looks.js';
+import { LOOKS, contrast, DEFAULT_LOOK, lookById } from './looks.js';
 import { rememberStoreKinds } from './tripPlan.js';
 
 describe('color looks', () => {
+  it('uses Terracotta and Ivory by default and retains the saved legacy forest preference', () => {
+    expect(DEFAULT_LOOK).toBe('forest');
+    expect(lookById(null)).toEqual(lookById('forest'));
+    expect(lookById('forest').name).toBe('Terracotta and Ivory');
+    expect(lookById('forest').vars.bb).toBe('#a34a2e');
+    expect(lookById('blueberry').name).toBe('Blueberry and Cream');
+  });
   it('offers five looks whose text pairs all reach 4.5:1', () => {
     expect(LOOKS).toHaveLength(5);
     for (const l of LOOKS) {
