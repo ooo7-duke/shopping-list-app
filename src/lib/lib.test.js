@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { parseQuickAdd, parseEntry } from './parse.js';
 import { predictItem, DAY } from './predict.js';
 import { bestMatch, expandLine } from './match.js';
@@ -443,7 +443,7 @@ describe('feedback spam checks', () => {
   });
 });
 
-import { LOOKS, contrast, DEFAULT_LOOK, lookById } from './looks.js';
+import { LOOKS, contrast, DEFAULT_LOOK, lookById, savedLookLocal, rememberLookLocal } from './looks.js';
 import { rememberStoreKinds } from './tripPlan.js';
 
 describe('color looks', () => {
@@ -454,12 +454,41 @@ describe('color looks', () => {
     expect(lookById('forest').vars.bb).toBe('#a34a2e');
     expect(lookById('blueberry').name).toBe('Blueberry and Cream');
   });
-  it('offers five looks whose text pairs all reach 4.5:1', () => {
-    expect(LOOKS).toHaveLength(5);
+  it('replaces only Raspberry and Violet with Coral, Ocean and Saffron', () => {
+    expect(LOOKS.map(l => l.id)).toEqual(['blueberry', 'forest', 'clay', 'coral', 'ocean', 'saffron']);
+    expect(lookById('raspberry').id).toBe(DEFAULT_LOOK);
+    expect(lookById('violet').id).toBe(DEFAULT_LOOK);
+    expect(lookById('clay').name).toBe('Clay and Butter');
+  });
+  it('falls back on removed saved themes while preserving other saved settings and per-user choices', () => {
+    const values = new Map([['sla-look-alice', 'raspberry'], ['sla-look-last', 'violet'], ['sla-look-bob', 'blueberry'], ['unrelated-setting', 'keep']]);
+    vi.stubGlobal('localStorage', { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) });
+    try {
+      expect(savedLookLocal('alice')).toBe(DEFAULT_LOOK);
+      expect(savedLookLocal('last')).toBe(DEFAULT_LOOK);
+      expect(savedLookLocal('bob')).toBe('blueberry');
+      rememberLookLocal('alice', 'coral');
+      expect(savedLookLocal('alice')).toBe('coral');
+      expect(savedLookLocal('last')).toBe('coral');
+      expect(savedLookLocal('bob')).toBe('blueberry');
+      expect(values.get('unrelated-setting')).toBe('keep');
+      rememberLookLocal('alice', 'violet');
+      expect(savedLookLocal('alice')).toBe(DEFAULT_LOOK);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it('offers six looks whose text pairs all reach 4.5:1', () => {
+    expect(LOOKS).toHaveLength(6);
     for (const l of LOOKS) {
       const v = l.vars;
       const pairs = [['bb-ink', 'cream'], ['bb-ink', 'card'], ['bb', 'cream'], ['bb', 'card'], ['muted', 'cream'], ['muted', 'card'], ['on-gold', 'gold'], ['gold-ink', 'gold-soft'], ['gold-ink', 'card'], ['cream', 'bb'], ['bb', 'bb-soft'], ['bb-ink', 'bb-soft'], ['bb-ink', 'gold-soft'], ['cream', 'bb-ink']];
       for (const [a, b] of pairs) expect(contrast(v[a], v[b]), `${l.id} ${a} on ${b}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('maintains 3:1 visible selector control outlines on every palette', () => {
+    for (const l of LOOKS) {
+      const v = l.vars;
+      for (const [a,b] of [['muted','cream'], ['bb','cream'], ['muted','card']])
+        expect(contrast(v[a],v[b]), `${l.id} ${a} on ${b}`).toBeGreaterThanOrEqual(3);
     }
   });
 });

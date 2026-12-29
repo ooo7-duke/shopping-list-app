@@ -15,12 +15,16 @@ export const LOOKS = [
     vars: { bb: '#6b352a', 'bb-ink': '#4a231b', 'bb-soft': '#f4e4d8', muted: '#76503f', cream: '#fff4b8', card: '#fffbe3', line: '#ead98a', 'line-soft': '#f3e7ae', gold: '#ffb7a5', 'on-gold': '#4a231b', 'gold-ink': '#8f3b25', 'gold-soft': '#ffe7df' },
   },
   {
-    id: 'raspberry', name: 'Raspberry and Pale Sky',
-    vars: { bb: '#ad1452', 'bb-ink': '#3d1028', 'bb-soft': '#fbe3ec', muted: '#6e3a52', cream: '#e0f2fe', card: '#f6fbff', line: '#b9dcf2', 'line-soft': '#d4eaf8', gold: '#f3c3c8', 'on-gold': '#3d1028', 'gold-ink': '#9c1148', 'gold-soft': '#fde8ec' },
+    id: 'coral', name: 'Coral and Porcelain',
+    vars: { bb: '#9e4943', 'bb-ink': '#462925', 'bb-soft': '#f5dad5', muted: '#78534d', cream: '#fff1ed', card: '#fffaf6', line: '#d8aaa1', 'line-soft': '#f1d8d1', gold: '#ad5d44', 'on-gold': '#ffffff', 'gold-ink': '#884230', 'gold-soft': '#f9e2d4' },
   },
   {
-    id: 'violet', name: 'Violet and Mist',
-    vars: { bb: '#6a2ae0', 'bb-ink': '#2a1a4f', 'bb-soft': '#ece3ff', muted: '#5a5470', cream: '#f0f2f5', card: '#ffffff', line: '#d8dbe3', 'line-soft': '#e7e9ee', gold: '#c6ff24', 'on-gold': '#2a1a4f', 'gold-ink': '#4d6400', 'gold-soft': '#f1ffd0' },
+    id: 'ocean', name: 'Ocean and Pearl',
+    vars: { bb: '#205c67', 'bb-ink': '#233d43', 'bb-soft': '#dcedec', muted: '#4c686d', cream: '#eef6f5', card: '#fcfefd', line: '#a6c8c7', 'line-soft': '#d5e7e5', gold: '#a45c32', 'on-gold': '#ffffff', 'gold-ink': '#82451e', 'gold-soft': '#f7e7d7' },
+  },
+  {
+    id: 'saffron', name: 'Saffron and Parchment',
+    vars: { bb: '#805b1e', 'bb-ink': '#49391f', 'bb-soft': '#f4e5c7', muted: '#6e5d43', cream: '#f8f3e9', card: '#fffcf5', line: '#d9c4a0', 'line-soft': '#eee5d3', gold: '#9a6932', 'on-gold': '#ffffff', 'gold-ink': '#76501e', 'gold-soft': '#f8ebd4' },
   },
 ];
 
@@ -29,10 +33,16 @@ export const lookById = (id) => LOOKS.find((l) => l.id === id) || LOOKS.find((l)
 
 const KEY = (uid) => `sla-look-${uid || 'anon'}`;
 export function savedLookLocal(uid) {
-  try { return localStorage.getItem(KEY(uid)); } catch { return null; }
+  try {
+    const id = localStorage.getItem(KEY(uid));
+    return id === 'raspberry' || id === 'violet' ? DEFAULT_LOOK : id;
+  } catch { return null; }
 }
 export function rememberLookLocal(uid, id) {
-  try { localStorage.setItem(KEY(uid), id); localStorage.setItem(KEY('last'), id); } catch { /* private mode */ }
+  try {
+    const valid = lookById(id).id;
+    localStorage.setItem(KEY(uid), valid); localStorage.setItem(KEY('last'), valid);
+  } catch { /* private mode */ }
 }
 
 export function applyLook(id) {
