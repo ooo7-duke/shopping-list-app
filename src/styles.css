@@ -996,3 +996,6 @@ body:has(.item-photo-viewer[open]) { overflow: hidden; }
 .receipt-capture-review .field>span{font-size:1rem;line-height:1.35}
 
 .receipt-capture-review .rline .controls .ctl-label{font-size:1rem;line-height:1.35}
+
+/* Keep full-size receipt totals readable on the narrowest phone. */
+@media(max-width:375px){.receipt-capture-review .receipt-reconcile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.receipt-capture-review .receipt-reconcile-grid>div:last-child{grid-column:1/-1}}
