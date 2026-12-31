@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, addDoc, updateDoc, deleteDoc, getDoc, onSnapshot, query, where,
-  orderBy, limit, writeBatch, runTransaction, deleteField, arrayUnion, getDocs,
+  orderBy, limit, writeBatch, runTransaction, deleteField, arrayUnion, getDocs, getDocsFromServer,
 } from 'firebase/firestore';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { firebaseConfig, RECAPTCHA_SITE_KEY } from '../lib/config.js';
@@ -305,4 +305,16 @@ export async function deleteMyAccount(user, accounts) {
     await reauthenticateWithPopup(auth.currentUser, provider);
     await deleteUser(auth.currentUser);
   }
+}
+
+// Explicit on-demand history read; do not use the limited receipt listener for deduplication.
+export async function listReceiptHeaders(accountId) {
+  const rows=snapList(await getDocsFromServer(query(collection(db,'accounts',accountId,'receipts'),limit(5001))));
+  if(rows.length>5000)throw Error('More than 5,000 saved receipts. Import paused because duplicate checking would be incomplete.');
+  return rows;
+}
+export async function listReceiptLines(accountId,receiptId) {
+  const rows=snapList(await getDocsFromServer(query(collection(db,'accounts',accountId,'purchases'),where('receiptId','==',receiptId),limit(451))));
+  if(rows.length>450)throw Error('Too many lines in this order to display safely.');
+  return rows;
 }
