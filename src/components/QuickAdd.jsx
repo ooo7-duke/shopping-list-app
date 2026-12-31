@@ -394,7 +394,7 @@ export default function QuickAdd({ onJump, shoppingTrip = '' }) {
             {choiceValue && choiceValue!=='__new__' && !groups.all.includes(choiceValue) && <option value={choiceValue}>{choiceValue} (current choice)</option>}
             {groups.frequent.length>0 && <optgroup label="Frequently used">{groups.frequent.map(name=><option key={name}>{name}</option>)}</optgroup>}
             {groups.saved.length>0 && <optgroup label="Your saved stores">{groups.saved.map(name=><option key={name}>{name}</option>)}</optgroup>}
-            {groups.common.length>0 && <optgroup label="Common stores">{groups.common.map(name=><option key={name}>{name}</option>)}</optgroup>
+            {groups.common.length>0 && <optgroup label="Common stores">{groups.common.map(name=><option key={name}>{name}</option>)}</optgroup>}
           </select>
         </label>
         {storeChoice === '__new__' && <label className="field"><span>New store name</span><input className="input" value={newStore} maxLength={120} onChange={(e) => setNewStore(e.target.value)} placeholder="e.g., Giant" /></label>}
