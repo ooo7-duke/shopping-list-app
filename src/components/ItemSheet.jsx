@@ -278,7 +278,7 @@ export default function ItemSheet({ item, onClose }) {
                   {!addingStore && !storeKnown && <option value={draftStoreLabel}>{draftStoreLabel} (current assignment)</option>}
                   {groups.frequent.length>0 && <optgroup label="Frequently used">{groups.frequent.map(name=><option key={name}>{name}</option>)}</optgroup>}
                   {groups.saved.length>0 && <optgroup label="Your saved stores">{groups.saved.map(name=><option key={name}>{name}</option>)}</optgroup>}
-                  {groups.common.length>0 && <optgroup label="Common stores">{groups.common.map(name=><option key={name}>{name}</option>)}</optgroup>
+                  {groups.common.length>0 && <optgroup label="Common stores">{groups.common.map(name=><option key={name}>{name}</option>)}</optgroup>}
                 </select>
               </label>
               {addingStore && <label className="field"><span>New store name</span>
