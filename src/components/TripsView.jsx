@@ -10,13 +10,18 @@ import { can } from '../lib/config.js';
 import { CartIcon, TruckIcon } from './Icons.jsx';
 import { planTrips, carries, storeLabel, storeType, rememberStoreKinds, guessStoreType, COMMON_STORES } from '../lib/tripPlan.js';
 import FitText from './FitText.jsx';
+import StoreManagement from './StoreManagement.jsx';
+import { canonicalStoreName, isStoreHidden, storeGroups, storeKey } from '../lib/storePreferences.js';
 
 export default function TripsView({ embedded = false }) {
-  const { ctx, items, batches, predictions, account, role, showToast } = useApp();
+  const { ctx, items, purchases, receipts, batches, predictions, account, role, showToast } = useApp();
   const [shopStore, setShopStore] = useState(null);
   const [editStores, setEditStores] = useState(false);
   const [storesFor, setStoresFor] = useState(null); // item waiting for a store being added now
   const savedStores = account?.settings?.stores || [];
+  const preferences = account?.settings?.storePreferences || {};
+  const canonical = (name) => canonicalStoreName(name, preferences);
+  const hidden = (name) => isStoreHidden(name, preferences);
   const editor = can(role, 'edit');
   const now = Date.now();
   const lookahead = account?.settings?.lookaheadDays ?? 10;
@@ -31,11 +36,11 @@ export default function TripsView({ embedded = false }) {
 
     // With saved stores: the fewest runs, nearest store first on a tie.
     if (savedStores.length) {
-      const { stops, unplaced } = planTrips(onList, savedStores);
+      const { stops, unplaced } = planTrips(onList, savedStores, { canonicalize: canonical, isHidden: hidden });
       const out = stops.map((st) => ({
         key: st.store.id, store: st.label, drop: st.label, list: st.items, urgent: st.urgent, est: estimate(st.items),
-        miles: st.miles, canWait: st.canWait, planned: true,
-        pullForward: dueSoon((it) => carries(st.store, it)).slice(0, 8),
+        miles: st.miles, canWait: st.canWait, planned: true, hidden: st.hidden,
+        pullForward: st.hidden || st.store.explicitOnly ? [] : dueSoon((it) => carries(st.store, it)).slice(0, 8),
       }));
       if (unplaced.length) out.push({ key: 'unplaced', store: '', drop: '', list: unplaced, urgent: unplaced.filter((i) => i.urgent).length, est: estimate(unplaced), pullForward: [], unplaced: true });
       return out;
@@ -43,35 +48,40 @@ export default function TripsView({ embedded = false }) {
 
     const m = new Map();
     for (const it of onList) {
-      const k = it.store || '';
-      if (!m.has(k)) m.set(k, []);
-      m.get(k).push(it);
+      const name = canonical(it.store);
+      const k = storeKey(name);
+      if (!m.has(k)) m.set(k, { store: name, list: [] });
+      m.get(k).list.push(it);
     }
-    return [...m.entries()]
-      .map(([store, list]) => ({
+    return [...m.values()]
+      .map(({ store, list }) => ({
         key: store || 'any', store, drop: store, list, urgent: list.filter((i) => i.urgent).length, est: estimate(list),
-        pullForward: store ? dueSoon((it) => it.store === store) : [],
+        hidden: hidden(store), pullForward: store && !hidden(store) ? dueSoon((it) => storeKey(canonical(it.store)) === storeKey(store)) : [],
         canWait: !!store && !list.some((i) => i.urgent) && list.length < 3,
       }))
       .sort((a, b) => b.urgent - a.urgent || b.list.length - a.list.length);
-  }, [items, predictions, lookahead, now, savedStores]);
+  }, [items, predictions, lookahead, now, savedStores, preferences]);
 
-  // Stores you can move an item to that have no run right now: saved stores, or stores used on other items.
+  // Move choices share the same account-scoped frequency and visibility rules as item pickers.
+  const moveChoices = storeGroups({
+    stores: [...savedStores, ...(account?.settings?.storeKinds || []).map((k) => k.name)],
+    items, purchases, receipts, preferences,
+  });
+  // Keep the drag strip limited to nearby stores or active assignments, not all historical options.
   const otherStores = useMemo(() => {
-    const shown = new Set(groups.map((g) => g.drop));
-    const names = savedStores.length
-      ? savedStores.map(storeLabel)
-      : [...new Set(items.map((i) => (i.store || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    return names.filter((n) => !shown.has(n));
-  }, [groups, items, savedStores]);
-  const allStores = [...groups.filter((g) => g.drop).map((g) => g.drop), ...otherStores];
+    const shown = new Set(groups.map((g) => storeKey(g.drop)));
+    const names = new Set([...savedStores.map(storeLabel), ...items.map((it) => it.store)]
+      .map(canonical).filter((name) => name && !hidden(name)).map(storeKey));
+    return moveChoices.all.filter((name) => names.has(storeKey(name)) && !shown.has(storeKey(name)));
+  }, [groups, items, savedStores, preferences, moveChoices.all]);
 
   const [moving, setMoving] = useState(null); // item whose Move to sheet is open
   const drag = useDrag((it, store) => moveTo(it, store));
 
   async function moveTo(it, store) {
-    const to = String(store || '').trim();
-    if ((it.store || '') === to) return;
+    const to = canonical(store);
+    if (storeKey(canonical(it.store)) === storeKey(to)) return;
+    if (hidden(to)) { showToast('Restore this store in Manage stores before moving an item there.'); return; }
     const prev = it.store || '';
     await ctx.backend.update(ctx.accountId, 'items', it.id, { store: to });
     showToast(to ? `Moved ${it.name} to ${to}` : `${it.name} can come from any store`, () => ctx.backend.update(ctx.accountId, 'items', it.id, { store: prev }));
@@ -113,6 +123,7 @@ export default function TripsView({ embedded = false }) {
           <button type="button" className="btn primary" onClick={() => setEditStores(true)}>Add your stores</button>
         </div>
       )}
+      <StoreManagement />
     </div>
   );
 
@@ -133,7 +144,7 @@ export default function TripsView({ embedded = false }) {
 
       <div className="trip-grid">
         {groups.map((g) => (
-          <article key={g.key} className={`card trip${drag.over === g.key ? ' drop-over' : ''}`} data-drop={g.key} data-store={g.drop}>
+          <article key={g.key} className={`card trip${drag.over === g.key ? ' drop-over' : ''}`} data-drop={g.hidden ? undefined : g.key} data-store={g.drop}>
             <div className="head">
               <div className="grow">
                 <h2>{g.unplaced ? 'Not sure where to buy' : g.store || 'Any store'}</h2>
@@ -141,6 +152,7 @@ export default function TripsView({ embedded = false }) {
               </div>
               {g.urgent > 0 && <span className="chip warn">{g.urgent} needed now</span>}
             </div>
+            {g.hidden && <p className="small muted">Hidden from store suggestions. Existing items remain assigned here.</p>}
             {g.unplaced && <p className="small muted" style={{ marginTop: 6 }}>None of your saved stores is a sure match for these. Add a store that sells them, or put @store on the item.</p>}
             {!g.store && !g.unplaced && <p className="small muted" style={{ marginTop: 6 }}>Add @store when you type an item, or set a store on the item, to fold these into a run.</p>}
             <ul>
@@ -228,7 +240,7 @@ export default function TripsView({ embedded = false }) {
 
       {shopStore !== null && <ShopMode store={shopStore.store} ids={shopStore.ids} onClose={() => setShopStore(null)} />}
       {editStores && <StoresSheet forItem={storesFor} onAdded={(st) => moveTo(storesFor, storeLabel(st))} onClose={() => { setEditStores(false); setStoresFor(null); }} />}
-      {moving && <MoveSheet item={moving} stores={allStores} saved={savedStores.length > 0} onPick={(st) => { setMoving(null); moveTo(moving, st); }} onAddStore={() => { setStoresFor(moving); setMoving(null); setEditStores(true); }} onClose={() => setMoving(null)} />}
+      {moving && <MoveSheet item={moving} groups={moveChoices} preferences={preferences} saved={savedStores.length > 0} onPick={(st) => { setMoving(null); moveTo(moving, st); }} onAddStore={() => { setStoresFor(moving); setMoving(null); setEditStores(true); }} onClose={() => setMoving(null)} />}
     </>
   );
 }
@@ -341,16 +353,18 @@ function GripIcon() {
 }
 
 // Tap an item's name to pick where to buy it, or type a store that isn't on the list yet.
-function MoveSheet({ item, stores, saved, onPick, onAddStore, onClose }) {
+function MoveSheet({ item, groups, preferences, saved, onPick, onAddStore, onClose }) {
   const [typed, setTyped] = useState('');
-  const current = item.store || '';
+  const current = canonicalStoreName(item.store, preferences);
+  const currentHidden = isStoreHidden(current, preferences);
+  const typedHidden = isStoreHidden(typed, preferences);
   return (
     <Sheet title={`Where to buy ${item.name}`} onClose={onClose}>
       <div className="stack">
         {!saved && (
-          <form className="stack" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) onPick(typed.trim()); }}>
+          <form className="stack" onSubmit={(e) => { e.preventDefault(); if (typed.trim() && !typedHidden) onPick(typed.trim()); }}>
             <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="New store name" aria-label="A new store" />
-            <button type="submit" className="btn primary block" disabled={!typed.trim()}>Add and move</button>
+            <button type="submit" className="btn primary block" disabled={!typed.trim() || typedHidden}>Add and move</button>
           </form>
         )}
         {saved && (
@@ -359,10 +373,16 @@ function MoveSheet({ item, stores, saved, onPick, onAddStore, onClose }) {
             <p className="small muted">A store that isn't here? Add it, and {item.name} moves to it when you save.</p>
           </>
         )}
-        {stores.map((st) => (
-          <button key={st} type="button" className={`btn block${st === current ? ' primary' : ''}`} onClick={() => onPick(st)} aria-pressed={st === current}>
-            {st}{st === current ? ' (now)' : ''}
-          </button>
+        {typedHidden && <p className="small">Restore this store in Manage stores before moving an item there.</p>}
+        {currentHidden && <p className="small">Currently assigned to {current}, a hidden store. You can move this item or keep its assignment.</p>}
+        {[['Frequently used', groups.frequent], ['Your saved stores', groups.saved]].map(([heading, choices]) => choices.length > 0 && (
+          <div key={heading} className="stack">
+            <strong>{heading}</strong>
+            {choices.map((st) => {
+              const selected = storeKey(st) === storeKey(current);
+              return <button key={st} type="button" className={`btn block${selected ? ' primary' : ''}`} onClick={() => onPick(st)} aria-pressed={selected}>{st}{selected ? ' (now)' : ''}</button>;
+            })}
+          </div>
         ))}
         <button type="button" className={`btn block${!current ? ' primary' : ''}`} onClick={() => onPick('')}>Any store{saved ? ', let the app pick' : ''}</button>
       </div>
@@ -418,7 +438,7 @@ function ShopMode({ store, ids, onClose }) {
 const NEW_STORE = '__new__';
 const typeName = (t) => storeType(t)?.name.replace(/\s*\(.*\)$/, '') || '';
 function StoresSheet({ forItem, onAdded, onClose }) {
-  const { backend, account, showToast } = useApp();
+  const { backend, account, items, purchases, receipts, showToast } = useApp();
   const original = account?.settings?.stores || [];
   // A store saved before with no name of its own shows its kind as the name, like "Grocery store".
   const [rows, setRows] = useState(() => [
@@ -426,25 +446,18 @@ function StoresSheet({ forItem, onAdded, onClose }) {
     ...original.map((r) => ({ ...r, name: String(r.name || '').trim() || typeName(r.type) })),
   ]);
   // The saved names: the list kept on the account, or, before there is one, the names of the saved stores.
-  const [kinds, setKinds] = useState(() => (Array.isArray(account?.settings?.storeKinds) ? rememberStoreKinds(account.settings.storeKinds, []) : rememberStoreKinds([], original)));
-  async function forget(j) {
-    const gone = kinds[j];
-    const next = kinds.filter((_, x) => x !== j);
-    setKinds(next);
-    await backend.updateAccount(account.id, { 'settings.storeKinds': next });
-    showToast(`Removed ${gone.name} from your saved stores`);
-  }
+  const kinds = Array.isArray(account?.settings?.storeKinds) ? rememberStoreKinds(account.settings.storeKinds, []) : rememberStoreKinds([], original);
+  const preferences = account?.settings?.storePreferences || {};
   const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const addRow = () => setRows((r) => [{ id: `s${Date.now().toString(36)}${r.length}`, type: '', name: '', place: '', miles: '', typing: false }, ...r]);
   const lower = (x) => String(x || '').trim().toLowerCase();
-  const yours = kinds.map((k) => k.name);
-  const common = COMMON_STORES.filter((n) => !yours.some((y) => lower(y) === lower(n)));
-  const listed = (name) => [...yours, ...common].find((n) => lower(n) === lower(name)) || null;
+  const choices = storeGroups({ stores: [...original, ...kinds.map((k) => k.name)], items, purchases, receipts, commonStores: COMMON_STORES, preferences });
+  const listed = (name) => choices.all.find((n) => storeKey(n) === storeKey(canonicalStoreName(name, preferences))) || null;
   // What the Store name list shows for a row: a listed store, the new-store box, or the prompt.
   const pickOf = (r) => (r.typing ? NEW_STORE : listed(r.name) || (String(r.name || '').trim() ? NEW_STORE : ''));
   const pick = (i, value) => {
     if (value === NEW_STORE) { set(i, { typing: true, name: listed(rows[i].name) ? '' : rows[i].name }); return; }
-    set(i, { typing: false, name: value });
+    set(i, { typing: false, name: value, ...(value.includes(' · ') ? { place: '' } : {}) });
   };
   // What a store sells: unchanged for a store kept under its old name, the remembered kind for a
   // saved name, otherwise read from the name.
@@ -457,11 +470,17 @@ function StoresSheet({ forItem, onAdded, onClose }) {
   async function save() {
     if (rows.some((r) => !String(r.name || '').trim())) { showToast('Pick or type a name for each store, or remove the empty one.'); return; }
     const clean = rows.map((r) => {
-      const name = String(r.name || '').trim().slice(0, 30);
+      const name = String(r.name || '').trim().slice(0, 100);
       return { id: r.id, type: typeFor(r, name), name, place: String(r.place || '').trim().slice(0, 40), miles: r.miles === '' || r.miles == null ? null : Math.max(0, Math.round(Number(r.miles) * 10) / 10) };
     });
-    // Only stores added or renamed now join the saved names, so a name you removed stays removed.
-    const changed = clean.filter((r) => { const o = original.find((x) => x.id === r.id); return !o || o.name !== r.name || o.type !== r.type; });
+    // Respect hidden suggestions on new or changed locations; existing nearby records
+    // and historic assignments remain intact. The shared manager restores them explicitly.
+    const changed = clean.filter((r) => { const o = original.find((x) => x.id === r.id); return !o || o.name !== r.name || o.type !== r.type || o.place !== r.place; });
+    if (changed.some((r) => {
+      const before = original.find((o) => o.id === r.id);
+      return (!before || storeKey(canonicalStoreName(storeLabel(before), preferences)) !== storeKey(canonicalStoreName(storeLabel(r), preferences))) && isStoreHidden(storeLabel(r), preferences);
+    })) { showToast('Restore the hidden store in Manage stores before adding it.'); return; }
+    if (original.some((r) => !clean.some((n) => n.id === r.id)) && !window.confirm('Remove the selected stores from the nearby trip plan? Your item assignments, receipts and purchase history will stay.')) return;
     await backend.updateAccount(account.id, { 'settings.stores': clean, 'settings.storeKinds': rememberStoreKinds(kinds, changed) });
     // The item that opened this goes to the store just added (the top one, if several).
     const added = forItem ? clean.find((r) => !original.some((o) => o.id === r.id)) : null;
@@ -478,36 +497,20 @@ function StoresSheet({ forItem, onAdded, onClose }) {
         </div>
         {forItem && <p className="small"><strong>Add the store for {forItem.name}.</strong> When you save, {forItem.name} moves to it.</p>}
         <p className="small muted">Pick a store from the list, or pick + A new store and type its name. Add the town or street and roughly how many miles it is from home. The app knows what stores like Costco, Giant or Home Depot sell. A store it doesn't know gets only what you move there yourself. Stores you name are remembered for next time.</p>
-        {kinds.length > 0 && (
-          <div className="saved-stores">
-            <p className="small"><strong>Saved store names.</strong> Tap ✕ to remove one you no longer want in the list.</p>
-            <div className="chips">
-              {kinds.map((k, j) => (
-                <button key={`${k.name}${j}`} type="button" className="chip" onClick={() => forget(j)} aria-label={`Remove ${k.name} from saved stores`}>
-                  {k.name} <span aria-hidden="true">✕</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <p>To hide or restore a store name or combine duplicate suggestions, close this editor and use Manage stores.</p>
         {rows.map((r, i) => (
           <div key={r.id} className="card" style={{ background: 'var(--card)' }}>
             <label className="field"><span>Store name</span>
               <select className="input" value={pickOf(r)} onChange={(e) => pick(i, e.target.value)}>
                 <option value="" disabled>Pick your store or add a new one</option>
                 <option value={NEW_STORE}>+ A new store</option>
-                {yours.length > 0 && (
-                  <optgroup label="Your stores">
-                    {yours.map((n, j) => <option key={`${n}${j}`} value={n}>{n}</option>)}
-                  </optgroup>
-                )}
-                <optgroup label="Other stores">
-                  {common.map((n) => <option key={n} value={n}>{n}</option>)}
-                </optgroup>
+                {[['Frequently used', choices.frequent], ['Your saved stores', choices.saved], ['Common stores', choices.common]].map(([heading, names]) => names.length > 0 && (
+                  <optgroup key={heading} label={heading}>{names.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>
+                ))}
               </select>
             </label>
             {pickOf(r) === NEW_STORE && (
-              <input className="input" style={{ marginTop: 8 }} value={r.name || ''} maxLength={30} placeholder="Store name" aria-label="New store name" autoFocus={!r.name} onChange={(e) => set(i, { name: e.target.value })} />
+              <input className="input" style={{ marginTop: 8 }} value={r.name || ''} maxLength={100} placeholder="Store name" aria-label="New store name" autoFocus={!r.name} onChange={(e) => set(i, { name: e.target.value })} />
             )}
             {pickOf(r) && (
               <div className="grid2" style={{ marginTop: 8 }}>
