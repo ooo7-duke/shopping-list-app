@@ -115,6 +115,7 @@ export function mergeReceiptSections(parsed, expectedCount) {
     }
     if (current.complete !== true) issues.push('Section ' + number + ' may contain unreadable or cut-off lines. Verify against the photo.');
     const overlap = previous ? corroboratedOverlap(previous, current) : { count: 0, uncertain: false };
+    if (previous && !overlap.count && !overlap.uncertain && current.continuityConfirmed !== true) issues.push('Continuity between sections ' + (number - 1) + ' and ' + number + ' could not be confirmed. Check for missed lines.');
     if (overlap.uncertain) issues.push('Possible overlap between sections ' + (number - 1) + ' and ' + number + '. All uncertain lines were kept; compare the photos.');
     const indexes = [];
     for (let i = 0; i < current.items.length; i++) {
