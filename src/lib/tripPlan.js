@@ -60,7 +60,7 @@ export function rememberStoreKinds(prev, rows, max = 20) {
   const out = [];
   const seen = new Set();
   const push = (k) => {
-    const name = String(k?.name || '').trim().slice(0, 30);
+    const name = String(k?.name || '').trim().slice(0, 100);
     const type = k?.type;
     if (!name || !type || !storeType(type)) return;
     const key = name.toLowerCase();
@@ -125,35 +125,61 @@ export function carries(store, item) {
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 // A saved store's own name, like "Giant" or "H-Mart", wins over the kind of store.
 export const storeLabel = (s) => [String(s.name || '').trim() || storeType(s.type)?.name.replace(/\s*\(.*\)$/, '') || 'Store', s.place].filter(Boolean).join(' · ');
-const nameMatches = (s, want) => {
-  const w = norm(want);
-  return w && (norm(storeLabel(s)).includes(w) || norm(s.name) === w || norm(storeType(s.type)?.name).includes(w) || norm(s.place) === w);
-};
-// The saved store an item was put at: the exact store first, then the closest name.
-export const pinnedStore = (saved, want) => {
+const labelKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+// Exact branches/explicit aliases win. A bare retailer or type can match a single nearby
+// location, never an arbitrary one of two branches. A qualified unmatched location stays put.
+export const pinnedStore = (saved, want, { canonicalize = (label) => label } = {}) => {
   if (!want) return null;
-  const w = norm(want);
-  return saved.find((s) => norm(storeLabel(s)) === w) || saved.find((s) => s.name && norm(s.name) === w) || saved.find((s) => nameMatches(s, want)) || null;
+  const target = canonicalize(want);
+  const direct = saved.find((s) => labelKey(canonicalize(storeLabel(s))) === labelKey(target));
+  if (direct) return direct;
+  if (/[·,]/.test(target)) return null;
+  const w = norm(target);
+  const matches = saved.filter((s) => w && (
+    norm(s.name) === w || norm(storeType(s.type)?.name).includes(w)
+  ));
+  return matches.length === 1 ? matches[0] : null;
 };
 
 // Returns { stops: [{ store, items, covered, miles, canWait }], unplaced: [items] }.
 // Greedy: the store that covers the most remaining items goes first, the nearer one on a tie.
-// An item someone pinned to a store with @store goes to that saved store if there is one.
-export function planTrips(items, stores = []) {
-  const saved = stores.filter((s) => storeType(s.type));
+// Explicitly assigned stores remain visible even if hidden from future suggestions. Alias
+// folding is view/plan-only: neither the saved stores nor the assigned item records are edited.
+export function planTrips(items, stores = [], { canonicalize = (label) => label, isHidden = () => false } = {}) {
+  const unique = new Map();
+  for (const s of stores.filter((s) => storeType(s.type))) {
+    const key = labelKey(canonicalize(storeLabel(s)));
+    const previous = unique.get(key);
+    // When aliases duplicate a record, use the location-bearing record (distance/address),
+    // not the flattened name that older pickers saved. Distinct unmerged names remain separate.
+    const detail = (x) => Number(Boolean(x.place)) + Number(x.miles != null && x.miles !== '');
+    if (!previous || detail(s) > detail(previous)) unique.set(key, s);
+  }
+  const saved = [...unique.values()];
+  const eligible = saved.filter((s) => !isHidden(storeLabel(s)));
+  const explicit = new Map();
   const byStore = new Map();
   const add = (id, it) => { if (!byStore.has(id)) byStore.set(id, []); byStore.get(id).push(it); };
   let remaining = [];
   for (const it of items) {
-    const pinned = pinnedStore(saved, it.store);
-    if (pinned) add(pinned.id, it); else remaining.push(it);
+    const wanted = String(it.store || '').trim();
+    // Keep explicit assignments to a hidden, unmatched or ambiguous branch rather than
+    // sending the item to an unrelated place. Such stops cover only their assigned items.
+    const label = canonicalize(wanted);
+    const pinned = pinnedStore(saved, wanted, { canonicalize });
+    if (pinned) add(pinned.id, it);
+    else if (label) {
+      const id = `explicit:${labelKey(label)}`;
+      if (!explicit.has(id)) explicit.set(id, { id, name: label, place: '', type: 'other', explicitOnly: true });
+      add(id, it);
+    } else remaining.push(it);
   }
   const miles = (s) => (s.miles != null && s.miles !== '' && Number.isFinite(Number(s.miles)) ? Number(s.miles) : 999);
   const order = [];
   for (const id of byStore.keys()) order.push(id);
   while (remaining.length) {
     let best = null;
-    for (const s of saved) {
+    for (const s of eligible) {
       const got = remaining.filter((it) => carries(s, it));
       if (!got.length) continue;
       const score = got.length + (byStore.has(s.id) ? 0.5 : 0);
@@ -165,9 +191,9 @@ export function planTrips(items, stores = []) {
     remaining = remaining.filter((it) => !best.got.includes(it));
   }
   const stops = order.map((id) => {
-    const s = saved.find((x) => x.id === id);
+    const s = saved.find((x) => x.id === id) || explicit.get(id);
     const list = byStore.get(id);
-    return { store: s, label: storeLabel(s), items: list, miles: miles(s) === 999 ? null : miles(s), urgent: list.filter((i) => i.urgent).length };
+    return { store: s, label: canonicalize(storeLabel(s)), hidden: isHidden(storeLabel(s)), items: list, miles: miles(s) === 999 ? null : miles(s), urgent: list.filter((i) => i.urgent).length };
   }).sort((a, b) => b.items.length - a.items.length || (a.miles ?? 999) - (b.miles ?? 999));
   // Extra stops with one or two items and nothing urgent can wait for the next run.
   stops.forEach((st, i) => { st.canWait = i > 0 && !st.urgent && st.items.length <= 2; });
