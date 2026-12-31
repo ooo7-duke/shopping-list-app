@@ -1002,7 +1002,7 @@ body:has(.item-photo-viewer[open]) { overflow: hidden; }
 
 /* Store suggestions only: use existing theme tokens and full-sized controls. */
 .store-management{min-width:0;margin-top:8px}
-.store-management>summary,.store-management-body summary{font-size:1rem;font-weight:700;cursor:pointer;padding:10px 0;min-height:44px;line-height:1.35;color:var(--accent)}
+.store-management>summary,.store-management-body summary{font-size:1rem;font-weight:700;cursor:pointer;padding:10px 0;min-height:44px;line-height:1.35;color:var(--bb)}
 .store-management-body{min-width:0;border:1px solid var(--line);border-radius:var(--radius);padding:12px;background:var(--cream)}
 .store-management-body p,.store-management-body label>span,.store-management-body .btn,.store-management-body .input,.store-management-body summary,.store-management-restore span{font-size:1rem;line-height:1.35;overflow-wrap:anywhere}
 .store-management-confirm .row{flex-wrap:wrap}
