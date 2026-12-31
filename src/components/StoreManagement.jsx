@@ -10,12 +10,13 @@ function Management({ groups, preferences, save, busy, error }) {
   const [target, setTarget] = useState('');
   const [typed, setTyped] = useState('');
   const [pending, setPending] = useState(null);
+  const [validation, setValidation] = useState('');
   const selected = groups.all.includes(source) ? source : '';
   const candidates = groups.all.filter(n => n !== selected);
   const destination = mode === 'rename' ? typed.trim() : target;
   function prepare() {
     if (!selected || (mode !== 'hide' && !destination)) return;
-    setPending({ source: selected, mode, destination });
+    setValidation(''); setPending({ source: selected, mode, destination });
   }
   async function apply() {
     if (!pending) return;
@@ -23,10 +24,11 @@ function Management({ groups, preferences, save, busy, error }) {
     try {
       const next=mode==='hide'?setStoreHidden(preferences,source):setStoreAlias(preferences,source,destination);
       await save(next); setPending(null); setSource(''); setTarget(''); setTyped('');
-    } catch { /* Save reports the error and leaves the proposed change available. */ }
+    } catch (e) { setValidation(e?.message || 'Could not save this change.'); }
   }
   return <div className="store-management-body stack">
     <p>Change suggestions for this list. Receipts, purchases, trips and photos stay unchanged.</p>
+    <p>Frequently used stores are ranked by recorded shopping events, with recent use breaking ties.</p>
     <label className="field"><span>Store</span><select className="input" value={selected} onChange={e=>{setSource(e.target.value);setTarget('');setPending(null)}}>
       <option value="">Choose a store</option>{groups.all.map(n=><option key={n}>{n}</option>)}
     </select></label>
@@ -45,7 +47,7 @@ function Management({ groups, preferences, save, busy, error }) {
     {!!preferences.aliases?.length&&<details><summary>Renamed or merged stores ({preferences.aliases.length})</summary>
       <div className="stack">{preferences.aliases.map(a=><div key={a.from} className="store-management-restore"><span>{a.from} → {a.to}</span><button type="button" className="btn" disabled={busy} onClick={()=>save(removeStoreAlias(preferences,a.from)).catch(()=>{})}>Undo</button></div>)}</div>
     </details>}
-    {error&&<p role="alert">{error}</p>}
+    {(validation||error)&&<p role="alert">{validation||error}</p>}
   </div>
 }
 
