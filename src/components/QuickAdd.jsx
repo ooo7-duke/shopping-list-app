@@ -39,7 +39,7 @@ export default function QuickAdd({ onJump, shoppingTrip = '' }) {
 
   const parsed = useMemo(() => parseQuickAdd(text), [text]);
   const preferences = ctx.account?.settings?.storePreferences || {};
-  const groups = storeGroups({stores:ctx.account?.settings?.stores||[],items:catalog,purchases,receipts,commonStores:COMMON_STORES,preferences});
+  const groups = storeGroups({stores:[...(ctx.account?.settings?.stores||[]),...(ctx.account?.settings?.storeKinds||[]).map(k=>k.name)],items:catalog,purchases,receipts,commonStores:COMMON_STORES,preferences});
   const selectedStore = canonicalStoreName(storeChoice === '__new__' ? newStore : storeChoice, preferences);
   const choiceValue=storeChoice==='__new__'?'__new__':(groups.all.find(n=>storeKey(n)===storeKey(selectedStore))||selectedStore);
   const first = parsed[0];
