@@ -111,7 +111,7 @@ function ReceiptWorkspace() {
       </div>
 
       <div
-        className={`drop${over ? ' over' : ''}`}
+        className={`drop receipt-capture-drop${over ? ' over' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); handleFiles(e.dataTransfer.files); }}
@@ -226,6 +226,7 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
 
   return (
     <Sheet title="Check the receipt" onClose={()=>{if(!saving)onClose();}} wide>
+      <div className={capture?'receipt-capture-review':undefined}>
       <p className="small muted" style={{ marginBottom: 12 }}>{data.source === 'email'
         ? 'From an emailed receipt. Lines marked "Best guess" need your OK before they count as bought. Fix any wrong matches, skip lines you don\'t want tracked, then save.'
         : "Each line is matched to an item on your list. Fix any wrong matches, skip lines you don't want tracked, then save."}</p>
@@ -303,6 +304,7 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
       {capture&&<label className="row receipt-review-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I checked all sections, totals and possible omissions or duplicates. Save as one receipt.</label>}
       {error && <p className="small" role="alert">{error}</p>}
       <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || !validDate || needsChoice || repeatedLink || (capture?(!confirmed||!validCapture||(sameAmount.length&&!duplicateChecked)):(!kept.length && !data.qr && !(data.source === 'email' && head.total != null)))}>{saving ? 'Saving…' : capture? `Save 1 receipt · ${kept.length} purchase${kept.length===1?'':'s'}` : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
+      </div>
     </Sheet>
   );
 }
