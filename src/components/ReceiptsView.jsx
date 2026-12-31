@@ -1,14 +1,12 @@
-import DownloadPhoto from './DownloadPhoto.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
 import { compressImage, extractReceiptSections, validateReceiptSections, isImageFile, toReadableImage } from '../lib/receipts.js';
 import ReceiptCaptureDraft from './ReceiptCaptureDraft.jsx';
-import ItemPhotoViewer from './ItemPhotoViewer.jsx';
 import ReceiptEvidenceGallery from './ReceiptEvidenceGallery.jsx';
 import {receiptReviewTotals} from '../lib/receiptReviewTotals.js';
-import {isProtectedCapture} from '../lib/receiptCapture.js';
+import {isProtectedCapture,receiptCaptureIdentity} from '../lib/receiptCapture.js';
 import { decodeQr, parseQr, qrHost } from '../lib/qr.js';
 import { bestMatch } from '../lib/match.js';
 import { saveReceipt, deleteReceipt, deleteReceipts, isOnList, receiptCheckCandidates, assignReceiptToList } from '../data/actions.js';
@@ -45,6 +43,7 @@ function ReceiptWorkspace() {
     const list = receipts.filter((r) => rPick.has(r.id));
     setDelAsk(false);
     if (!list.length) return;
+    if(list.some(isProtectedCapture)){showToast('Saved capture sections and their receipts are retained. Select legacy receipts separately.');return;}
     try {
       const undo = await deleteReceipts(ctx, list, purchases);
       rPick.stop();
@@ -79,28 +78,28 @@ function ReceiptWorkspace() {
         for(let file of files){file=await toReadableImage(file);const qr=parseQr(await decodeQr(file)),src=await compressImage(file);added.push({id:crypto.randomUUID(),src,qr,name:file.name||'Receipt photo'});}
       }
       const next=replace===null?[...present,...added]:present.map((p,i)=>i===replace?added[0]:p);
-      validateReceiptSections(next.map(s=>s.src));if(live.current)changeSections(next);
+      validateReceiptSections(next.map(s=>s.src));await receiptCaptureIdentity(next.map(s=>s.src));if(live.current)changeSections(next);
     }catch(err){if(live.current)showToast(err?.message||"Couldn't prepare that receipt. No sections were added.");}
     finally{working.current=false;if(live.current){setBusy('');clearInputs();}}
   }
   function reorder(i,delta){if(working.current)return;const next=[...sections],j=i+delta;if(j<0||j>=next.length)return;[next[i],next[j]]=[next[j],next[i]];changeSections(next);}
-  function prepareReview(result){
+  function prepareReview(result,identity){
     const qrs=[...new Map(sections.filter(s=>s.qr).map(s=>[s.qr.raw,s.qr])).values()],qr=qrs.length===1?qrs[0]:null;
     const issues=[...(result?.issues||[])];if(qrs.length>1)issues.push('Different QR codes were found. Verify these sections belong to one receipt.');
     const lines=(result?.items||[]).map(ln=>{const m=bestMatch(ln,items);return {...ln,itemId:m.item?.id||'',newName:ln.name||ln.rawText||'',skip:false};});
-    return {store:result?.store||qr?.store||'',date:result?.date||qr?.date||null,total:result?.total??qr?.total??null,tax:result?.tax??null,subtotal:result?.subtotal??null,discount:result?.discount??null,orderId:result?.orderId||'',images:sections.map(s=>s.src),image:sections[0]?.src||'',lines,qr,issues,overlapRemoved:result?.overlapRemoved||0,capture:true};
+    return {store:result?.store||qr?.store||'',date:result?.date||qr?.date||null,total:result?.total??qr?.total??null,tax:result?.tax??null,subtotal:result?.subtotal??null,discount:result?.discount??null,orderId:result?.orderId||'',images:sections.map(s=>s.src),image:sections[0]?.src||'',captureId:identity?.id||null,lines,qr,issues,overlapRemoved:result?.overlapRemoved||0,capture:true};
   }
   async function readReceipt(){
     if(working.current||!sections.length)return;if(cache.current?.key===key){setReview(cache.current.data);return;}
     working.current=true;setBusy('Reading all sections together…');setReadError('');
-    try{const images=sections.map(s=>s.src);validateReceiptSections(images);
+    try{const images=sections.map(s=>s.src);validateReceiptSections(images);const identity=await receiptCaptureIdentity(images);const existing=receipts.find(r=>r.id===identity.id);if(existing){if(live.current){showToast('This exact receipt capture is already saved.');setViewing(existing);}return;}
       const cats=isHouseholdList(account)?householdCategories(account?.categories):account?.categories||HOUSEHOLD_CATEGORIES;
       const result=await extractReceiptSections(images,items.map(i=>i.name),backend.getApp(),cats);
-      if(live.current){const data=prepareReview(result);cache.current={key,data};setReview(data);}
+      if(live.current){const data=prepareReview(result,identity);cache.current={key,data};setReview(data);}
     }catch(err){if(live.current)setReadError(aiErrorMessage(err,'Receipt reading'));}
     finally{working.current=false;if(live.current)setBusy('');}
   }
-  function manualReview(){if(working.current||!sections.length)return;const data=prepareReview({issues:['AI reading was unavailable. Check the receipt sections and enter missing details manually.']});cache.current={key,data};setReview(data);}
+  async function manualReview(){if(working.current||!sections.length)return;try{const identity=await receiptCaptureIdentity(sections.map(s=>s.src));if(!live.current)return;const data=prepareReview({issues:['AI reading was unavailable. Check the receipt sections and enter missing details manually.']},identity);cache.current={key,data};setReview(data);}catch(e){if(live.current)showToast(e.message);}}
 
   return (
     <>
@@ -181,12 +180,12 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
   const savingRef = useRef(false);
   const receiptId = useRef(null);
   const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name));
-  const set = (i, patch) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const set = (i, patch) => {setConfirmed(false);setLines(ls=>ls.map((l,j)=>j===i?{...l,...patch}:l));};
   const effective=lines.map(l=>l.duplicate?{...l,skip:true}:l);
   const kept = effective.filter(l=>!l.skip);
   const totals=receiptReviewTotals(lines,head);
-  const sameAmount= capture&&head.store&&head.date&&head.total!=null ? receipts.filter(r=>normalizeName(r.store||'')===normalizeName(head.store)&&toInputDate(r.date)===toInputDate(head.date)&&r.total!=null&&Math.abs(Number(r.total)-Number(head.total))<=.01):[];
-  const validCapture=!!head.store?.trim()&&head.total!==null&&head.total!==''&&Number.isFinite(Number(head.total))&&Number(head.total)>=0&&kept.every(l=>String(l.newName||l.name||l.rawText||'').trim()&&Number.isFinite(Number(l.quantity))&&Number(l.quantity)!==0);
+  const sameAmount= capture&&head.store&&head.date&&head.total!=null ? receipts.filter(r=>r.id!==data.captureId&&normalizeName(r.store||'')===normalizeName(head.store)&&toInputDate(r.date)===toInputDate(head.date)&&r.total!=null&&Math.abs(Number(r.total)-Number(head.total))<=.01):[];
+  const validCapture=!!head.store?.trim()&&head.total!==null&&head.total!==''&&Number.isFinite(Number(head.total))&&Number(head.total)>=0&&['subtotal','tax','discount'].every(k=>head[k]==null||head[k]===''||Number.isFinite(Number(head[k])))&&kept.every(l=>(l.itemId||String(l.newName||'').trim())&&Number.isFinite(Number(l.quantity))&&Number(l.quantity)!==0);
   useEffect(()=>{onDraftChanged?.({...data,...head,lines});},[head,lines]);
   const sum = kept.reduce((s, l) => s + (Number(l.lineTotal) || (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1)), 0);
   const checks = receiptCheckCandidates(purchases, head.date);
@@ -226,7 +225,7 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
   }
 
   return (
-    <Sheet title="Check the receipt" onClose={onClose} wide>
+    <Sheet title="Check the receipt" onClose={()=>{if(!saving)onClose();}} wide>
       <p className="small muted" style={{ marginBottom: 12 }}>{data.source === 'email'
         ? 'From an emailed receipt. Lines marked "Best guess" need your OK before they count as bought. Fix any wrong matches, skip lines you don\'t want tracked, then save.'
         : "Each line is matched to an item on your list. Fix any wrong matches, skip lines you don't want tracked, then save."}</p>
@@ -292,7 +291,7 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
       </div>
 
       {capture&&<button type="button" className="btn block" style={{marginTop:12}} onClick={()=>{setConfirmed(false);setLines(ls=>[...ls,{name:'',newName:'',rawText:'Manually entered line',quantity:1,lineTotal:null,itemId:'',sectionNumbers:[],skip:false}]);}}>Add missed line</button>}
-      {capture&&<section className="card receipt-reconcile" aria-label="Receipt reconciliation"><h3>Check the totals</h3><div className="receipt-reconcile-grid">{[['All receipt lines',totals.all],['Tracked purchases',totals.tracked],['Receipt total',totals.total]].map(([label,n])=><div key={label}><strong>{n==null?'—':fmtMoney(n)}</strong><span>{label}</span></div>)}</div><p>{totals.headerStatus==='matched'?'Printed subtotal, tax and total reconcile.':totals.headerStatus==='mismatch'?'Printed amounts do not reconcile. Check discounts, tax and the total.':'Printed subtotal, tax or total is unknown.'}</p><p>{totals.lineStatus==='matched'?'All counted receipt lines match the subtotal.':totals.lineStatus==='mismatch'?'Counted receipt lines differ from the subtotal by '+fmtMoney(Math.abs(totals.difference))+'. Check omitted or duplicate lines.':'Line totals cannot be fully reconciled yet.'}{totals.missing? ' '+totals.missing+' line amount(s) missing.':''}</p></section>}
+      {capture&&<section className="card receipt-reconcile" aria-label="Receipt reconciliation"><h3>Check the totals</h3><div className="receipt-reconcile-grid">{[[totals.missing?'Known line amounts':'All receipt lines',totals.all],['Tracked purchases',totals.tracked],['Receipt total',totals.total]].map(([label,n])=><div key={label}><strong>{n==null?'—':fmtMoney(n)}</strong><span>{label}</span></div>)}</div><p>{totals.headerStatus==='matched'?'Printed subtotal, tax and total reconcile.':totals.headerStatus==='mismatch'?'Printed amounts do not reconcile. Check discounts, tax and the total.':'Printed subtotal, tax or total is unknown.'}</p><p>{totals.lineStatus==='matched'?'All counted receipt lines match the subtotal.':totals.lineStatus==='mismatch'?'Counted receipt lines differ from the subtotal by '+fmtMoney(Math.abs(totals.difference))+'. Check omitted or duplicate lines.':'Line totals cannot be fully reconciled yet.'}{totals.missing? ' '+totals.missing+' line amount(s) missing.':''}</p></section>}
       <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
         {!capture&&<span className="small">Tracked lines: <strong>{fmtMoney(sum)}</strong>{head.total != null && Math.abs(sum - head.total) > 0.05 ? <span className="muted"> (receipt says {fmtMoney(head.total)}, tax and skipped lines account for the gap)</span> : null}</span>}
       </div>
@@ -303,15 +302,14 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
       {capture&&sameAmount.length>0&&<label className="row receipt-review-check"><input type="checkbox" checked={duplicateChecked} onChange={e=>{setDuplicateChecked(e.target.checked);setConfirmed(false);}}/>A saved receipt has the same store, date and total. I checked Past receipts and confirmed this is a different transaction.</label>}
       {capture&&<label className="row receipt-review-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I checked all sections, totals and possible omissions or duplicates. Save as one receipt.</label>}
       {error && <p className="small" role="alert">{error}</p>}
-      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || !validDate || needsChoice || repeatedLink || (capture?(!confirmed||!validCapture||(sameAmount.length&&!duplicateChecked)):(!kept.length && !data.qr && !(data.source === 'email' && head.total != null)))}>{saving ? 'Saving…' : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
+      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || !validDate || needsChoice || repeatedLink || (capture?(!confirmed||!validCapture||(sameAmount.length&&!duplicateChecked)):(!kept.length && !data.qr && !(data.source === 'email' && head.total != null)))}>{saving ? 'Saving…' : capture? `Save 1 receipt · ${kept.length} purchase${kept.length===1?'':'s'}` : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
     </Sheet>
   );
 }
 
 export function ReceiptDetail({ receipt, onClose, onDelete }) {
   const { backend, ctx, purchases, items, receipts = [], role, showToast } = useApp();
-  const [img, setImg] = useState(null);
-  const [zoom, setZoom] = useState(false);
+  const [images,setImages]=useState([]);
   const [confirm, setConfirm] = useState(false);
   const lines = purchases.filter((p) => p.receiptId === receipt.id);
   // The receipt can count toward one shopping list, such as Christmas 2026. Read it live, so the
@@ -330,9 +328,16 @@ export function ReceiptDetail({ receipt, onClose, onDelete }) {
     } catch (e) { console.error(e); showToast("Couldn't change the shopping list. Try again."); } finally { setAssigning(false); }
   }
   const fileName = `${receipt.store || 'receipt'}-${toInputDate(receipt.date || Date.now())}`;
-  useEffect(() => {
-    if (receipt.hasImage) backend.getDocData(ctx.accountId, 'receiptImages', receipt.id).then((d) => setImg(d?.dataUrl || null));
-  }, [receipt.id]);
+  useEffect(()=>{
+    let active=true;
+    const captured=isProtectedCapture(receipt),ids=captured&&Array.isArray(receipt.imageIds)?receipt.imageIds.slice(0,6):receipt.hasImage?[receipt.id]:[];
+    setImages(ids.map(id=>({id})));
+    ids.forEach((id,i)=>backend.getDocData(ctx.accountId,'receiptImages',id).then(d=>{
+      const valid=typeof d?.dataUrl==='string'&&(!captured||(d.receiptId===receipt.id&&d.sectionNumber===i+1));
+      if(active)setImages(old=>old.map((p,j)=>j===i?{id,src:valid?d.dataUrl:null,error:!valid}:p));
+    }).catch(()=>{if(active)setImages(old=>old.map((p,j)=>j===i?{id,error:true}:p));}));
+    return()=>{active=false;};
+  },[ctx.accountId,receipt.id]);
   // The lines come first and use the full width, so names and prices are never covered.
   // The photo sits below as a small picture that opens full screen.
   return (
@@ -344,13 +349,7 @@ export function ReceiptDetail({ receipt, onClose, onDelete }) {
         </tbody>
       </table>
       {receipt.qrUrl && <p className="small" style={{ marginTop: 10 }}>QR code on the receipt: <a href={receipt.qrUrl} target="_blank" rel="noopener noreferrer">open on {qrHost(receipt.qrUrl)} ↗</a></p>}
-      {img && (
-        <button type="button" className="receipt-thumb" onClick={() => setZoom(true)} aria-label={`See the full photo of the receipt from ${receipt.store || 'the store'}`}>
-          <img src={img} alt="" />
-          <span className="small">Tap to see the full receipt</span>
-        </button>
-      )}
-      <DownloadPhoto src={img} name={fileName} onSaved={() => showToast('Downloading the photo. Look in your Downloads.')} />
+      <ReceiptEvidenceGallery images={images} name={receipt.store||'Receipt'} fileName={fileName} download showToast={showToast} />
       <label className="field" style={{ marginTop: 14 }}>
         <span>Counts toward a shopping list</span>
         <select className="input" value={live.shoppingTrip || ''} disabled={assigning || !canEdit} onChange={(e) => pickList(e.target.value)}>
@@ -359,14 +358,8 @@ export function ReceiptDetail({ receipt, onClose, onDelete }) {
         </select>
       </label>
       {!listNames.length && <p className="tiny muted">Make a trip list on the List page first, such as Christmas 2026.</p>}
-      {zoom && img && createPortal(
-        <div className="photo-view" role="dialog" aria-label={`Receipt from ${receipt.store || 'the store'}`} onClick={() => setZoom(false)}>
-          <img src={img} alt={`Receipt from ${receipt.store || 'the store'}`} />
-          <div className="photo-cap"><span className="small">Tap anywhere to close</span></div>
-        </div>,
-        document.body,
-      )}
-      <button type="button" className="btn danger block" style={{ marginTop: 14 }} onClick={() => (confirm ? onDelete() : setConfirm(true))}>{confirm ? 'Tap again to delete the receipt' : 'Delete receipt'}</button>
+      {!isProtectedCapture(receipt)&&<button type="button" className="btn danger block" style={{ marginTop: 14 }} onClick={() => (confirm ? onDelete() : setConfirm(true))}>{confirm ? 'Tap again to delete the receipt' : 'Delete receipt'}</button>}
+      {isProtectedCapture(receipt)&&<p className="muted" style={{marginTop:12}}>Saved receipt sections are retained.</p>}
     </Sheet>
   );
 }
@@ -792,7 +785,7 @@ function ReceiptRow({ r, picking, picked, onHold, onOpen, onToggle }) {
       {picking && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
       <div className="grow" style={{ minWidth: 0 }}>
         <FitText className="name" lines={2}>{r.store || 'Receipt'}</FitText>
-        <FitText className="meta-line">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'email' ? 'emailed' : r.uploadedByName}</FitText>
+        <FitText className="meta-line">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')}{r.sectionCount>1?` · ${r.sectionCount} sections`:''} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'email' ? 'emailed' : r.uploadedByName}</FitText>
       </div>
       <div className="price">{fmtMoney(r.total)}</div>
     </div>
