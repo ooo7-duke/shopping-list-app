@@ -518,7 +518,7 @@ function StoresSheet({ forItem, onAdded, onClose }) {
         {rows.map((r, i) => (
           <div key={r.id} className="card" style={{ background: 'var(--card)' }}>
             <label className="field"><span>Store name</span>
-              <select className="input" value={pickOf(r)} onChange={(e) => pick(i, e.target.value)}>
+              <select className="input" aria-label="Store name" value={pickOf(r)} onChange={(e) => pick(i, e.target.value)}>
                 <option value="" disabled>Pick your store or add a new one</option>
                 <option value={NEW_STORE}>+ A new store</option>
                 {[['Frequently used', choices.frequent], ['Your saved stores', choices.saved], ['Common stores', choices.common]].map(([heading, names]) => names.length > 0 && (
