@@ -64,6 +64,7 @@ function corroboratedOverlap(previous, current) {
   return {
     count: safe ? count : 0,
     uncertain: !safe && (candidates.length > 0 || verified || (Number.isInteger(count) && count > 0)),
+    suspectedCount: Math.max(verified ? 1 : 0, ...candidates, Number.isInteger(count) && count > 0 ? Math.min(count, a.length, b.length) : 0),
   };
 }
 
@@ -116,7 +117,12 @@ export function mergeReceiptSections(parsed, expectedCount) {
     if (current.complete !== true) issues.push('Section ' + number + ' may contain unreadable or cut-off lines. Verify against the photo.');
     const overlap = previous ? corroboratedOverlap(previous, current) : { count: 0, uncertain: false };
     if (previous && !overlap.count && !overlap.uncertain && current.continuityConfirmed !== true) issues.push('Continuity between sections ' + (number - 1) + ' and ' + number + ' could not be confirmed. Check for missed lines.');
-    if (overlap.uncertain) issues.push('Possible overlap between sections ' + (number - 1) + ' and ' + number + '. All uncertain lines were kept; compare the photos.');
+    if (overlap.uncertain) {
+      issues.push('Possible overlap between sections ' + (number - 1) + ' and ' + number + '. All uncertain lines were kept; compare the photos.');
+      for (const index of previousIndexes.slice(-overlap.suspectedCount)) {
+        if (index !== undefined) items[index].overlapUncertain = true;
+      }
+    }
     const indexes = [];
     for (let i = 0; i < current.items.length; i++) {
       const row = current.items[i];
@@ -138,7 +144,7 @@ export function mergeReceiptSections(parsed, expectedCount) {
         issues.push('Section ' + number + ': verify quantity and price for ' + (row.rawText || row.name) + '.');
       }
       indexes.push(items.length);
-      items.push({ ...row, quantity: finite(row.quantity) ?? 1, sectionNumbers: [number] });
+      items.push({ ...row, quantity: finite(row.quantity) ?? 1, sectionNumbers: [number], ...(overlap.uncertain && i < overlap.suspectedCount ? {overlapUncertain:true} : {}) });
     }
     previous = current; previousIndexes = indexes;
   }
