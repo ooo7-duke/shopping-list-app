@@ -11,7 +11,7 @@ export function validateReceiptSections(dataUrls) {
   let total = 0;
   const seen = new Set();
   for (const url of dataUrls) {
-    if (typeof url !== 'string' || url.length > MAX_RECEIPT_SECTION_CHARS || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(url)) {
+    if (typeof url !== 'string' || url.length > MAX_RECEIPT_SECTION_CHARS || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(url) || (url.length - 'data:image/jpeg;base64,'.length) % 4 !== 0) {
       throw new Error('Each receipt section must be a JPEG of at most 880,000 characters.');
     }
     if (seen.has(url)) throw new Error('The same photo was selected twice. Remove the duplicate before reading.');
@@ -58,7 +58,7 @@ function corroboratedOverlap(previous, current) {
   // Require a unique sequence of at least TWO distinct printed product rows, the same
   // ordered suffix/prefix and explicit visual confirmation. A lone identical product,
   // repeated sequence, or a conflicting claim is ambiguous and is kept, not collapsed.
-  const safe = verified && Number.isInteger(count) && count >= 2 &&
+  const safe = previous.complete === true && current.complete === true && verified && Number.isInteger(count) && count >= 2 &&
     candidates.includes(count) && candidates.filter(n => n >= 2).length === 1 &&
     new Set(pattern).size >= 2 && occurrences(a, pattern) === 1 && occurrences(b, pattern) === 1;
   return {
@@ -144,7 +144,14 @@ export function mergeReceiptSections(parsed, expectedCount) {
         issues.push('Section ' + number + ': verify quantity and price for ' + (row.rawText || row.name) + '.');
       }
       indexes.push(items.length);
-      items.push({ ...row, quantity: finite(row.quantity) ?? 1, sectionNumbers: [number], ...(overlap.uncertain && i < overlap.suspectedCount ? {overlapUncertain:true} : {}) });
+      items.push({
+        rawText: typeof row.rawText === 'string' ? row.rawText : '',
+        name: typeof row.name === 'string' && row.name.trim() ? row.name : String(row.rawText || ''),
+        quantity: finite(row.quantity) ?? 1, unitPrice: finite(row.unitPrice), lineTotal: finite(row.lineTotal),
+        category: typeof row.category === 'string' ? row.category : 'Other',
+        matchName: typeof row.matchName === 'string' ? row.matchName : '',
+        sectionNumbers: [number], ...(overlap.uncertain && i < overlap.suspectedCount ? {overlapUncertain:true} : {}),
+      });
     }
     previous = current; previousIndexes = indexes;
   }
@@ -152,6 +159,8 @@ export function mergeReceiptSections(parsed, expectedCount) {
   const result = {};
   for (const key of ['store','date','total','tax','subtotal','discount','orderId']) result[key] = metadata(sections, key, issues);
   // No guessed values: explicitly highlight missing reconciliation evidence.
+  if (!result.store) issues.push('The store was not confirmed. Enter or verify it before saving.');
+  if (!result.date) issues.push('The printed receipt date was not confirmed. Enter or verify it before saving.');
   if (result.total === null) issues.push('The printed receipt total was not confirmed. Enter or verify it before saving.');
   return { ...result, items, issues: [...new Set(issues)], overlapRemoved };
 }
