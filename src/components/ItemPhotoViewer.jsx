@@ -63,7 +63,7 @@ export default function ItemPhotoViewer({ src, name, note, onClose, triggerRef }
   const ready=!failed;
   return createPortal(
     <dialog className="item-photo-viewer" ref={dialogRef} aria-labelledby={title} aria-modal="true"
-      onCancel={e=>{e.preventDefault();stop(e);requestClose();}} onClick={stop} onPointerDown={stop} onPointerUp={stop} onTouchStart={stop} onTouchMove={stop} onTouchEnd={stop} onKeyDown={key}>
+      onCancel={e=>{e.preventDefault();stop(e);requestClose();}} onClick={stop} onContextMenu={e=>{e.preventDefault();stop(e);}} onPointerDown={stop} onPointerUp={stop} onPointerCancel={stop} onTouchStart={stop} onTouchMove={stop} onTouchEnd={stop} onKeyDown={key}>
       <header className="item-photo-header">
         <div className="item-photo-heading"><h2 id={title}>{name || 'Item photo'}</h2>{note&&<p>{note}</p>}</div>
         <button type="button" className="item-photo-control" ref={closeButton} onClick={requestClose} aria-label="Close photo">Close</button>
