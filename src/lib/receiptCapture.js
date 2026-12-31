@@ -50,3 +50,21 @@ export function assertCaptureTransactionSize(ops) {
   if (ops.length > 450) throw new Error('This receipt has too many lines to save together. Review the receipt and try again.');
   if (encoder.encode(JSON.stringify(ops)).byteLength >= MAX_RECEIPT_TRANSACTION_BYTES) throw new Error('This receipt is too large to save together. Retake smaller sections or review the receipt lines.');
 }
+
+// Capture-only validation. The legacy receipt path retains its existing semantics.
+export function captureAmounts(receipt, lines) {
+  const amount = (value, label) => {
+    if (value === '' || value == null) return null;
+    if (!Number.isFinite(Number(value))) throw new Error('Check the ' + label + ' before saving this receipt.');
+    return Number(value);
+  };
+  const fields = Object.fromEntries([['total','receipt total'],['tax','tax'],['subtotal','subtotal'],['discount','discount']].map(([key,label]) => [key, amount(receipt[key], label)]));
+  for (const line of lines) {
+    if (line.skip) continue;
+    if (!Number.isFinite(Number(line.quantity)) || Number(line.quantity) === 0) throw new Error('Check the quantity for each tracked receipt line.');
+    amount(line.unitPrice, 'unit price');
+    amount(line.lineTotal, 'line total');
+    if (!line.itemId && !String(line.newName || line.name || line.rawText || '').trim()) throw new Error('Name each tracked receipt line before saving.');
+  }
+  return fields;
+}
