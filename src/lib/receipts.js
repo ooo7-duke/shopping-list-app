@@ -199,6 +199,23 @@ function demoExtract(knownNames) {
 }
 
 
+// Keep legacy normalization intact for previous receipt flows; verify dates in the new flow.
+function normalizeMultipartReceipt(merged) {
+  const normalized = normalize(merged);
+  let { date } = normalized;
+  const issues = [...merged.issues];
+  if (merged.date && (!date || !/^\d{4}-\d{2}-\d{2}$/.test(merged.date) ||
+    (() => {
+      const d = new Date(date);
+      const printed = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+      return printed !== merged.date;
+    })())) {
+    date = null;
+    issues.push('The receipt date is ambiguous or invalid. Enter the date printed on the receipt.');
+  }
+  return { ...merged, date, issues };
+}
+
 /**
  * Read one logical receipt across ordered photos. This uses the existing AI read quota
  * and normal retry policy once for the entire batch, never one request per photo.
@@ -208,7 +225,7 @@ export async function extractReceiptSections(dataUrls, knownNames, app, cats = H
   await takeAiRead(app);
   if (DEMO_MODE) {
     const merged = mergeReceiptSections(demoReceiptSections(dataUrls.length, knownNames), dataUrls.length);
-    return { ...merged, ...normalize(merged) };
+    return normalizeMultipartReceipt(merged);
   }
   const { Schema } = await import('firebase/ai');
   const rowSchema = Schema.object({
@@ -248,5 +265,5 @@ KNOWN ITEMS: ${knownNames.slice(0,250).join(' | ') || '(none yet)'}`;
   });
   const parsed = await generateJSON(app, { schema, temperature: 0 }, parts);
   const merged = mergeReceiptSections(parsed, dataUrls.length);
-  return { ...merged, ...normalize(merged) };
+  return normalizeMultipartReceipt(merged);
 }
