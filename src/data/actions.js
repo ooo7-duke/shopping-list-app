@@ -10,6 +10,7 @@ import { fetchQuotes, hasPriceProvider, mergeQuotes } from '../lib/prices.js';
 import { paidWithId } from '../lib/expenses.js';
 import { priorityForEntry, priorityPatch, itemPriority } from '../lib/priority.js';
 import { guessStoreType, rememberStoreKinds, storeLabel } from '../lib/tripPlan.js';
+import { receiptCaptureIdentity, isProtectedCapture, assertCaptureTransactionSize } from '../lib/receiptCapture.js';
 
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
@@ -288,7 +289,23 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
   const date = receipt.date;
   if (!Number.isFinite(date) || date <= 0 || toInputDate(date) > toInputDate()) throw new Error('Enter the date printed on the receipt.');
   const day = toInputDate(date);
-  const rid = receipt.id || backend.newId(accountId, 'receipts');
+  const capturing = receipt.images !== undefined;
+  const capture = capturing ? await receiptCaptureIdentity(receipt.images, { store: receipt.store, day, orderId: receipt.orderId, orderIdVerified: receipt.orderIdVerified }) : null;
+  const rid = capture?.id || receipt.id || backend.newId(accountId, 'receipts');
+  // Only this exact set of stored section bytes is an idempotent retry.
+  const existingCapture = async () => {
+    if (!capture) return false;
+    const existing = await backend.getDocData(accountId, 'receipts', rid);
+    if (!existing) return false;
+    if (existing.captureHash !== capture.captureHash || !Array.isArray(existing.imageIds) || existing.imageIds.length !== capture.imageIds.length) {
+      throw new Error('A different receipt is already associated with this capture. Open Past receipts before continuing.');
+    }
+    return true;
+  };
+  if (capture && await existingCapture()) return rid;
+  if (capture?.orderGuardId && await backend.getDocData(accountId, 'receiptImages', capture.orderGuardId)) {
+    throw new Error('This store, date and verified receipt number have already been saved. Open Past receipts instead.');
+  }
   const ops = [];
   const pending = new Map();
   const byId = new Map(items.map((item) => [item.id, item]));
@@ -339,6 +356,7 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
       unitPrice, total: line.lineTotal != null ? Number(line.lineTotal) : unitPrice != null ? Math.round(unitPrice * qty * 100) / 100 : null,
       purchasedAt, purchasedBy: linked?.purchasedBy || user.uid, purchasedByName: linked?.purchasedByName || user.name,
       source: 'receipt', receiptId: rid, rawText: line.rawText || '',
+      ...(capture && Array.isArray(line.sectionNumbers) ? { sectionNumbers: [...new Set(line.sectionNumbers.filter(n => Number.isInteger(n) && n >= 1 && n <= capture.imageIds.length))] } : {}),
     });
     if (linked) {
       const { id, ...before } = linked;
@@ -357,10 +375,28 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
 
   ops.push({
     type: 'set', coll: 'receipts', id: rid, expected: null,
-    data: clean({ store: receipt.store || '', date, total: receipt.total != null ? Number(receipt.total) : null, tax: receipt.tax ?? null, lineCount: lines.filter((l) => !l.skip).length, matched, uploadedBy: user.uid, uploadedByName: user.name, createdAt: Date.now(), hasImage: !!receipt.image, qrText: receipt.qrText || null, qrUrl: receipt.qrUrl || null, source: receipt.source || null, emailId: receipt.emailId || null, orderId: receipt.orderId || null }),
+    data: clean({ store: receipt.store || '', date, total: receipt.total != null ? Number(receipt.total) : null, tax: receipt.tax ?? null, lineCount: lines.filter((l) => !l.skip).length, matched, uploadedBy: user.uid, uploadedByName: user.name, createdAt: Date.now(), hasImage: !!receipt.image || !!capture, qrText: receipt.qrText || null, qrUrl: receipt.qrUrl || null, source: receipt.source || null, emailId: receipt.emailId || null, orderId: receipt.orderId || null,
+      ...(capture ? { captureHash: capture.captureHash, imageIds: capture.imageIds, sectionCount: capture.imageIds.length, orderIdVerified: receipt.orderIdVerified === true, subtotal: receipt.subtotal ?? null, discount: receipt.discount ?? null } : {}) }),
   });
-  if (receipt.image) ops.push({ type: 'set', coll: 'receiptImages', id: rid, data: { dataUrl: receipt.image } });
-  await backend.commit(accountId, ops);
+  if (capture) {
+    receipt.images.forEach((dataUrl, i) => ops.push({ type: 'set', coll: 'receiptImages', id: capture.imageIds[i], expected: null, data: { dataUrl, receiptId: rid, sectionNumber: i + 1 } }));
+    if (capture.orderGuardId) ops.push({ type: 'set', coll: 'receiptImages', id: capture.orderGuardId, expected: null, data: { kind: 'capture-order-guard', receiptId: rid, captureHash: capture.captureHash } });
+    assertCaptureTransactionSize(ops);
+    try {
+      await backend.commit(accountId, ops);
+    } catch (err) {
+      // A response can be lost after the atomic commit. Read the deterministic receipt ID
+      // before attempting another write, including when a simultaneous capture won the race.
+      if (await existingCapture().catch(() => false)) return rid;
+      if (capture.orderGuardId && await backend.getDocData(accountId, 'receiptImages', capture.orderGuardId).catch(() => null)) {
+        throw new Error('This store, date and verified receipt number have already been saved. Open Past receipts instead.');
+      }
+      throw err;
+    }
+  } else {
+    if (receipt.image) ops.push({ type: 'set', coll: 'receiptImages', id: rid, data: { dataUrl: receipt.image } });
+    await backend.commit(accountId, ops);
+  }
   return rid;
 }
 
@@ -403,6 +439,7 @@ export async function assignReceiptToList(ctx, receipt, listName, purchases = []
 }
 
 export async function deleteReceipt(ctx, receipt, purchases) {
+  if (isProtectedCapture(receipt)) throw new Error('Saved receipt sections and their purchase records are retained.');
   const ops = [{ type: 'remove', coll: 'receipts', id: receipt.id }, { type: 'remove', coll: 'receiptImages', id: receipt.id }];
   for (const p of purchases.filter((x) => x.receiptId === receipt.id)) ops.push(removeReceiptLine(p));
   await ctx.backend.commit(ctx.accountId, ops);
@@ -412,6 +449,7 @@ export async function deleteReceipt(ctx, receipt, purchases) {
 // purchases. Returns an undo that puts all of it back (photos one at a time, since each can be
 // close to Firestore's 1 MB limit).
 export async function deleteReceipts(ctx, receipts, purchases) {
+  if (receipts.some(isProtectedCapture)) throw new Error('Saved receipt sections and their purchase records are retained.');
   const { backend, accountId } = ctx;
   const ids = new Set(receipts.map((r) => r.id));
   const photos = [];
