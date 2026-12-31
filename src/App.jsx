@@ -12,7 +12,7 @@ import AccountSheet from './components/AccountSheet.jsx';
 import { SignIn, Onboarding, InviteBanner } from './components/Welcome.jsx';
 import { LookupMeter, BackToTop, LookPicker, SiteFooter } from './components/PageExtras.jsx';
 import { ListIcon, CartIcon, ReceiptIcon, ChartIcon, BriefcaseIcon, ChevronDown, LogoMark, MenuIcon, ArrowLeftIcon, ArrowRightIcon, BuildingIcon } from './components/Icons.jsx';
-import { isOnList } from './data/actions.js';
+import { shoppingListState } from './data/actions.js';
 import { can, DEMO_MODE, APP_NAME } from './lib/config.js';
 import { initials } from './lib/format.js';
 
@@ -91,6 +91,7 @@ function Shell() {
   const { tab, go, step, back, forward } = useHashTab();
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [tripSelection, setTripSelection] = useState(null);
   const headRef = useRef();
 
   useEffect(() => {
@@ -122,7 +123,9 @@ function Shell() {
     if (history.state?.[navState]?.from === mealWeek) step(-1);
     else go(mealWeek, true);
   }
-  const listCount = items.filter((i) => isOnList(i) && i.status !== 'ordered').length;
+  const shoppingTrip = tripSelection?.accountId === account.id ? tripSelection.name : '';
+  const { listItems, onList } = shoppingListState(items, shoppingTrip);
+  const listCount = onList.length;
   const View = { list: ListView, stores: StoresView, trips: TripsView, meals: MealPlanView, receipts: ReceiptsView, insights: InsightsView, expenses: ExpenseView }[current];
 
   return (
@@ -161,7 +164,8 @@ function Shell() {
       <main className={current === 'insights' || current === 'trips' ? 'wide' : ''}>
         <MovedBanner />
         <InviteBanner />
-        {current === 'list' ? <ListView integratedStores={!classicShopping} /> : current === 'meals' ? <MealPlanView key={account.id} mealType={mealType} mealDay={mealDay}
+        {current === 'list' ? <ListView integratedStores={!classicShopping} shoppingTrip={shoppingTrip} listItems={listItems} onList={onList}
+          onSelectTrip={(name) => setTripSelection({ accountId: account.id, name })} /> : current === 'meals' ? <MealPlanView key={account.id} mealType={mealType} mealDay={mealDay}
           onChooseType={(type) => go(type === 'lunch' ? 'meals/lunch' : 'meals')}
           onChooseDay={(day) => go(`meals/${mealType === 'lunch' ? 'lunch' : 'dinner'}/${day}`)}
           onWeek={backToMealWeek} /> : <View key={current} />}
