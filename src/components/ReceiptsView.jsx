@@ -2,6 +2,7 @@ import { Fragment,useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
+import PurchaseHistoryImport from './PurchaseHistoryImport.jsx';
 import { compressImage, extractReceiptSections, validateReceiptSections, isImageFile, toReadableImage } from '../lib/receipts.js';
 import ReceiptCaptureDraft from './ReceiptCaptureDraft.jsx';
 import ReceiptEvidenceGallery from './ReceiptEvidenceGallery.jsx';
@@ -37,13 +38,14 @@ export default function ReceiptsView(){const {account}=useApp();return <ReceiptW
 function ReceiptWorkspace() {
   const { ctx, account, items, receipts, purchases, backend, showToast } = useApp();
   // Press and hold a receipt to pick several, then delete them together, with Undo.
-  const rPick = usePick(receipts.filter(r=>!isProtectedCapture(r)).map(r=>r.id));
+  const rPick = usePick(receipts.filter(r=>!isProtectedCapture(r)&&r.source!=='retailer_import').map(r=>r.id));
+  const [historyOpen,setHistoryOpen]=useState(false);
   const [delAsk, setDelAsk] = useState(false);
   async function deletePicked() {
     const list = receipts.filter((r) => rPick.has(r.id));
     setDelAsk(false);
     if (!list.length) return;
-    if(list.some(isProtectedCapture)){showToast('Saved capture sections and their receipts are retained. Select legacy receipts separately.');return;}
+    if(list.some(r=>isProtectedCapture(r)||r.source==='retailer_import')){showToast('Saved capture sections and their receipts are retained. Select legacy receipts separately.');return;}
     try {
       const undo = await deleteReceipts(ctx, list, purchases);
       rPick.stop();
@@ -111,6 +113,8 @@ function ReceiptWorkspace() {
         </div>
       </div>
 
+      <button className="btn block history-entry" onClick={()=>setHistoryOpen(true)}>Import / view purchase history</button>
+      {historyOpen&&<PurchaseHistoryImport onClose={()=>setHistoryOpen(false)}/>}
       <div
         className={`drop receipt-capture-drop${over ? ' over' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
@@ -149,7 +153,7 @@ function ReceiptWorkspace() {
         <div className="list">
           {receipts.map((r) => (
             <ReceiptRow key={r.id} r={r} picking={rPick.on} picked={rPick.has(r.id)}
-              onHold={isProtectedCapture(r)?undefined:()=>rPick.start(r.id)} onOpen={()=>rPick.on&&!isProtectedCapture(r)?rPick.toggle(r.id):setViewing(r)} onToggle={()=>rPick.toggle(r.id)} />
+              onHold={(isProtectedCapture(r)||r.source==='retailer_import')?undefined:()=>rPick.start(r.id)} onOpen={()=>rPick.on&&!isProtectedCapture(r)&&r.source!=='retailer_import'?rPick.toggle(r.id):setViewing(r)} onToggle={()=>rPick.toggle(r.id)} />
           ))}
         </div>
       )}
@@ -354,15 +358,16 @@ export function ReceiptDetail({ receipt, onClose, onDelete }) {
       </table>
       {receipt.qrUrl && <p className="small" style={{ marginTop: 10 }}>QR code on the receipt: <a href={receipt.qrUrl} target="_blank" rel="noopener noreferrer">open on {qrHost(receipt.qrUrl)} ↗</a></p>}
       <ReceiptEvidenceGallery images={images} name={receipt.store||'Receipt'} fileName={fileName} download showToast={showToast} />
-      <label className="field" style={{ marginTop: 14 }}>
+      {receipt.source!=='retailer_import'&&<label className="field" style={{ marginTop: 14 }}>
         <span>Counts toward a shopping list</span>
         <select className="input" value={live.shoppingTrip || ''} disabled={assigning || !canEdit} onChange={(e) => pickList(e.target.value)}>
           <option value="">No list</option>
           {listNames.map((n) => <option key={tripKey(n)} value={n}>{n}</option>)}
         </select>
-      </label>
-      {!listNames.length && <p className="tiny muted">Make a trip list on the List page first, such as Christmas 2026.</p>}
-      {!isProtectedCapture(receipt)&&<button type="button" className="btn danger block" style={{ marginTop: 14 }} onClick={() => (confirm ? onDelete() : setConfirm(true))}>{confirm ? 'Tap again to delete the receipt' : 'Delete receipt'}</button>}
+      </label>}
+      {receipt.source!=='retailer_import'&&!listNames.length && <p className="tiny muted">Make a trip list on the List page first, such as Christmas 2026.</p>}
+      {!isProtectedCapture(receipt)&&receipt.source!=='retailer_import'&&<button type="button" className="btn danger block" style={{ marginTop: 14 }} onClick={() => (confirm ? onDelete() : setConfirm(true))}>{confirm ? 'Tap again to delete the receipt' : 'Delete receipt'}</button>}
+      {receipt.source==='retailer_import'&&<p className="muted">Imported order. Open Purchase history to see all saved items, including older orders.</p>}
       {isProtectedCapture(receipt)&&<p className="muted" style={{marginTop:12}}>Saved receipt sections are retained.</p>}
     </Sheet>
   );
@@ -784,12 +789,12 @@ function ReceiptRow({ r, picking, picked, onHold, onOpen, onToggle }) {
   const rowRef = useStackPrice();
   return (
     <div ref={rowRef} className={`item${onHold?' holdable':''}${picked ? ' selected' : ''}`} onClick={onOpen} {...hold} tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); else if (e.key === ' ' && picking&&!isProtectedCapture(r)) { e.preventDefault(); onToggle(); } }}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); else if (e.key === ' ' && picking&&!isProtectedCapture(r)&&r.source!=='retailer_import') { e.preventDefault(); onToggle(); } }}
       aria-label={`${r.store || 'Receipt'}${picked ? ', selected' : ''}`}>
-      {picking&&!isProtectedCapture(r) && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
+      {picking&&!isProtectedCapture(r)&&r.source!=='retailer_import' && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
       <div className="grow" style={{ minWidth: 0 }}>
         <FitText className="name" lines={2}>{r.store || 'Receipt'}</FitText>
-        <FitText className="meta-line">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')}{r.sectionCount>1?` · ${r.sectionCount} sections`:''} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'email' ? 'emailed' : r.uploadedByName}</FitText>
+        <FitText className="meta-line">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')}{r.sectionCount>1?` · ${r.sectionCount} sections`:''} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'retailer_import' ? 'imported order' : r.source === 'email' ? 'emailed' : r.uploadedByName}</FitText>
       </div>
       <div className="price">{fmtMoney(r.total)}</div>
     </div>

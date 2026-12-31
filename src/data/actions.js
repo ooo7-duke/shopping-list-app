@@ -11,6 +11,7 @@ import { paidWithId } from '../lib/expenses.js';
 import { priorityForEntry, priorityPatch, itemPriority } from '../lib/priority.js';
 import { guessStoreType, rememberStoreKinds, storeLabel } from '../lib/tripPlan.js';
 import { canonicalStoreName, storeKey } from '../lib/storePreferences.js';
+import { retailerFor, retailerOrderKey, historyIdentity, validateHistoryOrder, duplicateHistoryOrder, MAX_HISTORY_BATCH } from '../lib/retailerHistory.js';
 import { receiptCaptureIdentity, isProtectedCapture, assertCaptureTransactionSize, captureAmounts } from '../lib/receiptCapture.js';
 
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -316,6 +317,12 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
   if (capture?.orderGuardId && await backend.getDocData(accountId, 'receiptImages', capture.orderGuardId)) {
     throw new Error('This store, date and verified receipt number have already been saved. Open Past receipts instead.');
   }
+  let retailGuard=null;
+  const retailer=retailerFor(receipt.store), retailKey=retailerOrderKey(retailer,receipt.orderId);
+  if(retailKey && (capture ? receipt.orderIdVerified===true : receipt.source==='email')){
+    retailGuard=await historyIdentity({retailer,orderId:receipt.orderId,key:retailKey});
+    if(await backend.getDocData(accountId,'receiptImages',retailGuard.guardId)||await backend.getDocData(accountId,'receipts',retailGuard.receiptId))throw Error('This retailer order is already saved in purchase history.');
+  }
   const amounts = capture ? captureAmounts(receipt, lines) : null;
   const ops = [];
   const pending = new Map();
@@ -389,6 +396,7 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
     data: clean({ store: receipt.store || '', date, total: receipt.total != null ? Number(receipt.total) : null, tax: receipt.tax ?? null, lineCount: lines.filter((l) => !l.skip).length, matched, uploadedBy: user.uid, uploadedByName: user.name, createdAt: Date.now(), hasImage: !!receipt.image || !!capture, qrText: receipt.qrText || null, qrUrl: receipt.qrUrl || null, source: receipt.source || null, emailId: receipt.emailId || null, orderId: receipt.orderId || null,
       ...(capture ? { captureHash: capture.captureHash, imageIds: capture.imageIds, sectionCount: capture.imageIds.length, orderIdVerified: receipt.orderIdVerified === true, total: amounts.total, tax: amounts.tax, subtotal: amounts.subtotal, discount: amounts.discount } : {}) }),
   });
+  if(retailGuard)ops.push({type:'set',coll:'receiptImages',id:retailGuard.guardId,expected:null,data:{kind:'retailer-order-guard',receiptId:rid}});
   if (capture) {
     captureImages.forEach((dataUrl, i) => ops.push({ type: 'set', coll: 'receiptImages', id: capture.imageIds[i], expected: null, data: { dataUrl, receiptId: rid, sectionNumber: i + 1 } }));
     if (capture.orderGuardId) ops.push({ type: 'set', coll: 'receiptImages', id: capture.orderGuardId, expected: null, data: { kind: 'capture-order-guard', receiptId: rid, captureHash: capture.captureHash } });
@@ -450,7 +458,7 @@ export async function assignReceiptToList(ctx, receipt, listName, purchases = []
 }
 
 export async function deleteReceipt(ctx, receipt, purchases) {
-  if (isProtectedCapture(receipt)) throw new Error('Saved receipt sections and their purchase records are retained.');
+  if (isProtectedCapture(receipt)||receipt.source==='retailer_import') throw new Error('Saved receipt sections and their purchase records are retained.');
   const ops = [{ type: 'remove', coll: 'receipts', id: receipt.id }, { type: 'remove', coll: 'receiptImages', id: receipt.id }];
   for (const p of purchases.filter((x) => x.receiptId === receipt.id)) ops.push(removeReceiptLine(p));
   await ctx.backend.commit(ctx.accountId, ops);
@@ -460,7 +468,7 @@ export async function deleteReceipt(ctx, receipt, purchases) {
 // purchases. Returns an undo that puts all of it back (photos one at a time, since each can be
 // close to Firestore's 1 MB limit).
 export async function deleteReceipts(ctx, receipts, purchases) {
-  if (receipts.some(isProtectedCapture)) throw new Error('Saved receipt sections and their purchase records are retained.');
+  if (receipts.some(r=>isProtectedCapture(r)||r.source==='retailer_import')) throw new Error('Saved receipt sections and their purchase records are retained.');
   const { backend, accountId } = ctx;
   const ids = new Set(receipts.map((r) => r.id));
   const photos = [];
@@ -565,4 +573,36 @@ export const getExpenseImage = (ctx, id) => ctx.backend.getMine(ctx.user.uid, 'e
 export const deleteExpenseTrips = (ctx, trips) => archiveExpenseTrips(ctx, trips);
 export async function deleteExpenses() {
   throw new Error('Saved trip expenses and photos cannot be deleted.');
+}
+
+// Historical imports use atomic per-order transactions and never write to items or lists.
+// All saved receipt headers are fetched from the server before saving, not only the latest 300.
+export async function saveRetailerOrders(ctx, selected, confirmed) {
+  const {backend,accountId,user,role,account}=ctx;
+  if(!confirmed||!accountId||!user?.uid||!['owner','editor','requester'].includes(role))throw Error('Confirm reviewed purchases in the selected shopping account.');
+  if(!Array.isArray(selected)||!selected.length||selected.length>MAX_HISTORY_BATCH)throw Error('Choose 1–100 reviewed orders.');
+  const headers=await backend.listReceiptHeaders(accountId),result=[];
+  const cats=account?.categories||HOUSEHOLD_CATEGORIES;
+  for(const entry of selected){
+    try{
+      const o=validateHistoryOrder(entry.order);
+      const dup=duplicateHistoryOrder(o,headers);
+      if(dup.kind==='existing'){result.push({key:o.key,status:'duplicate'});continue;}
+      if(dup.kind==='possible'&&!entry.possibleConfirmed)throw Error('Review the possible duplicate before saving.');
+      const {receiptId,guardId}=await historyIdentity(o);
+      const receipt={store:o.retailer,retailer:o.retailer,retailerOrderKey:o.key,orderId:o.orderId,date:o.dateMs,orderDate:o.date,total:o.total,tax:null,lineCount:o.lines.length,matched:0,uploadedBy:user.uid,uploadedByName:user.name||'',createdAt:Date.now(),hasImage:false,source:'retailer_import',importSource:o.source,summaryOnly:!!o.summaryOnly,emailId:o.emailId||null};
+      const ops=[{type:'set',coll:'receipts',id:receiptId,expected:null,data:receipt},{type:'set',coll:'receiptImages',id:guardId,expected:null,data:{kind:'retailer-order-guard',receiptId}}];
+      o.lines.forEach((l,i)=>ops.push({type:'set',coll:'purchases',id:receiptId+'-'+i,expected:null,data:{itemId:null,name:l.name,category:guessCategory(l.name,cats),store:o.retailer,qty:l.quantity,unit:'',unitPrice:l.unitPrice,total:l.lineTotal,purchasedAt:o.dateMs,purchasedBy:user.uid,purchasedByName:user.name||'',source:'retailer_import',receiptId,rawText:''}}));
+      assertCaptureTransactionSize(ops);
+      try{await backend.commit(accountId,ops);}
+      catch(e){
+        const existing=await backend.getDocData(accountId,'receipts',receiptId).catch(()=>null);
+        const guard=await backend.getDocData(accountId,'receiptImages',guardId).catch(()=>null);
+        if(existing?.retailerOrderKey===o.key||guard){result.push({key:o.key,status:'duplicate'});continue;}
+        throw e;
+      }
+      headers.push({...receipt,id:receiptId});result.push({key:o.key,status:'saved'});
+    }catch(e){result.push({key:entry.order?.key,status:'error',message:e.message||'Save failed.'});}
+  }
+  return result;
 }

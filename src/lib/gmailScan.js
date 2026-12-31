@@ -109,3 +109,38 @@ export async function scanBothEmailSources({ travel = false } = {}) {
     ],
   };
 }
+
+// User-initiated, paged retailer search; no broad mailbox sweep, no background token.
+export async function scanRetailerGmail({retailer,from,to,pageToken}){
+  if(DEMO_MODE)return {messages:[],nextPageToken:null};
+  const { retailerSender,checkDateRange }=await import('./retailerHistory.js');
+  checkDateRange(from,to);
+  const domain=retailer==='Amazon'?'amazon.com':retailer==='Walmart'?'walmart.com':null;
+  if(!domain)throw Error('Choose Amazon or Walmart.');
+  const end=new Date(to+'T12:00:00Z');end.setUTCDate(end.getUTCDate()+2);
+  const start=new Date(from+'T12:00:00Z');start.setUTCDate(start.getUTCDate()-1);
+  const dateQuery=d=>d.toISOString().slice(0,10).replaceAll('-','/');
+  const q=`from:${domain} after:${dateQuery(start)} before:${dateQuery(end)} -category:promotions {receipt invoice "delivered" "order confirmation" "picked up" "order total" "your order"}`;
+  const token=await backend.gmailAccessToken();
+  const params=new URLSearchParams({q,maxResults:'30',...(pageToken?{pageToken}:{})});
+  const search=await getJson(API+'?'+params,token);
+  const messages=[];
+  const ids=search.messages||[];
+  for(let i=0;i<ids.length;i+=4){
+    // Metadata only until a specific receipt is selected for reading.
+    const records=await Promise.all(ids.slice(i,i+4).map(m=>getJson(API+'/'+encodeURIComponent(m.id)+'?format=metadata&metadataHeaders=From&metadataHeaders=Subject',token)));
+    for(const raw of records){
+      const m=gmailMessage(raw);
+      if(retailerSender(m.from)===retailer&&!/\b(refund(?:ed)?|cancel(?:led|ed|lation)?|return(?:ed)?)\b/i.test(m.subject))messages.push(m);
+    }
+  }
+  return {messages,nextPageToken:search.nextPageToken||null};
+}
+export async function readRetailerGmailMessage(message,retailer){
+  const {retailerSender}=await import('./retailerHistory.js');
+  if(!/^gmail:[a-zA-Z0-9_-]+$/.test(message?.id||'')||retailerSender(message.from)!==retailer)throw Error('Choose a verified retailer email.');
+  const token=await backend.gmailAccessToken();
+  const full=await readMessage(message.id.slice(6),token,false);
+  if(!full||retailerSender(full.from)!==retailer)throw Error('No receipt confirmed in that retailer message.');
+  return full;
+}

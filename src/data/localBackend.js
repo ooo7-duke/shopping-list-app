@@ -193,3 +193,14 @@ export async function acceptInvite(invite, user) {
   save();
 }
 export async function cancelInvite(id) { delete state.invites[id]; save(); }
+
+export async function listReceiptHeaders(accountId) {
+  const rows=Object.values(state.data[accountId]?.receipts||{});
+  if(rows.length>5000)throw Error('Receipt history exceeds the safe duplicate-check limit.');
+  return structuredClone(rows);
+}
+export async function listReceiptLines(accountId,receiptId){
+  const rows=Object.values(state.data[accountId]?.purchases||{}).filter(r=>r.receiptId===receiptId);
+  if(rows.length>450)throw Error('Too many lines in this order.');
+  return structuredClone(rows);
+}
