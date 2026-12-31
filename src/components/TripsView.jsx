@@ -22,6 +22,7 @@ export default function TripsView({ embedded = false }) {
   const preferences = account?.settings?.storePreferences || {};
   const canonical = (name) => canonicalStoreName(name, preferences);
   const hidden = (name) => isStoreHidden(name, preferences);
+  const nearbyVisibleCount = new Set(savedStores.filter((s) => storeType(s.type) && !hidden(storeLabel(s))).map((s) => storeKey(canonical(storeLabel(s))))).size;
   const editor = can(role, 'edit');
   const now = Date.now();
   const lookahead = account?.settings?.lookaheadDays ?? 10;
@@ -114,7 +115,7 @@ export default function TripsView({ embedded = false }) {
     <div className="card" style={{ marginBottom: 14, marginTop: savedStores.length ? 14 : 0 }}>
       {savedStores.length ? (
         <div className="row wrap">
-          <p className="small grow">Planned as the fewest runs from your {savedStores.length} saved store{savedStores.length === 1 ? '' : 's'}. The store with the most of your list goes first, and the nearer one wins a tie.</p>
+          <p className="small grow">{nearbyVisibleCount ? <>Planned as the fewest runs from your {nearbyVisibleCount} visible nearby store{nearbyVisibleCount === 1 ? '' : 's'}. The store with the most of your list goes first, and the nearer one wins a tie.</> : <>No visible nearby stores. Existing assignments stay in the plan; restore or add stores to plan new trips.</>}</p>
           <button type="button" className="btn" onClick={() => setEditStores(true)}>Edit stores</button>
         </div>
       ) : (
@@ -454,10 +455,20 @@ function StoresSheet({ forItem, onAdded, onClose }) {
   const choices = storeGroups({ stores: [...original, ...kinds.map((k) => k.name)], items, purchases, receipts, commonStores: COMMON_STORES, preferences });
   const listed = (name) => choices.all.find((n) => storeKey(n) === storeKey(canonicalStoreName(name, preferences))) || null;
   // What the Store name list shows for a row: a listed store, the new-store box, or the prompt.
-  const pickOf = (r) => (r.typing ? NEW_STORE : listed(r.name) || (String(r.name || '').trim() ? NEW_STORE : ''));
+  const choiceForRow = (r) => String(r.name || '').trim() ? listed(storeLabel(r)) || listed(r.name) : null;
+  const pickOf = (r) => (r.typing ? NEW_STORE : choiceForRow(r) || (String(r.name || '').trim() ? NEW_STORE : ''));
   const pick = (i, value) => {
-    if (value === NEW_STORE) { set(i, { typing: true, name: listed(rows[i].name) ? '' : rows[i].name }); return; }
-    set(i, { typing: false, name: value, ...(value.includes(' · ') ? { place: '' } : {}) });
+    if (value === NEW_STORE) {
+      const listedRow = choiceForRow(rows[i]);
+      set(i, { typing: true, name: listedRow ? '' : rows[i].name, ...(listedRow ? { place: '' } : {}) });
+      return;
+    }
+    const split = value.lastIndexOf(' · ');
+    const place = split >= 0 ? value.slice(split + 3) : '';
+    // A known branch includes its location already. Split into editable name/place where
+    // it fits; otherwise preserve the full selected label in the name, never append twice.
+    if (split > 0) set(i, { typing: false, name: place.length <= 40 ? value.slice(0, split) : value, place: place.length <= 40 ? place : '' });
+    else set(i, { typing: false, name: value });
   };
   // What a store sells: unchanged for a store kept under its old name, the remembered kind for a
   // saved name, otherwise read from the name.
@@ -469,9 +480,15 @@ function StoresSheet({ forItem, onAdded, onClose }) {
   };
   async function save() {
     if (rows.some((r) => !String(r.name || '').trim())) { showToast('Pick or type a name for each store, or remove the empty one.'); return; }
+    if (rows.some((r) => {
+      const before = original.find((s) => s.id === r.id);
+      const name = String(r.name || '').trim();
+      const place = String(r.place || '').trim();
+      return (name.length > 120 && name !== String(before?.name || '').trim()) || (place.length > 40 && place !== String(before?.place || '').trim());
+    })) { showToast('Store name can be up to 120 characters; town or street up to 40. No names were changed.'); return; }
     const clean = rows.map((r) => {
-      const name = String(r.name || '').trim().slice(0, 100);
-      return { id: r.id, type: typeFor(r, name), name, place: String(r.place || '').trim().slice(0, 40), miles: r.miles === '' || r.miles == null ? null : Math.max(0, Math.round(Number(r.miles) * 10) / 10) };
+      const name = String(r.name || '').trim();
+      return { id: r.id, type: typeFor(r, name), name, place: String(r.place || '').trim(), miles: r.miles === '' || r.miles == null ? null : Math.max(0, Math.round(Number(r.miles) * 10) / 10) };
     });
     // Respect hidden suggestions on new or changed locations; existing nearby records
     // and historic assignments remain intact. The shared manager restores them explicitly.
@@ -510,7 +527,7 @@ function StoresSheet({ forItem, onAdded, onClose }) {
               </select>
             </label>
             {pickOf(r) === NEW_STORE && (
-              <input className="input" style={{ marginTop: 8 }} value={r.name || ''} maxLength={100} placeholder="Store name" aria-label="New store name" autoFocus={!r.name} onChange={(e) => set(i, { name: e.target.value })} />
+              <input className="input" style={{ marginTop: 8 }} value={r.name || ''} maxLength={120} placeholder="Store name" aria-label="New store name" autoFocus={!r.name} onChange={(e) => set(i, { name: e.target.value })} />
             )}
             {pickOf(r) && (
               <div className="grid2" style={{ marginTop: 8 }}>
