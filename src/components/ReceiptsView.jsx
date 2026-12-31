@@ -37,7 +37,7 @@ export default function ReceiptsView(){const {account}=useApp();return <ReceiptW
 function ReceiptWorkspace() {
   const { ctx, account, items, receipts, purchases, backend, showToast } = useApp();
   // Press and hold a receipt to pick several, then delete them together, with Undo.
-  const rPick = usePick(receipts.map((r) => r.id));
+  const rPick = usePick(receipts.filter(r=>!isProtectedCapture(r)).map(r=>r.id));
   const [delAsk, setDelAsk] = useState(false);
   async function deletePicked() {
     const list = receipts.filter((r) => rPick.has(r.id));
@@ -148,7 +148,7 @@ function ReceiptWorkspace() {
         <div className="list">
           {receipts.map((r) => (
             <ReceiptRow key={r.id} r={r} picking={rPick.on} picked={rPick.has(r.id)}
-              onHold={() => rPick.start(r.id)} onOpen={() => (rPick.on ? rPick.toggle(r.id) : setViewing(r))} onToggle={() => rPick.toggle(r.id)} />
+              onHold={isProtectedCapture(r)?undefined:()=>rPick.start(r.id)} onOpen={()=>rPick.on&&!isProtectedCapture(r)?rPick.toggle(r.id):setViewing(r)} onToggle={()=>rPick.toggle(r.id)} />
           ))}
         </div>
       )}
@@ -779,10 +779,10 @@ function ReceiptRow({ r, picking, picked, onHold, onOpen, onToggle }) {
   const hold = useHold(onHold);
   const rowRef = useStackPrice();
   return (
-    <div ref={rowRef} className={`item holdable${picked ? ' selected' : ''}`} onClick={onOpen} {...hold} tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); else if (e.key === ' ' && picking) { e.preventDefault(); onToggle(); } }}
+    <div ref={rowRef} className={`item${onHold?' holdable':''}${picked ? ' selected' : ''}`} onClick={onOpen} {...hold} tabIndex={0}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); else if (e.key === ' ' && picking&&!isProtectedCapture(r)) { e.preventDefault(); onToggle(); } }}
       aria-label={`${r.store || 'Receipt'}${picked ? ', selected' : ''}`}>
-      {picking && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
+      {picking&&!isProtectedCapture(r) && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
       <div className="grow" style={{ minWidth: 0 }}>
         <FitText className="name" lines={2}>{r.store || 'Receipt'}</FitText>
         <FitText className="meta-line">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')}{r.sectionCount>1?` · ${r.sectionCount} sections`:''} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'email' ? 'emailed' : r.uploadedByName}</FitText>
