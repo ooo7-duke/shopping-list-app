@@ -16,7 +16,7 @@ export default function AiUsageCard(){
   // A cached record cannot establish that a reset really occurred.
   const cached=!!info?.cached,expiredCached=cached&&usage&&!usage.resetAt&&Number(info?.usage?.start)>0;
   const available=usage&&!expiredCached;
-  const reset=available&&usage.resetAt?new Date(usage.resetAt).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):null;
+  const reset=available&&usage.resetAt?new Date(usage.resetAt).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}):null;
   return <section className="card ai-usage-card" aria-label="AI read quota and usage">
     <div className="ai-usage-title"><strong>AI read quota &amp; usage</strong><span>Per person · 24 hours</span></div>
     <div className="ai-usage-stats"><div><strong>{available?usage.used:'—'}</strong><span>Used</span></div><div><strong>{available?usage.remaining:'—'}</strong><span>Remaining</span></div><div><strong>{AI_DAILY_LIMIT}</strong><span>Limit</span></div></div>

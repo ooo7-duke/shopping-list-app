@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {zipSync,strToU8} from 'fflate';
-import {parseHistoryCSV,suggestMapping,fileOrders,duplicateHistoryOrder,retailerSender,historyIdentity,validateHistoryOrder,emailHistoryOrder} from './retailerHistory.js';
-import {readRetailerFileBytes} from './retailerImportFiles.js';
+import {parseHistoryCSV,suggestMapping,detectHistoryLayout,fileOrders,duplicateHistoryOrder,retailerSender,historyIdentity,validateHistoryOrder,emailHistoryOrder} from './retailerHistory.js';
+import {readRetailerFileBytes,readRetailerFiles} from './retailerImportFiles.js';
 import {saveRetailerOrders,saveReceipt,deleteReceipt} from '../data/actions.js';
 const range={from:'2025-01-01',to:'2026-12-30',today:'2026-12-31'};
 const sample='Order ID,Order Date,Product Name,Original Quantity,Unit Price,Total Owed,Currency,Order Status\n123-456,2026-12-11,"Olive oil, large",2,8.50,17.00,USD,Delivered\n123-456,2026-12-11,"Paper towels",1,5.00,5.00,USD,Delivered\n123-789,2026-12-12,Tea,1,6,6,USD,Cancelled';
@@ -76,4 +76,43 @@ describe('atomic non-destructive order saving',()=>{
  it('summary only creates no invented line',async()=>{
   const f=fixture(),o=parse('Order Number,Date,Order Total,Currency,Status\n1245,2026-12-01,45.11,USD,Complete',{mode:'summary',retailer:'Walmart'}).orders[0];expect((await saveRetailerOrders(f.ctx,[{order:o}],true))[0].status).toBe('saved');expect(f.opsLog[0].map(o=>o.coll)).toEqual(['receipts','receiptImages']);
  });
+});
+
+describe('order import automatic file and amount detection',()=>{
+ it('rejects FileDescriptions metadata before parsing and gives exact order history guidance',()=>{
+  expect(()=>readRetailerFileBytes('FileDescriptions.csv',strToU8('Filename,Description\nRetail.OrderHistory.1.csv,Records'),'Amazon')).toThrow(/only an index/);
+  expect(detectHistoryLayout(parseHistoryCSV('Filename,Description\nRetail.OrderHistory.1.csv,Records'),'Amazon').outcome).toBe('not-orders');
+ });
+ it('ignores metadata in an original nested Amazon ZIP and recognizes the actual order CSV',()=>{
+  const nested=zipSync({'Retail.OrderHistory.1.csv':strToU8(sample)});
+  const zip=zipSync({'FileDescriptions.csv':strToU8('file,description\nmeta,data'),'Retail.OrderHistory.zip':nested,'Personal.Profile.csv':strToU8('secret,secret\n1,2')});
+  const file=readRetailerFileBytes('Amazon.zip',zip,'Amazon')[0];const d=detectHistoryLayout(file.table,'Amazon');expect(file.name).toBe('Retail.OrderHistory.1.csv');expect(d).toMatchObject({mode:'line',outcome:'automatic',assumeUsd:false});
+  expect(fileOrders({table:file.table,...d,retailer:'Amazon',...range}).orders.find(o=>o.orderId==='123-456').total).toBe(22);
+ });
+ it('identifies explicit whole-order totals without asking how prices are recorded',()=>{
+  const table=parseHistoryCSV('Order Number,Transaction Date,Order Total,Currency,Order Status\nW9988,2026-12-15,41.70,USD,Complete\nW9988,2026-12-15,41.70,USD,Complete');
+  const d=detectHistoryLayout(table,'Walmart');expect(d).toMatchObject({mode:'summary',outcome:'automatic'});expect(fileOrders({table,...d,retailer:'Walmart',...range}).orders[0].total).toBe(41.7);
+ });
+ it('identifies explicit line totals or unit-only amounts with an explicit limitation',()=>{
+  let table=parseHistoryCSV('Order ID,Purchase Date,Item,Quantity,Line Total,Currency\n1234,2026-12-02,Towels,2,20,USD');expect(detectHistoryLayout(table,'Walmart')).toMatchObject({mode:'line',outcome:'automatic'});
+  table=parseHistoryCSV('Order ID,Purchase Date,Item,Quantity,Unit Price,Currency\n1234,2026-12-02,Towels,2,10,USD');const d=detectHistoryLayout(table,'Walmart');expect(d).toMatchObject({mode:'unit'});expect(fileOrders({table,...d,retailer:'Walmart',...range}).orders[0]).toMatchObject({total:20,warnings:expect.arrayContaining([expect.stringContaining('excluded')])});
+ });
+ it('does not guess ambiguous order totals on multiple item rows',()=>{
+  const table=parseHistoryCSV('Order ID,Date,Item,Quantity,Total,Currency\n1234,2026-12-02,Towels,1,20,USD\n1234,2026-12-02,Tea,1,20,USD');let d=detectHistoryLayout(table,'Amazon');expect(d).toMatchObject({mode:'',outcome:'needs-review'});expect(d.message).toContain('entire order');
+ });
+ it('detects explicit USD amount prefixes, but never assumes plain dollar signs or absent currency',()=>{
+  const good=parseHistoryCSV('Order ID,Order Date,Order Total\n1234,2026-12-02,US$20.00');let d=detectHistoryLayout(good,'Amazon');expect(d).toMatchObject({mode:'summary',outcome:'automatic',assumeUsd:true});expect(fileOrders({table:good,...d,retailer:'Amazon',...range}).orders[0].total).toBe(20);
+  for(const amount of ['$20.00','20.00','CAD20']){const table=parseHistoryCSV('Order ID,Order Date,Order Total\n1234,2026-12-02,'+amount);d=detectHistoryLayout(table,'Amazon');expect(d).toMatchObject({outcome:'needs-review',assumeUsd:false});}
+ });
+});
+
+it('multiselects numbered order parts without reading metadata or unrelated personal CSVs',async()=>{
+ const file=(name,text)=>({name,size:strToU8(text).length,arrayBuffer:async()=>strToU8(text).buffer});
+ const index={name:'FileDescriptions.csv',size:30,arrayBuffer:async()=>{throw Error('must not read index');}};
+ const profile={name:'Personal.Profile.csv',size:30,arrayBuffer:async()=>{throw Error('must not read profile');}};
+ const unrelatedArchive={name:'Personal.Settings.zip',size:30,arrayBuffer:async()=>{throw Error('must not read unrelated archive');}};
+ const result=await readRetailerFiles([index,profile,unrelatedArchive,file('Retail.OrderHistory.1.csv',sample),file('Retail.OrderHistory.2.csv',sample)],'Amazon');
+ expect(result[0].table.rows.length).toBe(6);expect(result[0].name).toContain('Combined 2');
+ await expect(readRetailerFiles([index,profile],'Amazon')).rejects.toThrow(/only an index/);
+ await expect(readRetailerFiles([file('Retail.OrderHistory.1.csv',sample),file('Retail.OrderHistory.1.csv',sample)],'Amazon')).rejects.toThrow(/Duplicate order filenames/);
 });

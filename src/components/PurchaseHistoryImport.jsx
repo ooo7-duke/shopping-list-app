@@ -3,15 +3,15 @@ import {useApp} from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
 import {fmtMoney,fmtDate,toInputDate} from '../lib/format.js';
 import {DEMO_MODE} from '../lib/config.js';
-import {RETAILERS,HISTORY_FIELDS,MAX_HISTORY_BATCH,suggestMapping,fileOrders,duplicateHistoryOrder,historyDuplicateIndex,checkDateRange,retailerFor,emailHistoryOrder} from '../lib/retailerHistory.js';
-import {readRetailerFile} from '../lib/retailerImportFiles.js';
+import {RETAILERS,HISTORY_FIELDS,MAX_HISTORY_BATCH,detectHistoryLayout,fileOrders,duplicateHistoryOrder,historyDuplicateIndex,checkDateRange,retailerFor,emailHistoryOrder} from '../lib/retailerHistory.js';
+import {readRetailerFiles,ORDER_FILE_HINT} from '../lib/retailerImportFiles.js';
 import {saveRetailerOrders} from '../data/actions.js';
 import {scanRetailerGmail,readRetailerGmailMessage} from '../lib/gmailScan.js';
 import {extractReceiptText} from '../lib/receipts.js';
 import {withAttachments} from '../lib/emailReceipts.js';
 
 const HELP={
- Amazon:{url:'https://www.amazon.com/hz/privacy-central/data-requests/preview.html',label:'Request your Amazon order data',text:'Request order history, then choose the order-history CSV or ZIP. Only recognized order files inside the ZIP are read.'},
+ Amazon:{url:'https://www.amazon.com/hz/privacy-central/data-requests/preview.html',label:'Request your Amazon order data',text:'Request order history and choose the original ZIP (recommended). You can also select all numbered Retail.OrderHistory CSVs together; index files are ignored. The app finds order fields automatically.'},
  Walmart:{url:'https://www.walmart.com/help/article/view-purchase-history/f56a1afbf3b5428bb69f0124daa49108',label:'Open Walmart purchase history instructions',text:'Use a compatible purchase CSV/TSV if available, or scan your Walmart receipt emails. Personal account export format and availability may vary.'}
 };
 const labels={orderId:'Order / transaction ID',date:'Purchase date',product:'Product name',quantity:'Quantity',total:'Amount',unitPrice:'Unit price',currency:'Currency',status:'Order status',shipment:'Delivery status',refund:'Refund / return status',website:'Store / website'};
@@ -23,7 +23,7 @@ export default function PurchaseHistoryImport({onClose}){
  const {ctx,account,backend}=useApp();
  const root=useRef(null);
  const [tab,setTab]=useState('file'),[retailer,setRetailer]=useState('Amazon'),[from,setFrom]=useState(startDay),[to,setTo]=useState(toInputDate);
- const [headers,setHeaders]=useState(null),[files,setFiles]=useState([]),[fileIndex,setFileIndex]=useState(0),[mapping,setMapping]=useState({}),[mode,setMode]=useState('line'),[usd,setUsd]=useState(false);
+ const [headers,setHeaders]=useState(null),[files,setFiles]=useState([]),[fileIndex,setFileIndex]=useState(0),[mapping,setMapping]=useState({}),[mode,setMode]=useState(''),[usd,setUsd]=useState(false),[detection,setDetection]=useState(null);
  const [preview,setPreview]=useState(null),[selected,setSelected]=useState({}),[confirmed,setConfirmed]=useState(false),[possible,setPossible]=useState({}),[limit,setLimit]=useState(30);
  const [busy,setBusy]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[messages,setMessages]=useState([]),[next,setNext]=useState(null),[emailDraft,setEmailDraft]=useState(null);
  const [savedLines,setSavedLines]=useState({});
@@ -32,15 +32,15 @@ export default function PurchaseHistoryImport({onClose}){
  const help=HELP[retailer];
  useEffect(()=>{root.current?.closest('.sheet')?.scrollTo({top:0,behavior:'auto'});},[tab]);
  const resetReview=()=>{setPreview(null);setSelected({});setPossible({});setConfirmed(false);setLimit(30);};
- function reset(){resetReview();setFiles([]);setMapping({});setFileIndex(0);setUsd(false);setMessages([]);setNext(null);setEmailDraft(null);setSavedLines({});setError('');setNotice('');}
+ function reset(){resetReview();setFiles([]);setMapping({});setFileIndex(0);setUsd(false);setMode('');setDetection(null);setMessages([]);setNext(null);setEmailDraft(null);setSavedLines({});setError('');setNotice('');}
  async function loadHeaders(){const result=await backend.listReceiptHeaders(ctx.accountId);setHeaders(result);return result;}
  useEffect(()=>{let live=true;backend.listReceiptHeaders(ctx.accountId).then(r=>{if(live)setHeaders(r);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[ctx.accountId]);
- async function chooseFile(file){
-   if(!file)return;resetReview();setFiles([]);setError('');setNotice('');setBusy('Reading the order file…');
-   try{const result=await readRetailerFile(file,retailer);setFiles(result);setFileIndex(0);setMapping(suggestMapping(result[0].table.headers,retailer));setUsd(false);setMode('line');}
+ async function chooseFile(selection){
+   if(!selection?.length)return;resetReview();setFiles([]);setDetection(null);setError('');setNotice('');setBusy('Reading the order file…');
+   try{const result=await readRetailerFiles(selection,retailer);const detected=detectHistoryLayout(result[0].table,retailer);if(detected.outcome==='not-orders')throw Error(detected.message+(retailer==='Amazon'?' '+ORDER_FILE_HINT:''));setFiles(result);setFileIndex(0);setMapping(detected.mapping);setUsd(detected.assumeUsd);setMode(detected.mode);setDetection(detected);}
    catch(e){setError(e.message);}finally{setBusy('');}
  }
- function selectFile(i){resetReview();setFileIndex(i);setMapping(suggestMapping(files[i].table.headers,retailer));setUsd(false);}
+ function selectFile(i){resetReview();setFileIndex(i);const detected=detectHistoryLayout(files[i].table,retailer);setMapping(detected.mapping);setUsd(detected.assumeUsd);setMode(detected.mode);setDetection(detected);}
  async function makePreview(){
    setError('');setNotice('');resetReview();setBusy('Checking orders against saved receipts…');
    try{const result=fileOrders({table,mapping,retailer,mode,from,to,assumeUsd:usd});await loadHeaders();setPreview(result);}
@@ -84,6 +84,8 @@ export default function PurchaseHistoryImport({onClose}){
  }
  function changeTab(t){reset();setTab(t);}
  const mappingKeys=Object.keys(HISTORY_FIELDS);
+ const advancedChanged=()=>{resetReview();setUsd(false);setDetection(old=>old?{...old,outcome:'needs-review',assumeUsd:false,message:'Advanced file settings were changed. Verify the selected fields against the original export.'}:null);};
+ const readyToPreview=Boolean(mode&&mapping.orderId&&mapping.date&&(mode==='unit'?mapping.unitPrice:mapping.total)&&(mode==='summary'||mapping.product&&mapping.quantity)&&(mapping.currency||usd));
  return <Sheet title="Purchase history" wide onClose={()=>{if(!busy)onClose();}}>
   <div className="history-import" ref={root}>
    <p className="muted">Import completed orders without changing lists or receipt photos. Saved orders are visible to members of <strong>{account?.name||'this list'}</strong>.</p>
@@ -96,12 +98,15 @@ export default function PurchaseHistoryImport({onClose}){
    {tab==='file'&&<>
     <div className="card history-help"><strong>1. Get your order history</strong><p>{help.text}</p><a href={help.url} target="_blank" rel="noopener noreferrer">{help.label} ↗</a></div>
     <div className="card history-help"><strong>2. Choose a file</strong><p className="muted">CSV or TSV{retailer==='Amazon'?' or Amazon order ZIP':''}, up to 20 MB. The file is parsed on your device, not uploaded. Check whether amounts include taxes, discounts and fees.</p>
-    <label className={'btn block'+(busy?' is-disabled':'')}>Choose order file<input aria-label="Choose order file" className="sr-only" type="file" accept={retailer==='Amazon'?'.csv,.tsv,.zip':'.csv,.tsv'} disabled={!!busy} onChange={e=>{chooseFile(e.target.files?.[0]);e.target.value='';}}/></label>
-    {table&&<><label className="field"><span>Order file</span><select className="input" value={fileIndex} onChange={e=>selectFile(Number(e.target.value))} disabled={!!busy}>{files.map((f,i)=><option key={i} value={i}>{f.name}</option>)}</select></label><p>{table.rows.length.toLocaleString()} rows found.</p>
-    <label className="field"><span>How are prices recorded?</span><select className="input" value={mode} disabled={!!busy} onChange={e=>{resetReview();setMode(e.target.value);}}><option value="line">Total for each item line</option><option value="unit">Price per unit × quantity</option><option value="summary">Total for the whole order (no items)</option></select></label>
-    <details><summary>Check column mapping</summary><div className="history-mapping">{mappingKeys.map(k=><label className="field" key={k}><span>{labels[k]}</span><select className="input" value={mapping[k]||''} disabled={!!busy} onChange={e=>{resetReview();setMapping(old=>({...old,[k]:e.target.value}));}}><option value="">Not mapped</option>{table.headers.map(h=><option key={h}>{h}</option>)}</select></label>)}</div></details>
-    {!mapping.currency&&<label className="history-check"><input type="checkbox" checked={usd} disabled={!!busy} onChange={e=>{resetReview();setUsd(e.target.checked);}}/> This file is in US dollars (USD).</label>}
-    <button className="btn primary block" disabled={!!busy} onClick={makePreview}>Preview orders</button></>}
+    <label className={'btn block'+(busy?' is-disabled':'')}>Choose order file<input aria-label="Choose order file" className="sr-only" type="file" multiple={retailer==='Amazon'} accept={retailer==='Amazon'?'.csv,.tsv,.zip':'.csv,.tsv'} disabled={!!busy} onChange={e=>{chooseFile(Array.from(e.target.files||[]));e.target.value='';}}/></label>
+    {table&&<>{files.length>1?<label className="field"><span>Order file</span><select className="input" value={fileIndex} onChange={e=>selectFile(Number(e.target.value))} disabled={!!busy}>{files.map((f,i)=><option key={i} value={i}>{f.name}</option>)}</select></label>:<p><strong>{files[fileIndex].name}</strong></p>}
+    <p>{table.rows.length.toLocaleString()} rows found.</p>
+    {detection?.outcome==='automatic'?<p role="status"><strong>Order fields detected automatically.</strong> {detection.description}. {mapping.currency?'Currency read from the file.':'USD identified in the amounts.'}</p>:<p className="history-warning">{detection?.message}</p>}
+    {detection?.outcome==='automatic'&&detection?.message&&<p className="muted">{detection.message}</p>}
+    <details><summary>Advanced file settings (optional)</summary><label className="field"><span>How are prices recorded?</span><select className="input" value={mode} disabled={!!busy} onChange={e=>{advancedChanged();setMode(e.target.value);}}><option value="">Not identified</option><option value="line">Total for each item line</option><option value="unit">Price per unit × quantity</option><option value="summary">Total for the whole order (no items)</option></select></label><div className="history-mapping">{mappingKeys.map(k=><label className="field" key={k}><span>{labels[k]}</span><select className="input" value={mapping[k]||''} disabled={!!busy} onChange={e=>{advancedChanged();setMapping(old=>({...old,[k]:e.target.value}));}}><option value="">Not mapped</option>{table.headers.map(h=><option key={h}>{h}</option>)}</select></label>)}</div>
+    {!mapping.currency&&!detection?.assumeUsd&&<label className="history-check"><input type="checkbox" checked={usd} disabled={!!busy} onChange={e=>{resetReview();setUsd(e.target.checked);}}/> I checked the original receipt and confirmed that this file is in US dollars (USD).</label>}</details>
+    {!readyToPreview&&<p className="muted">If you don't know these details, choose the original retailer order export instead. Nothing will be saved from this file.</p>}
+    <button className="btn primary block" disabled={!!busy||!readyToPreview} onClick={makePreview}>Preview orders</button></>}
     </div>
    </>}
    {tab==='email'&&<div className="card history-help"><strong>Find retailer receipt emails</strong><p>Search your signed-in Gmail for the selected retailer and dates, 30 messages at a time. Reading a receipt uses your existing AI receipt reader. Nothing is saved until reviewed.</p>
@@ -129,7 +134,7 @@ export default function PurchaseHistoryImport({onClose}){
     <label className="history-check"><input type="checkbox" disabled={!selectedRows.length||!!busy} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I verified selected order IDs, totals, item amounts, USD currency and completion; no known returns or refunds.</label>
     <button className="btn primary block" disabled={!confirmed||!selectedRows.length||!!busy} onClick={save}>Save {selectedRows.length} selected order{selectedRows.length===1?'':'s'}</button>
    </div>}
-   {tab==='saved'&&<div className="card history-help"><strong>Saved {retailer} orders</strong><p className="muted">Order totals as recorded, not net of later refunds. Older history is loaded separately from the recent receipts list. Spending charts use the app’s recent purchase window.</p>
+   {tab==='saved'&&<div className="card history-help"><strong>Saved {retailer} orders</strong><p className="muted">Order totals as recorded, not net of later refunds. Older history is loaded separately from the recent receipts list. Insights includes receipt totals and itemized orders within the selected dates and available history.</p>
    <div className="history-stats"><div><strong>{headers?saved.length:'…'}</strong><span>Orders</span></div><div><strong>{fmtMoney(saved.reduce((s,h)=>s+(Number(h.total)||0),0))}</strong><span>Recorded totals</span></div></div>
    {!saved.length&&headers&&<p>No orders in this date range.</p>}
    {saved.slice(0,limit).map(h=><article className="history-order" key={h.id}><div className="history-line"><strong>{fmtDate(h.date,{withYear:true})}</strong><strong>{fmtMoney(h.total)}</strong></div><p className="history-id">{h.orderId||'Receipt without order ID'} · {h.source==='retailer_import'?'Imported':'Saved receipt'}</p><button className="btn block" disabled={!!busy} onClick={()=>viewLines(h.id)}>{savedLines[h.id]?'Hide items':'View purchased items'}</button>{savedLines[h.id]&&<Lines lines={savedLines[h.id]} total={h.total} summaryOnly={h.summaryOnly}/>}</article>)}
