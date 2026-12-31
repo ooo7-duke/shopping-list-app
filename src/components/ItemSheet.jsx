@@ -2,6 +2,7 @@ import { shoppingTrips, tripName } from '../lib/shoppingLists.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
+import ItemPhotoViewer from './ItemPhotoViewer.jsx';
 import { markBought, putOnList, takeOffList, isOnList, setSeenPrice, refreshPrices, snoozeUntil } from '../data/actions.js';
 import SnoozePicker from './SnoozePicker.jsx';
 import { storeLinks, seenPrices, refurbPrice, hasPriceProvider, currentQuota, onQuota, refreshQuota } from '../lib/prices.js';
@@ -32,6 +33,9 @@ export default function ItemSheet({ item, onClose }) {
   const [deleting, setDeleting] = useState(false);
   const pred = predictions[item.id];
   const [draft, setDraft] = useState(() => draftOf(item, pred));
+  const [viewingPhoto,setViewingPhoto] = useState(false);
+  const photoTrigger = useRef(null);
+  const photoButton = draft.photo ? <div className="photo-box"><button ref={photoTrigger} type="button" className="item-photo-preview" aria-label={`See and zoom the photo of ${draft.name}`} aria-haspopup="dialog" onClick={()=>setViewingPhoto(true)}><img src={draft.photo} alt={`The ${draft.name} to buy`} /></button></div> : null;
   const savedDraft = useRef(draft);
   const [saving, setSaving] = useState(false);
   const dirty = Object.keys(draft).some((key) => draft[key] !== savedDraft.current[key]);
@@ -217,7 +221,7 @@ export default function ItemSheet({ item, onClose }) {
               <input className="input" value={draft.name} onChange={(e) => change('name', e.target.value)} />
             </label>
             <div className="field photo-field">
-              {draft.photo && <div className="photo-box"><img src={draft.photo} alt={`The ${draft.name} to buy`} /></div>}
+              {photoButton}
               {photoBusy && <p className="small muted" style={{ margin: '0 0 6px' }}>Preparing photo…</p>}
               <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                 <label className={`btn${photoBusy ? ' is-disabled' : ''}`}>{draft.photo ? 'Retake photo' : 'Take photo'}
@@ -430,7 +434,7 @@ export default function ItemSheet({ item, onClose }) {
             }}>Add to list</button>}
           </>
         ) : (
-          <div><p className="muted">{[fmtQty(item.qty, item.unit), item.store, item.category].filter(Boolean).join(' · ')}</p>{item.note && <p className="small">{item.note}</p>}</div>
+          <div><p className="muted">{[fmtQty(item.qty, item.unit), item.store, item.category].filter(Boolean).join(' · ')}</p>{item.note && <p className="small">{item.note}</p>}{photoButton}</div>
         )}
 
         {history.length > 0 && (
@@ -454,6 +458,7 @@ export default function ItemSheet({ item, onClose }) {
           <button type="button" className="btn danger block" onClick={() => setConfirmDelete(true)} aria-haspopup="dialog">Delete item</button>
         )}
       </div>
+      {viewingPhoto && draft.photo && <ItemPhotoViewer src={draft.photo} name={draft.name} note={draft.note} onClose={()=>setViewingPhoto(false)} triggerRef={photoTrigger} />}
     </Sheet>
   );
 }
