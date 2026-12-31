@@ -108,7 +108,7 @@ export async function removeMember(account, uid) {
   });
 }
 
-const LIMITS = { purchases: 5000, receipts: 300 };
+const LIMITS = { purchases: 5000, receipts: 5000 };
 const ORDER = { purchases: 'purchasedAt', receipts: 'date' };
 
 // A listener that errors stops for good. Right after a list is created, the server can refuse

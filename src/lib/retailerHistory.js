@@ -84,7 +84,7 @@ const FIELDS={
  date:['Order Date','Purchase Date','Transaction Date','Date','Order Timestamp'],
  product:['Product Name','Item Name','Product Title','Title','Item Description','Description','Item','Product'],
  quantity:['Original Quantity','Quantity','Qty','Item Quantity','Purchased Quantity'],
- total:['Total Owed','Total Amount','Item Total','Line Total','Extended Price','Line Amount','Order Total','Total Cost','Total','Amount'],
+ total:['Total Owed','Total Amount','Item Total','Line Total','Extended Price','Line Amount','Order Total','Grand Total','Transaction Total','Receipt Total','Shipment Item Subtotal','Total Cost','Total','Amount'],
  unitPrice:['Unit Price','Item Price','Price Per Unit','Sale Price','Price'],
  currency:['Currency','Currency Code','Order Currency'],
  status:['Order Status','Purchase Status','Transaction Status','Status'],
@@ -97,6 +97,41 @@ export function suggestMapping(headers,retailer){
  const lookup=new Map(headers.map(h=>[norm(h),h]));
  const out={};for(const [field,aliases] of Object.entries(FIELDS)){out[field]=aliases.map(v=>lookup.get(norm(v))).find(Boolean)||'';}
  return out;
+}
+// Only infer how money is recorded when the file itself supplies the evidence.
+// Never require the shopper to interpret retailer-specific headings on a known export.
+export function detectHistoryLayout(table, retailer) {
+ const mapping=suggestMapping(table.headers,retailer);
+ const index=new Map(table.headers.map((h,i)=>[h,i]));
+ const get=(row,f)=>row[index.get(mapping[f])]??'';
+ const hasItems=!!(mapping.product&&mapping.quantity);
+ const totalLabel=norm(mapping.total);
+ const wholeOrder=['ordertotal','grandtotal','transactiontotal','receipttotal'].includes(totalLabel);
+ const lineAmount=['itemtotal','linetotal','extendedprice','lineamount','shipmentitemsubtotal'].includes(totalLabel);
+ const knownAmazon=retailer==='Amazon'&&totalLabel==='totalowed'&&hasItems&&!!mapping.unitPrice&&norm(mapping.orderId)==='orderid'&&norm(mapping.date)==='orderdate';
+ let mode='', outcome='automatic';
+ const reason=[];
+ if(!mapping.orderId||!mapping.date) return {mapping,mode:'',assumeUsd:false,outcome:'not-orders',message:'This file does not contain order IDs and purchase dates. Choose the actual order-history CSV or the original order-history ZIP, not the file index or profile export.'};
+ if (wholeOrder) mode='summary';
+ else if (hasItems&&(lineAmount||knownAmazon)) mode='line';
+ else if (hasItems&&mapping.unitPrice&&!mapping.total) mode='unit';
+ else if (hasItems&&mapping.total) {
+   const counts=new Map();for(const row of table.rows){const key=retailerOrderKey(retailer,get(row,'orderId'));if(key)counts.set(key,(counts.get(key)||0)+1);}
+   const distinctAmounts=table.rows.every(row=>{const q=quantity(get(row,'quantity')),u=cents(get(row,'unitPrice')),t=cents(get(row,'total'));return q!==null&&u!==null&&t!==null&&Math.abs(Math.round(q*u)-t)<=1;});
+   if (distinctAmounts||[...counts.values()].every(n=>n===1)) mode='line';
+   else reason.push('The amount column does not say whether it is an item total or the entire order.');
+ } else reason.push('The file does not identify an order total or priced item lines.');
+ if(mode==='unit')reason.push('Only quantity and unit price were found; totals are calculated before any unlisted taxes or fees.');
+ let assumeUsd=false;
+ if (!mapping.currency&&mode) {
+   const field=mode==='unit'?'unitPrice':'total';
+   const nonempty=table.rows.map(row=>str(get(row,field))).filter(Boolean);
+   assumeUsd=nonempty.length>0&&nonempty.every(v=>/^(USD\s*|US\$\s*)/i.test(v));
+   if(!assumeUsd)reason.push('The file does not identify USD currency. Check an original receipt or select a different export; the app will not guess.');
+ }
+ if(!mode||(!mapping.currency&&!assumeUsd)) outcome='needs-review';
+ const description=mode==='summary'?'Whole-order totals (counted once per order)':mode==='unit'?'Unit price × quantity':mode==='line'?'Item-line totals':null;
+ return {mapping,mode,assumeUsd,outcome,message:reason.join(' '),description};
 }
 export function verifyMapping(mapping,headers,mode,assumeUsd=false){
  if(!['line','unit','summary'].includes(mode))throw Error('Choose how the amount column is recorded.');
@@ -151,6 +186,7 @@ export function fileOrders({table,mapping,retailer,mode,from,to,assumeUsd=false,
    const fingerprints=o.lines.map(l=>JSON.stringify([l.name.toLowerCase(),l.quantity,l.lineTotal,l.unitPrice]));
    if(new Set(fingerprints).size!==fingerprints.length)o.warnings.push('Identical rows appear more than once. Check whether they are distinct purchases.');
    if(o.lines.length>1&&mapping.total&&new Set(o.lines.map(l=>l.lineTotal)).size===1&&o.lines.some(l=>l.unitPrice===null||Math.abs(l.unitPrice*l.quantity-l.lineTotal)>.01))o.warnings.push('Repeated amounts may be an order total, not a line total. Verify before selecting.');
+   if(mode==='unit')o.warnings.push('Calculated unit price × quantity; any tax, shipping or other fees not recorded in these item amounts are excluded.');
    o.total=Math.round(o.lines.reduce((a,l)=>a+l.lineTotal,0)*100)/100;
   }
   o.problems=[...new Set(o.problems)];o.warnings=[...new Set(o.warnings)];delete o.amounts;orders.push(o);
