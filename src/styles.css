@@ -1009,3 +1009,27 @@ body:has(.item-photo-viewer[open]) { overflow: hidden; }
 .store-management-confirm .row{flex-wrap:wrap}
 .store-management-restore{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0}
 .store-management-restore .btn{min-height:44px}
+
+/* Dedicated store management: same controls in contextual views; no global typography/theme changes. */
+.store-direct{padding:12px;gap:12px}
+.store-direct-top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:center}
+.store-direct-top .btn{min-height:48px;font-size:1rem;min-width:0;padding:7px 8px;white-space:normal}.store-direct-top .btn:only-child{grid-column:1/-1}
+.store-direct-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.store-direct-tabs .btn{flex:1 1 auto;min-width:0;min-height:44px;white-space:normal;padding:6px 4px;font-size:1rem}
+.store-direct-tabs .btn[aria-pressed=true]{background:var(--bb);color:var(--cream);font-weight:700}
+.store-management>summary{border:1px solid var(--bb);border-radius:10px;padding:9px 12px;background:var(--card)}
+.store-management[open]>summary{margin-bottom:8px}
+.store-direct .field,.store-direct .input{min-width:0;width:100%}
+.store-direct-group{display:grid;gap:8px;min-width:0}
+.store-direct-group h3{font-size:1.08rem;line-height:1.4;margin:0;color:var(--bb)}
+.store-direct-list{display:grid;gap:8px;min-width:0}
+.store-direct-row{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px;min-width:0}
+.store-direct-name{display:block;overflow-wrap:anywhere;font-size:1rem;line-height:1.4;margin-bottom:8px}
+.store-direct-actions{display:flex;gap:8px;flex-wrap:wrap}
+.store-direct-actions .btn{flex:1 1 auto;min-height:44px;min-width:0;white-space:normal;font-size:1rem;padding:8px 10px}
+.store-direct-change{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--cream);min-width:0}
+.store-direct .store-remove-btn{color:var(--danger,#a32727)}
+.store-direct .store-management-restore span{overflow-wrap:anywhere}
+.store-direct .btn.block{min-height:44px;white-space:normal}
+.store-direct [role=alert]{color:var(--danger,#a32727);font-weight:650}
+@media(min-width:650px){.store-direct-row:not(.store-management-restore){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}.store-direct-row .store-direct-name{margin:0}.store-direct-row .store-direct-change{grid-column:1/-1}.store-direct-actions .btn{flex:0 1 auto}.store-direct-top{display:flex;flex-wrap:wrap}.store-direct-top .btn{padding:8px 18px}}

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppProvider, useApp } from './AppContext.jsx';
 import ListView from './components/ListView.jsx';
 import TripsView from './components/TripsView.jsx';
+import StoresView from './components/StoresView.jsx';
 import ReceiptsView from './components/ReceiptsView.jsx';
 import InsightsView from './components/InsightsView.jsx';
 import ExpenseView from './components/ExpenseView.jsx';
@@ -10,13 +11,14 @@ import MealPlanView from './components/MealPlanView.jsx';
 import AccountSheet from './components/AccountSheet.jsx';
 import { SignIn, Onboarding, InviteBanner } from './components/Welcome.jsx';
 import { LookupMeter, BackToTop, LookPicker, SiteFooter } from './components/PageExtras.jsx';
-import { ListIcon, CartIcon, ReceiptIcon, ChartIcon, BriefcaseIcon, ChevronDown, LogoMark, MenuIcon, ArrowLeftIcon, ArrowRightIcon } from './components/Icons.jsx';
+import { ListIcon, CartIcon, ReceiptIcon, ChartIcon, BriefcaseIcon, ChevronDown, LogoMark, MenuIcon, ArrowLeftIcon, ArrowRightIcon, BuildingIcon } from './components/Icons.jsx';
 import { isOnList } from './data/actions.js';
 import { can, DEMO_MODE, APP_NAME } from './lib/config.js';
 import { initials } from './lib/format.js';
 
 const TABS = [
   { id: 'list', label: 'List', Icon: ListIcon },
+  { id: 'stores', label: 'Stores', Icon: BuildingIcon, edit: true },
   { id: 'meals', label: 'Meal planning', Icon: CartIcon, household: true },
   { id: 'receipts', label: 'Receipts', Icon: ReceiptIcon, spend: true },
   { id: 'insights', label: 'Insights', Icon: ChartIcon, spend: true },
@@ -111,7 +113,7 @@ function Shell() {
 
   const classicShopping = account.settings?.shoppingLayoutVersion === 1;
   const tabs = [...TABS.slice(0, 1), ...(classicShopping ? [{ id: 'trips', label: 'Trips', Icon: CartIcon }] : []), ...TABS.slice(1)]
-    .filter((t) => (!t.spend || can(role, 'spend')) && (!t.household || (account.type === 'household' && account.settings?.mealPlannerVersion !== 0)));
+    .filter((t) => (!t.edit || can(role, 'edit')) && (!t.spend || can(role, 'spend')) && (!t.household || (account.type === 'household' && account.settings?.mealPlannerVersion !== 0)));
   const [section, mealType, mealDay] = tab.split('/');
   const current = tabs.find((t) => t.id === section) ? section : 'list';
   const mealWeek = mealType === 'lunch' ? 'meals/lunch' : 'meals';
@@ -121,7 +123,7 @@ function Shell() {
     else go(mealWeek, true);
   }
   const listCount = items.filter((i) => isOnList(i) && i.status !== 'ordered').length;
-  const View = { list: ListView, trips: TripsView, meals: MealPlanView, receipts: ReceiptsView, insights: InsightsView, expenses: ExpenseView }[current];
+  const View = { list: ListView, stores: StoresView, trips: TripsView, meals: MealPlanView, receipts: ReceiptsView, insights: InsightsView, expenses: ExpenseView }[current];
 
   return (
     <div className="app">
