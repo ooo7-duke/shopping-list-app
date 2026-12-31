@@ -1,0 +1,55 @@
+name: Multipart receipt Firestore emulator QA
+on:
+  push:
+    branches: [test-multipart-receipt-qa]
+    paths:
+      - scripts/receipt-rules-qa.mjs
+      - .github/workflows/test-multipart-receipt-rules.yml
+
+permissions:
+  contents: read
+
+jobs:
+  firestore-rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CI: true
+      FIREBASE_CLI_DISABLE_TELEMETRY: "1"
+      FIREBASE_CLI_DISABLE_UPDATE_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 000bd33e104044796f6303a2119402095de8ff27
+          path: rule-baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Verify exact unchanged rules and install local-only emulator tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp firestore.rules rule-baseline/firestore.rules
+          sha256sum rule-baseline/firestore.rules firestore.rules
+          work="$(mktemp -d)"
+          echo "QA_WORK=$work" >> "$GITHUB_ENV"
+          cp rule-baseline/firestore.rules "$work/firestore.rules"
+          cp scripts/receipt-rules-qa.mjs "$work/receipt-rules-qa.mjs"
+          cd "$work"
+          printf '%s\n' '{"private":true,"type":"module"}' > package.json
+          printf '%s\n' '{"firestore":{"rules":"firestore.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":8080},"ui":{"enabled":false},"singleProjectMode":true}}' > firebase.json
+          npm install --no-save --ignore-scripts firebase-tools@latest @firebase/rules-unit-testing@latest firebase@latest
+      - name: Test account isolation and atomic transactions in local demo emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$QA_WORK"
+          npx --no-install firebase emulators:exec --only firestore --project demo-multipart-receipt-qa --config firebase.json "node receipt-rules-qa.mjs"
