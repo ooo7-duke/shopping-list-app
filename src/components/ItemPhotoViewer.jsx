@@ -57,7 +57,10 @@ export default function ItemPhotoViewer({ src, name, note, onClose, triggerRef }
     else if(ps.length===1&&g.start)apply(photoPan(g.base,ps[0].x-g.start.x,ps[0].y-g.start.y,geometry()));
   };
   const end=e=>{stop(e);if(pointers.current.delete(e.pointerId))resetGesture();};
-  const key=e=>{stop(e);if(failed)return;const keys={'+':()=>zoom(state.current.scale+.5),'=':()=>zoom(state.current.scale+.5),'-':()=>zoom(state.current.scale-.5),'0':()=>apply(FIT),ArrowLeft:()=>pan(40,0),ArrowRight:()=>pan(-40,0),ArrowUp:()=>pan(0,40),ArrowDown:()=>pan(0,-40)};
+  const key=e=>{stop(e);
+    if(e.key==='Tab'){const focusables=[...dialogRef.current.querySelectorAll('button:not([disabled]),[tabindex="0"]')],first=focusables[0],last=focusables.at(-1),active=document.activeElement;
+      if(e.shiftKey&&active===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&active===last){e.preventDefault();first?.focus();}return;}
+    if(failed)return;const keys={'+':()=>zoom(state.current.scale+.5),'=':()=>zoom(state.current.scale+.5),'-':()=>zoom(state.current.scale-.5),'0':()=>apply(FIT),ArrowLeft:()=>pan(40,0),ArrowRight:()=>pan(-40,0),ArrowUp:()=>pan(0,40),ArrowDown:()=>pan(0,-40)};
     if(Object.hasOwn(keys,e.key)){e.preventDefault();keys[e.key]();}
   };
   const ready=!failed;
