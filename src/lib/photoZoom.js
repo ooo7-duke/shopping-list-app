@@ -6,7 +6,7 @@ export function clampPhoto(view, { width, height, imageWidth, imageHeight }) {
   const scale = clamp(Number.isFinite(view.scale) ? view.scale : 1, MIN_ZOOM, MAX_ZOOM);
   const bx = Math.max(0, (imageWidth * scale - width) / 2);
   const by = Math.max(0, (imageHeight * scale - height) / 2);
-  return { scale, x: clamp(Number.isFinite(view.x) ? view.x : 0, -bx, bx), y: clamp(Number.isFinite(view.y) ? view.y : 0, -by, by) };
+  return { scale, x: bx===0 ? 0 : clamp(Number.isFinite(view.x) ? view.x : 0, -bx, bx), y: by===0 ? 0 : clamp(Number.isFinite(view.y) ? view.y : 0, -by, by) };
 }
 // Keep the photo point beneath the gesture focal point stable; stage coordinates are center-relative.
 export function photoZoom(view, scale, geometry, from = {x:0,y:0}, to = from) {
