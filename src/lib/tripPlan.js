@@ -60,7 +60,7 @@ export function rememberStoreKinds(prev, rows, max = 20) {
   const out = [];
   const seen = new Set();
   const push = (k) => {
-    const name = String(k?.name || '').trim().slice(0, 100);
+    const name = String(k?.name || '').trim();
     const type = k?.type;
     if (!name || !type || !storeType(type)) return;
     const key = name.toLowerCase();
