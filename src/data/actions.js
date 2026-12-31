@@ -10,7 +10,7 @@ import { fetchQuotes, hasPriceProvider, mergeQuotes } from '../lib/prices.js';
 import { paidWithId } from '../lib/expenses.js';
 import { priorityForEntry, priorityPatch, itemPriority } from '../lib/priority.js';
 import { guessStoreType, rememberStoreKinds, storeLabel } from '../lib/tripPlan.js';
-import { receiptCaptureIdentity, isProtectedCapture, assertCaptureTransactionSize } from '../lib/receiptCapture.js';
+import { receiptCaptureIdentity, isProtectedCapture, assertCaptureTransactionSize, captureAmounts } from '../lib/receiptCapture.js';
 
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
@@ -297,7 +297,7 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
     if (!capture) return false;
     const existing = await backend.getDocData(accountId, 'receipts', rid);
     if (!existing) return false;
-    if (existing.captureHash !== capture.captureHash || !Array.isArray(existing.imageIds) || existing.imageIds.length !== capture.imageIds.length) {
+    if (existing.captureHash !== capture.captureHash || !Array.isArray(existing.imageIds) || existing.imageIds.length !== capture.imageIds.length || existing.imageIds.some((id, i) => id !== capture.imageIds[i])) {
       throw new Error('A different receipt is already associated with this capture. Open Past receipts before continuing.');
     }
     return true;
@@ -306,6 +306,7 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
   if (capture?.orderGuardId && await backend.getDocData(accountId, 'receiptImages', capture.orderGuardId)) {
     throw new Error('This store, date and verified receipt number have already been saved. Open Past receipts instead.');
   }
+  const amounts = capture ? captureAmounts(receipt, lines) : null;
   const ops = [];
   const pending = new Map();
   const byId = new Map(items.map((item) => [item.id, item]));
@@ -376,7 +377,7 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
   ops.push({
     type: 'set', coll: 'receipts', id: rid, expected: null,
     data: clean({ store: receipt.store || '', date, total: receipt.total != null ? Number(receipt.total) : null, tax: receipt.tax ?? null, lineCount: lines.filter((l) => !l.skip).length, matched, uploadedBy: user.uid, uploadedByName: user.name, createdAt: Date.now(), hasImage: !!receipt.image || !!capture, qrText: receipt.qrText || null, qrUrl: receipt.qrUrl || null, source: receipt.source || null, emailId: receipt.emailId || null, orderId: receipt.orderId || null,
-      ...(capture ? { captureHash: capture.captureHash, imageIds: capture.imageIds, sectionCount: capture.imageIds.length, orderIdVerified: receipt.orderIdVerified === true, subtotal: receipt.subtotal ?? null, discount: receipt.discount ?? null } : {}) }),
+      ...(capture ? { captureHash: capture.captureHash, imageIds: capture.imageIds, sectionCount: capture.imageIds.length, orderIdVerified: receipt.orderIdVerified === true, total: amounts.total, tax: amounts.tax, subtotal: amounts.subtotal, discount: amounts.discount } : {}) }),
   });
   if (capture) {
     receipt.images.forEach((dataUrl, i) => ops.push({ type: 'set', coll: 'receiptImages', id: capture.imageIds[i], expected: null, data: { dataUrl, receiptId: rid, sectionNumber: i + 1 } }));
