@@ -290,7 +290,8 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
   if (!Number.isFinite(date) || date <= 0 || toInputDate(date) > toInputDate()) throw new Error('Enter the date printed on the receipt.');
   const day = toInputDate(date);
   const capturing = receipt.images !== undefined;
-  const capture = capturing ? await receiptCaptureIdentity(receipt.images, { store: receipt.store, day, orderId: receipt.orderId, orderIdVerified: receipt.orderIdVerified }) : null;
+  const captureImages = Array.isArray(receipt.images) ? [...receipt.images] : receipt.images;
+  const capture = capturing ? await receiptCaptureIdentity(captureImages, { store: receipt.store, day, orderId: receipt.orderId, orderIdVerified: receipt.orderIdVerified }) : null;
   const rid = capture?.id || receipt.id || backend.newId(accountId, 'receipts');
   // Only this exact set of stored section bytes is an idempotent retry.
   const existingCapture = async () => {
@@ -380,7 +381,7 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
       ...(capture ? { captureHash: capture.captureHash, imageIds: capture.imageIds, sectionCount: capture.imageIds.length, orderIdVerified: receipt.orderIdVerified === true, total: amounts.total, tax: amounts.tax, subtotal: amounts.subtotal, discount: amounts.discount } : {}) }),
   });
   if (capture) {
-    receipt.images.forEach((dataUrl, i) => ops.push({ type: 'set', coll: 'receiptImages', id: capture.imageIds[i], expected: null, data: { dataUrl, receiptId: rid, sectionNumber: i + 1 } }));
+    captureImages.forEach((dataUrl, i) => ops.push({ type: 'set', coll: 'receiptImages', id: capture.imageIds[i], expected: null, data: { dataUrl, receiptId: rid, sectionNumber: i + 1 } }));
     if (capture.orderGuardId) ops.push({ type: 'set', coll: 'receiptImages', id: capture.orderGuardId, expected: null, data: { kind: 'capture-order-guard', receiptId: rid, captureHash: capture.captureHash } });
     assertCaptureTransactionSize(ops);
     try {
