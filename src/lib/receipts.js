@@ -3,6 +3,8 @@ import { DEMO_MODE } from './config.js';
 import { generateJSON } from './ai.js';
 import { takeAiRead } from './aiCap.js';
 import { HOUSEHOLD_CATEGORIES } from './categories.js';
+import { validateReceiptSections, mergeReceiptSections, demoReceiptSections } from './receiptSections.js';
+export { validateReceiptSections } from './receiptSections.js';
 
 const HEIC = /\.(heic|heif)$/i;
 const isHeic = (file) => /image\/hei[cf]/i.test(file?.type || '') || HEIC.test(file?.name || '');
@@ -196,3 +198,72 @@ function demoExtract(knownNames) {
   );
 }
 
+
+// Keep legacy normalization intact for previous receipt flows; verify dates in the new flow.
+function normalizeMultipartReceipt(merged) {
+  const normalized = normalize(merged);
+  let { date } = normalized;
+  const issues = [...merged.issues];
+  if (merged.date && (!date || !/^\d{4}-\d{2}-\d{2}$/.test(merged.date) ||
+    (() => {
+      const d = new Date(date);
+      const printed = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+      return printed !== merged.date;
+    })())) {
+    date = null;
+    issues.push('The receipt date is ambiguous or invalid. Enter the date printed on the receipt.');
+  }
+  return { ...merged, date, issues };
+}
+
+/**
+ * Read one logical receipt across ordered photos. This uses the existing AI read quota
+ * and normal retry policy once for the entire batch, never one request per photo.
+ */
+export async function extractReceiptSections(dataUrls, knownNames, app, cats = HOUSEHOLD_CATEGORIES) {
+  validateReceiptSections(dataUrls);
+  await takeAiRead(app);
+  if (DEMO_MODE) {
+    const merged = mergeReceiptSections(demoReceiptSections(dataUrls.length, knownNames), dataUrls.length);
+    return normalizeMultipartReceipt(merged);
+  }
+  const { Schema } = await import('firebase/ai');
+  const rowSchema = Schema.object({
+    properties: {
+      rawText: Schema.string(), name: Schema.string(), quantity: Schema.number(),
+      unitPrice: Schema.number(), lineTotal: Schema.number(), category: Schema.string(), matchName: Schema.string(),
+    },
+    optionalProperties: ['quantity', 'unitPrice', 'lineTotal', 'matchName', 'category'],
+  });
+  const sectionSchema = Schema.object({
+    properties: {
+      sectionNumber: Schema.number(),
+      store: Schema.string(), date: Schema.string(), tax: Schema.number(),
+      total: Schema.number(), subtotal: Schema.number(), discount: Schema.number(), orderId: Schema.string(),
+      complete: Schema.boolean(),
+      continuityConfirmed: Schema.boolean(),
+      issues: Schema.array({ items: Schema.string() }),
+      overlapWithPrevious: Schema.object({
+        properties: { count: Schema.number(), visuallyVerified: Schema.boolean(), evidence: Schema.string() },
+      }),
+      items: Schema.array({ items: rowSchema }),
+    },
+    optionalProperties: ['store','date','tax','total','subtotal','discount','orderId','continuityConfirmed','issues','overlapWithPrevious'],
+  });
+  const schema = Schema.object({ properties: { sections: Schema.array({ items: sectionSchema }) } });
+  const prompt = `You are reading ${dataUrls.length} numbered, ordered photos of ONE store receipt, top to bottom.
+Return an entry for each section, sectionNumber matching the label on the supplied image.
+Transcribe every visible purchased product from each photo, including all lines visible in adjacent photos. Do not deduplicate them yourself. Preserve print order and repeated identical products bought separately. Use exactly the actual text printed in rawText (including item codes / price when visible), not a rewritten description. A product that prints on two rows is one product. Skip subtotal, tax, total, payment, change, loyalty lines.
+For each product return rawText, name, quantity, unitPrice, lineTotal, category (one of ${cats.join(', ')}), and matchName (exact known item name or empty). Do not invent prices or quantities from unreadable text; omit unknown numeric fields. Return only header and totals actually printed in that photo, including subtotal, tax, total, receipt number as orderId; discount is a positive receipt-wide reduction not already included in product line totals, if printed and distinguishable. Discounts applied to a product should already be in its lineTotal. Never add totals from multiple photos. If photos look like different purchases, report that in issues.
+The app will resolve overlaps conservatively. For each adjacent pair, if the SAME physical printed rows are visible at the end of the previous photo and start of the current one, return overlapWithPrevious.count as the number of complete product lines in that suffix/prefix; visuallyVerified true only when the same printed sequence and surrounding physical visual context corroborate the overlap, not merely same product or price. Give concise evidence. When the match is uncertain, don't mark visuallyVerified. Preserve all duplicate-looking lines. Mark continuityConfirmed true only if there is direct visual evidence no ordered product lines were missed between adjacent photos. Mark complete true only when all visible product lines are legible; list cut-off rows, missing sections, unreadable portions, uncertain boundaries or possible different receipts in issues.
+${NAME_RULES}
+KNOWN ITEMS: ${knownNames.slice(0,250).join(' | ') || '(none yet)'}`;
+  const parts = [prompt];
+  dataUrls.forEach((url, i) => {
+    parts.push('Receipt section ' + (i + 1) + ' of ' + dataUrls.length);
+    parts.push({ inlineData: { mimeType: 'image/jpeg', data: url.split(',')[1] } });
+  });
+  const parsed = await generateJSON(app, { schema, temperature: 0 }, parts);
+  const merged = mergeReceiptSections(parsed, dataUrls.length);
+  return normalizeMultipartReceipt(merged);
+}

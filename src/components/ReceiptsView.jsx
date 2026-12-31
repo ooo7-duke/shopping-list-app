@@ -1,9 +1,12 @@
-import DownloadPhoto from './DownloadPhoto.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment,useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
-import { compressImage, extractReceipt, isImageFile, toReadableImage } from '../lib/receipts.js';
+import { compressImage, extractReceiptSections, validateReceiptSections, isImageFile, toReadableImage } from '../lib/receipts.js';
+import ReceiptCaptureDraft from './ReceiptCaptureDraft.jsx';
+import ReceiptEvidenceGallery from './ReceiptEvidenceGallery.jsx';
+import {receiptReviewTotals} from '../lib/receiptReviewTotals.js';
+import {isProtectedCapture,receiptCaptureIdentity} from '../lib/receiptCapture.js';
 import { decodeQr, parseQr, qrHost } from '../lib/qr.js';
 import { bestMatch } from '../lib/match.js';
 import { saveReceipt, deleteReceipt, deleteReceipts, isOnList, receiptCheckCandidates, assignReceiptToList } from '../data/actions.js';
@@ -30,15 +33,17 @@ import { isReceiptCandidate } from '../lib/emailCandidates.js';
 // Android phones with the app installed list it in their Share menu.
 const CAN_SHARE_IN = typeof window !== 'undefined' && /Android/i.test(navigator.userAgent || '') && window.matchMedia?.('(display-mode: standalone)').matches;
 
-export default function ReceiptsView() {
+export default function ReceiptsView(){const {account}=useApp();return <ReceiptWorkspace key={account?.id||'no-account'} />;}
+function ReceiptWorkspace() {
   const { ctx, account, items, receipts, purchases, backend, showToast } = useApp();
   // Press and hold a receipt to pick several, then delete them together, with Undo.
-  const rPick = usePick(receipts.map((r) => r.id));
+  const rPick = usePick(receipts.filter(r=>!isProtectedCapture(r)).map(r=>r.id));
   const [delAsk, setDelAsk] = useState(false);
   async function deletePicked() {
     const list = receipts.filter((r) => rPick.has(r.id));
     setDelAsk(false);
     if (!list.length) return;
+    if(list.some(isProtectedCapture)){showToast('Saved capture sections and their receipts are retained. Select legacy receipts separately.');return;}
     try {
       const undo = await deleteReceipts(ctx, list, purchases);
       rPick.stop();
@@ -47,122 +52,55 @@ export default function ReceiptsView() {
       showToast("Couldn't delete those receipts. Check your connection and try again.");
     }
   }
-  const [over, setOver] = useState(false);
-  const [busy, setBusy] = useState('');
-  const [review, setReview] = useState(null);
-  const [viewing, setViewing] = useState(null);
-  const cameraRef = useRef();
-  const pickRef = useRef();
-
-  // Paste a screenshot of an emailed or online receipt straight onto the page.
-  useEffect(() => {
-    const onPaste = (e) => {
-      const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
-      if (f) { e.preventDefault(); handle(f); }
-    };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
-  });
-
-  // A receipt shared to the app from another app (Gmail, Files, a store's app) on Android
-  // arrives here once, then is read like a chosen file.
-  useEffect(() => {
-    let live = true;
-    takeSharedFile().then((f) => { if (live && f) handle(f); });
-    return () => { live = false; };
-  }, []);
-
-  async function handle(file) {
-    if (!file) return;
-    if (isPdfFile(file)) return handlePdf(file);
-    if (!isImageFile(file)) {
-      showToast('Use a photo, a screenshot or a PDF of the receipt.');
-      return;
-    }
+  const [over,setOver]=useState(false),[busy,setBusy]=useState(''),[review,setReview]=useState(null),[viewing,setViewing]=useState(null);
+  const [sections,setSections]=useState([]),[readError,setReadError]=useState('');
+  const cameraRef=useRef(),pickRef=useRef(),working=useRef(false),live=useRef(true),cache=useRef(null),draftRef=useRef([]);
+  useEffect(()=>()=>{live.current=false;cache.current=null;},[]);
+  const key=sections.map(s=>s.hash||s.id).join('|');
+  const hasRead=cache.current?.key===key;
+  function changeSections(next){draftRef.current=next;if(!next.length)cache.current=null;setReadError('');setSections(next);}
+  function clearInputs(){if(cameraRef.current)cameraRef.current.value='';if(pickRef.current)pickRef.current.value='';}
+  function discardDraft(){changeSections([]);setReview(null);}
+  useEffect(()=>{const onPaste=e=>{if(review||viewing||working.current)return;const files=[...(e.clipboardData?.files||[])].filter(isImageFile);if(files.length){e.preventDefault();handleFiles(files);}};window.addEventListener('paste',onPaste);return()=>window.removeEventListener('paste',onPaste);});
+  useEffect(()=>{let mounted=true;takeSharedFile().then(f=>{if(mounted&&f)handleFiles([f]);});return()=>{mounted=false;};},[]);
+  async function handleFiles(input,replace=null){
+    const files=Array.from(input||[]),present=draftRef.current;if(!files.length||working.current||review)return;
+    const pdf=files.filter(isPdfFile);
+    if(pdf.length&&(files.length!==1||replace!==null||present.length)){showToast('Choose one PDF for a new receipt, or add photos to the current draft.');clearInputs();return;}
+    if(!pdf.length&&(files.some(f=>!isImageFile(f))||present.length+files.length-(replace!==null?1:0)>6)){showToast('Use up to six photos of the same receipt. No sections were added.');clearInputs();return;}
+    working.current=true;setBusy('Preparing receipt sections…');
     try {
-      setBusy('Opening the photo…');
-      file = await toReadableImage(file);
-    } catch (e) {
-      console.error(e);
-      showToast(e?.message || "Couldn't open that photo. Try a JPG or PNG.");
-      setBusy('');
-      clearInputs();
-      return;
-    }
-    setBusy('Looking for a QR code…');
-    const qr = parseQr(await decodeQr(file));
-    try {
-      setBusy('Shrinking the photo…');
-      const image = await compressImage(file);
-      setBusy('Reading the receipt…');
-      let res = null;
-      let readError = null;
-      try {
-        res = await extractReceipt(image, items.map((i) => i.name), backend.getApp());
-      } catch (e) {
-        if (!qr) throw e;
-        readError = e; // the QR code still gives us something to save
+      let added=[];
+      if(pdf.length){const {readPdf}=await import('../lib/pdfPages.js');const document=await readPdf(pdf[0],{maxPages:6,maxSide:1800});
+        if(document.skipped)throw new Error('This PDF has '+document.pageCount+' pages. Export up to six pages of this one receipt; no pages were saved.');
+        added=document.images.map((src,i)=>({id:crypto.randomUUID(),src,qr:null,name:'PDF page '+(i+1)}));
+      }else{
+        for(let file of files){file=await toReadableImage(file);const qr=parseQr(await decodeQr(file)),src=await compressImage(file);added.push({id:crypto.randomUUID(),src,qr,name:file.name||'Receipt photo'});}
       }
-      const lines = (res?.items || []).map((ln) => {
-        const m = bestMatch(ln, items);
-        return { ...ln, itemId: m.item?.id || '', newName: ln.name, skip: false };
-      });
-      setReview({
-        store: res?.store || qr?.store || '',
-        date: res?.date || qr?.date || null,
-        total: res?.total ?? qr?.total ?? null,
-        tax: res?.tax ?? null,
-        image, lines, qr,
-      });
-      if (readError) showToast(readError.code === 'ai-cap' ? `${aiErrorMessage(readError)} The QR code was read.` : "Couldn't read the printed lines, but the QR code was read.");
-    } catch (e) {
-      console.error(e);
-      showToast(aiErrorMessage(e, 'Receipt reading'));
-    } finally {
-      setBusy('');
-      clearInputs();
-    }
+      added=await Promise.all(added.map(async p=>({...p,hash:(await receiptCaptureIdentity([p.src])).captureHash})));
+      const next=replace===null?[...present,...added]:present.map((p,i)=>i===replace?added[0]:p);
+      validateReceiptSections(next.map(s=>s.src));await receiptCaptureIdentity(next.map(s=>s.src));if(live.current)changeSections(next);
+    }catch(err){if(live.current)showToast(err?.message||"Couldn't prepare that receipt. No sections were added.");}
+    finally{working.current=false;if(live.current){setBusy('');clearInputs();}}
   }
-
-  // A PDF receipt (an emailed order, a store's e-receipt): the reader gets the PDF itself, and
-  // its first page is kept as the receipt's picture.
-  async function handlePdf(file) {
-    let pdf;
-    try {
-      setBusy('Opening the PDF…');
-      const { readPdf } = await import('../lib/pdfPages.js');
-      pdf = await readPdf(file, { maxPages: 1, maxSide: 1600 });
-    } catch (e) {
-      console.error(e);
-      showToast(e?.message || "Couldn't open that PDF.");
-      setBusy(''); clearInputs(); return;
-    }
-    try {
-      setBusy('Reading the receipt…');
-      const names = items.map((i) => i.name);
-      const cats = isHouseholdList(account) ? householdCategories(account?.categories) : account?.categories || HOUSEHOLD_CATEGORIES;
-      const res = DEMO_MODE
-        ? { ...(await extractReceipt(pdf.images[0], names, backend.getApp())), isReceipt: true }
-        : await extractReceiptText({ subject: file.name || '', pdfs: [{ name: file.name, type: 'application/pdf', data: pdf.data }] }, names, backend.getApp(), cats);
-      if (!res.isReceipt) showToast("That PDF doesn't look like a receipt. Check the lines before you save.", null, 7000);
-      const lines = (res.items || []).map((ln) => {
-        const m = bestMatch(ln, items);
-        return { ...ln, itemId: m.item?.id || '', newName: ln.name, skip: false };
-      });
-      setReview({ store: res.store || '', date: res.date || null, total: res.total ?? null, tax: res.tax ?? null, image: pdf.images[0] || '', lines, qr: null, orderId: res.orderId || '' });
-    } catch (e) {
-      console.error(e);
-      showToast(aiErrorMessage(e, 'Receipt reading'));
-    } finally {
-      setBusy('');
-      clearInputs();
-    }
+  function reorder(i,delta){if(working.current)return;const next=[...sections],j=i+delta;if(j<0||j>=next.length)return;[next[i],next[j]]=[next[j],next[i]];changeSections(next);}
+  function prepareReview(result,identity){
+    const qrs=[...new Map(sections.filter(s=>s.qr).map(s=>[s.qr.raw,s.qr])).values()],qr=qrs.length===1?qrs[0]:null;
+    const issues=[...(result?.issues||[])];if(qrs.length>1)issues.push('Different QR codes were found. Verify these sections belong to one receipt.');
+    const lines=(result?.items||[]).map(ln=>{const m=bestMatch(ln,items);return {...ln,itemId:m.item?.id||'',newName:ln.name||ln.rawText||'',skip:false};});
+    return {store:result?.store||qr?.store||'',date:result?.date||qr?.date||null,total:result?.total??qr?.total??null,tax:result?.tax??null,subtotal:result?.subtotal??null,discount:result?.discount??null,orderId:result?.orderId||'',images:sections.map(s=>s.src),image:sections[0]?.src||'',captureId:identity?.id||null,lines,qr,issues,overlapRemoved:result?.overlapRemoved??null,capture:true};
   }
-
-  function clearInputs() {
-    if (cameraRef.current) cameraRef.current.value = '';
-    if (pickRef.current) pickRef.current.value = '';
+  async function readReceipt(){
+    if(working.current||!sections.length)return;if(cache.current?.key===key){setReview(cache.current.data);return;}
+    working.current=true;setBusy('Reading all sections together…');setReadError('');
+    try{const images=sections.map(s=>s.src);validateReceiptSections(images);const identity=await receiptCaptureIdentity(images);const existing=receipts.find(r=>r.id===identity.id);if(existing){if(live.current){showToast('This exact receipt capture is already saved.');setViewing(existing);}return;}
+      const cats=isHouseholdList(account)?householdCategories(account?.categories):account?.categories||HOUSEHOLD_CATEGORIES;
+      const result=await extractReceiptSections(images,items.map(i=>i.name),backend.getApp(),cats);
+      if(live.current){const data=prepareReview(result,identity);cache.current={key,data};setReview(data);}
+    }catch(err){if(live.current)setReadError(aiErrorMessage(err,'Receipt reading'));}
+    finally{working.current=false;if(live.current)setBusy('');}
   }
+  async function manualReview(){if(working.current||!sections.length)return;try{const identity=await receiptCaptureIdentity(sections.map(s=>s.src));if(!live.current)return;const data=prepareReview({issues:['AI reading was unavailable. Check the receipt sections and enter missing details manually.']},identity);cache.current={key,data};setReview(data);}catch(e){if(live.current)showToast(e.message);}}
 
   return (
     <>
@@ -174,29 +112,30 @@ export default function ReceiptsView() {
       </div>
 
       <div
-        className={`drop${over ? ' over' : ''}`}
+        className={`drop receipt-capture-drop${over ? ' over' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); handle(e.dataTransfer.files?.[0]); }}
+        onDrop={(e) => { e.preventDefault(); setOver(false); handleFiles(e.dataTransfer.files); }}
         aria-busy={!!busy}
       >
         <CameraIcon />
         <strong style={{ color: 'var(--bb)', fontSize: '1.1rem' }}>{busy || 'Add a receipt'}</strong>
-        <span className="small muted">{busy ? 'This takes a few seconds.' : `Take a photo, or choose a photo or PDF you already have.${CAN_SHARE_IN ? ' In Gmail or Files, you can also tap Share and pick Shopping List.' : ''} A QR code on the receipt is read too.`}</span>
+        <span className="small muted">{busy ? 'This takes a few seconds.' : `Take a photo of each receipt section, or choose up to six photos or one PDF.${CAN_SHARE_IN ? ' In Gmail or Files, you can also tap Share and pick Shopping List.' : ''} All sections are read together as one receipt.`}</span>
         <div className="drop-actions">
           {/* Two inputs: "capture" opens the camera straight away on phones but hides the photo library, so choosing a saved photo needs its own input without it. */}
           <label className={`btn primary${busy ? ' is-disabled' : ''}`}>
-            Take photo
-            <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} />
+            {sections.length ? 'Take another photo' : 'Take photo'}
+            <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => handleFiles(e.target.files)} disabled={!!busy} />
           </label>
           <label className={`btn${busy ? ' is-disabled' : ''}`}>
-            Choose photo/file
-            <input ref={pickRef} type="file" accept="image/*,.heic,.heif,application/pdf,.pdf" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} />
+            Choose photos / PDF
+            <input ref={pickRef} type="file" multiple accept="image/*,.heic,.heif,application/pdf,.pdf" className="sr-only" onChange={(e) => handleFiles(e.target.files)} disabled={!!busy} />
           </label>
         </div>
-        <AiNote what="photo or PDF" />
+        <AiNote what="receipt sections" />
       </div>
-      {DEMO_MODE && <p className="tiny muted" style={{ marginTop: 6 }}>Demo mode returns a sample Giant receipt so you can try the review step.</p>}
+      <ReceiptCaptureDraft sections={sections} busy={busy} onReorder={reorder} onRetake={(i,f)=>handleFiles([f],i)} onRemove={i=>changeSections(sections.filter((_,j)=>i!==j))} onDiscard={discardDraft} onRead={readReceipt} onManual={manualReview} readError={readError} hasRead={hasRead} />
+      {DEMO_MODE && <p className="tiny muted" style={{ marginTop: 6 }}>Demo mode returns synthetic receipt lines for testing.</p>}
 
       <EmailedReceipts />
 
@@ -210,7 +149,7 @@ export default function ReceiptsView() {
         <div className="list">
           {receipts.map((r) => (
             <ReceiptRow key={r.id} r={r} picking={rPick.on} picked={rPick.has(r.id)}
-              onHold={() => rPick.start(r.id)} onOpen={() => (rPick.on ? rPick.toggle(r.id) : setViewing(r))} onToggle={() => rPick.toggle(r.id)} />
+              onHold={isProtectedCapture(r)?undefined:()=>rPick.start(r.id)} onOpen={()=>rPick.on&&!isProtectedCapture(r)?rPick.toggle(r.id):setViewing(r)} onToggle={()=>rPick.toggle(r.id)} />
           ))}
         </div>
       )}
@@ -224,26 +163,35 @@ export default function ReceiptsView() {
 
       <Inventory purchases={purchases} />
 
-      {review && <ReceiptReview data={review} onClose={() => setReview(null)} onSaved={(n) => { setReview(null); showToast(n ? `Saved receipt with ${plural(n, 'purchase')}.` : 'Receipt saved.'); }} />}
+      {review && <ReceiptReview data={review} onClose={() => setReview(null)} onDraftChanged={data=>{cache.current={key,data};}} onSaved={(n) => { discardDraft(); showToast(n ? `Saved receipt with ${plural(n, 'purchase')}.` : 'Receipt saved.'); }} />}
       {viewing && <ReceiptDetail receipt={viewing} onClose={() => setViewing(null)} onDelete={async () => { await deleteReceipt(ctx, viewing, purchases); setViewing(null); showToast('Receipt deleted.'); }} />}
     </>
   );
 }
 
-function ReceiptReview({ data, onClose, onSaved }) {
-  const { ctx, items, purchases } = useApp();
-  const [head, setHead] = useState({ store: data.store, date: data.date, total: data.total });
+function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
+  const { ctx, items, purchases, receipts=[] } = useApp();
+  const capture=data.capture===true;
+  const ReviewBody=capture?'div':Fragment;
+  const [head, setHeadState] = useState({ store: data.store, date: data.date, total: data.total, subtotal:data.subtotal??null, tax:data.tax??null, discount:data.discount??null, orderId:data.orderId||'',orderIdVerified:!!data.orderIdVerified });
+  const [confirmed,setConfirmed]=useState(false),[duplicateChecked,setDuplicateChecked]=useState(false);
+  function setHead(next){setConfirmed(false);setDuplicateChecked(false);setHeadState(next);}
   const [lines, setLines] = useState(data.lines);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const savingRef = useRef(false);
   const receiptId = useRef(null);
   const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name));
-  const set = (i, patch) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-  const kept = lines.filter((l) => !l.skip);
+  const set = (i, patch) => {setConfirmed(false);setLines(ls=>ls.map((l,j)=>j===i?{...l,...patch}:l));};
+  const effective=lines.map(l=>l.duplicate?{...l,skip:true}:l);
+  const kept = effective.filter(l=>!l.skip);
+  const totals=receiptReviewTotals(lines,head);
+  const sameAmount= capture&&head.store&&head.date&&head.total!=null ? receipts.filter(r=>r.id!==data.captureId&&normalizeName(r.store||'')===normalizeName(head.store)&&toInputDate(r.date)===toInputDate(head.date)&&r.total!=null&&Math.abs(Number(r.total)-Number(head.total))<=.01):[];
+  const validCapture=!!head.store?.trim()&&head.total!==null&&head.total!==''&&Number.isFinite(Number(head.total))&&Number(head.total)>=0&&['subtotal','tax','discount'].every(k=>head[k]==null||head[k]===''||Number.isFinite(Number(head[k])))&&kept.every(l=>(l.itemId||String(l.newName||'').trim())&&Number.isFinite(Number(l.quantity))&&Number(l.quantity)!==0);
+  useEffect(()=>{onDraftChanged?.({...data,...head,lines});},[head,lines]);
   const sum = kept.reduce((s, l) => s + (Number(l.lineTotal) || (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1)), 0);
   const checks = receiptCheckCandidates(purchases, head.date);
-  const reconciliation = lines.map((line) => {
+  const reconciliation = effective.map((line) => {
     const candidates = !line.skip && line.itemId ? checks.filter((p) => p.itemId === line.itemId) : [];
     if (!candidates.length) return { candidates, choice: 'new' };
     if (line.purchaseChoice === 'new' || candidates.some((p) => p.id === line.purchaseChoice)) {
@@ -261,14 +209,14 @@ function ReceiptReview({ data, onClose, onSaved }) {
   const validDate = head.date && toInputDate(head.date) <= toInputDate();
 
   async function save() {
-    if (savingRef.current || !validDate || needsChoice || repeatedLink) return;
+    if (savingRef.current || !validDate || needsChoice || repeatedLink || (capture&&(!confirmed||!validCapture||(sameAmount.length&&!duplicateChecked)))) return;
     savingRef.current = true;
     setSaving(true);
     setError('');
     try {
       receiptId.current ||= ctx.backend.newId(ctx.accountId, 'receipts');
-      const reviewedLines = lines.map((line, i) => ({ ...line, purchaseId: reconciliation[i].choice === 'new' ? null : reconciliation[i].choice }));
-      await saveReceipt(ctx, { ...head, id: receiptId.current, tax: data.tax ?? null, image: data.image, qrText: data.qr?.raw || '', qrUrl: data.qr?.url || '', source: data.source, emailId: data.emailId, orderId: data.orderId }, reviewedLines, purchases);
+      const reviewedLines = effective.map((line, i) => ({ ...line, purchaseId: reconciliation[i].choice === 'new' ? null : reconciliation[i].choice }));
+      await saveReceipt(ctx, { ...head, id: receiptId.current, tax: capture?head.tax:(data.tax??null), image: data.image, qrText: data.qr?.raw || '', qrUrl: data.qr?.url || '', source: data.source, emailId: data.emailId, orderId: capture?head.orderId:data.orderId, ...(capture?{images:data.images,orderIdVerified:head.orderIdVerified===true}: {}) }, reviewedLines, purchases);
       onSaved(kept.length);
     } catch (err) {
       setError(err?.message || 'Could not save the receipt. Try again.');
@@ -279,37 +227,53 @@ function ReceiptReview({ data, onClose, onSaved }) {
   }
 
   return (
-    <Sheet title="Check the receipt" onClose={onClose} wide>
+    <Sheet title="Check the receipt" onClose={()=>{if(!saving)onClose();}} wide>
+      <ReviewBody {...(capture?{className:'receipt-capture-review'}:{})}>
       <p className="small muted" style={{ marginBottom: 12 }}>{data.source === 'email'
         ? 'From an emailed receipt. Lines marked "Best guess" need your OK before they count as bought. Fix any wrong matches, skip lines you don\'t want tracked, then save.'
         : "Each line is matched to an item on your list. Fix any wrong matches, skip lines you don't want tracked, then save."}</p>
       <div className="grid2">
-        <label className="field"><span>Store</span><input className="input" value={head.store} onChange={(e) => setHead({ ...head, store: e.target.value })} /></label>
-        <label className="field"><span>Date on receipt</span><input type="date" className="input" value={head.date ? toInputDate(head.date) : ''} max={toInputDate()} onChange={(e) => setHead({ ...head, date: fromInputDate(e.target.value) })} /></label>
+        <label className="field"><span>Store</span><input className="input" value={head.store} onChange={(e) => setHead({ ...head, store: e.target.value,orderIdVerified:false })} /></label>
+        <label className="field"><span>Date on receipt</span><input type="date" className="input" value={head.date ? toInputDate(head.date) : ''} max={toInputDate()} onChange={(e) => setHead({ ...head, date: fromInputDate(e.target.value),orderIdVerified:false })} /></label>
         <label className="field"><span>Receipt total</span><input className="input" inputMode="decimal" value={head.total ?? ''} onChange={(e) => setHead({ ...head, total: e.target.value === '' ? null : Number(e.target.value) })} /></label>
       </div>
 
       {data.qr && <QrNote qr={data.qr} />}
+      {capture&&<>
+        <div className="grid2 receipt-review-extra">
+          {['subtotal','tax','discount'].map(k=><label key={k} className="field"><span>{k==='subtotal'?'Printed subtotal':k==='tax'?'Tax':'Discounts (if printed)'}</span><input className="input" inputMode="decimal" value={head[k]??''} onChange={e=>setHead({...head,[k]:e.target.value===''?null:Number(e.target.value)})}/></label>)}
+          <label className="field"><span>Receipt number (if printed)</span><input className="input" value={head.orderId} onChange={e=>setHead({...head,orderId:e.target.value,orderIdVerified:false})}/></label>
+        </div>
+        {head.orderId.trim()&&<label className="row receipt-review-check"><input type="checkbox" checked={head.orderIdVerified} onChange={e=>setHead({...head,orderIdVerified:e.target.checked})}/>I checked the printed receipt number.</label>}
+        <ReceiptEvidenceGallery images={data.images.map((src,i)=>({id:i,src}))} name="Unsaved receipt" />
+        <div className="receipt-review-coverage">
+          <strong>{data.overlapRemoved==null?'Overlap not verified. Compare sections manually.':data.overlapRemoved+' overlapping photo lines matched once'}</strong><p>Mark a duplicate line only if it is the same printed line shown in two sections. Keep separate purchases.</p>
+          {(data.issues||[]).length>0&&<ul>{data.issues.map((issue,i)=><li key={i}>{issue}</li>)}</ul>}
+        </div>
+      </>}
 
       <div className="rhead" aria-hidden="true"><span>Matches list item</span><span>Qty</span><span>Line total $</span></div>
       <div>
         {lines.map((ln, i) => (
-          <div key={i} className={`rline${ln.skip ? ' skip' : ''}`}>
+          <div key={i} className={`rline${ln.skip||ln.duplicate ? ' skip' : ''}`}>
             <div className="grow">
               <div className="raw">{ln.rawText}</div>
+              {capture&&<>{ln.sectionNumbers?.length>0&&<p className="receipt-line-source">Section {ln.sectionNumbers.join(', ')}</p>}{ln.overlapUncertain&&<p className="guess-note">Possible overlap. Compare the sections before counting this line.</p>}</>}
               <div style={{ fontWeight: 600 }}>{ln.itemId ? items.find((x) => x.id === ln.itemId)?.name : ln.newName}</div>
               {ln.weak && <div className="guess-note">Best guess. Is this {items.find((x) => x.id === ln.itemId)?.name || 'the right item'}?</div>}
             </div>
             <label className="row small" style={{ gap: 6 }}>
-              <input type="checkbox" checked={!ln.skip} onChange={(e) => set(i, { skip: !e.target.checked })} style={{ width: 22, height: 22 }} />
+              <input type="checkbox" checked={!ln.skip&&!ln.duplicate} disabled={!!ln.duplicate} onChange={(e) => set(i, { skip: !e.target.checked })} style={{ width: 22, height: 22 }} />
               Track
             </label>
-            {!ln.skip && (
+            {capture&&<label className="row receipt-review-check"><input type="checkbox" aria-label="Duplicate photo line (already counted)" checked={!!ln.duplicate} onChange={e=>set(i,{duplicate:e.target.checked,purchaseChoice:undefined})}/>Duplicate line</label>}
+            {!ln.skip&&!ln.duplicate && (
               <div className="controls">
                 <select className="input" value={ln.itemId} onChange={(e) => set(i, { itemId: e.target.value, purchaseChoice: undefined })} aria-label={`Match for ${ln.rawText}`}>
                   <option value="">Add as a new item</option>
                   {sorted.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
                 </select>
+                {capture&&!ln.itemId&&<label className="field receipt-manual-name"><span>Item name</span><input className="input" value={ln.newName||''} onChange={e=>set(i,{newName:e.target.value,name:e.target.value,rawText:ln.sectionNumbers?.length?ln.rawText:e.target.value})}/></label>}
                 <label className="ctl"><span className="ctl-label">Qty</span><input className="input" inputMode="decimal" aria-label="Quantity" value={ln.quantity} onChange={(e) => set(i, { quantity: e.target.value })} /></label>
                 <label className="ctl"><span className="ctl-label">Line total $</span><input className="input" inputMode="decimal" aria-label="Line total" value={ln.lineTotal ?? ''} onChange={(e) => set(i, { lineTotal: e.target.value === '' ? null : Number(e.target.value), unitPrice: null })} /></label>
               </div>
@@ -329,22 +293,27 @@ function ReceiptReview({ data, onClose, onSaved }) {
         ))}
       </div>
 
+      {capture&&<button type="button" className="btn block" style={{marginTop:12}} onClick={()=>{setConfirmed(false);setLines(ls=>[...ls,{name:'',newName:'',rawText:'Manually entered line',quantity:1,lineTotal:null,itemId:'',sectionNumbers:[],skip:false}]);}}>Add missed line</button>}
+      {capture&&<section className="card receipt-reconcile" aria-label="Receipt reconciliation"><h3>Check the totals</h3><div className="receipt-reconcile-grid">{[[totals.missing?'Known line amounts':'All receipt lines',totals.all],['Tracked purchases',totals.tracked],['Receipt total',totals.total]].map(([label,n])=><div key={label}><strong>{n==null?'—':fmtMoney(n)}</strong><span>{label}</span></div>)}</div><p>{totals.headerStatus==='matched'?'Printed subtotal, tax and total reconcile.':totals.headerStatus==='mismatch'?'Printed amounts do not reconcile. Check discounts, tax and the total.':'Printed subtotal, tax or total is unknown.'}</p><p>{totals.lineStatus==='matched'?'All counted receipt lines match the subtotal.':totals.lineStatus==='mismatch'?'Counted receipt lines differ from the subtotal by '+fmtMoney(Math.abs(totals.difference))+'. Check omitted or duplicate lines.':'Line totals cannot be fully reconciled yet.'}{totals.missing? ' '+totals.missing+' line amount(s) missing.':''}</p></section>}
       <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
-        <span className="small">Tracked lines: <strong>{fmtMoney(sum)}</strong>{head.total != null && Math.abs(sum - head.total) > 0.05 ? <span className="muted"> (receipt says {fmtMoney(head.total)}, tax and skipped lines account for the gap)</span> : null}</span>
+        {!capture&&<span className="small">Tracked lines: <strong>{fmtMoney(sum)}</strong>{head.total != null && Math.abs(sum - head.total) > 0.05 ? <span className="muted"> (receipt says {fmtMoney(head.total)}, tax and skipped lines account for the gap)</span> : null}</span>}
       </div>
       {!validDate && <p className="small">Enter the date printed on the receipt.</p>}
       {needsChoice && <p className="small">Choose whether each flagged line belongs to an existing purchase.</p>}
       {repeatedLink && <p className="small" role="alert">Each existing purchase can be linked to one receipt line.</p>}
+      {capture&&!validCapture&&<p role="alert">Enter the store, valid receipt total, and names/quantities for tracked lines.</p>}
+      {capture&&sameAmount.length>0&&<label className="row receipt-review-check"><input type="checkbox" checked={duplicateChecked} onChange={e=>{setDuplicateChecked(e.target.checked);setConfirmed(false);}}/>A saved receipt has the same store, date and total. I checked Past receipts and confirmed this is a different transaction.</label>}
+      {capture&&<label className="row receipt-review-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I checked all sections, totals and possible omissions or duplicates. Save as one receipt.</label>}
       {error && <p className="small" role="alert">{error}</p>}
-      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || !validDate || needsChoice || repeatedLink || (!kept.length && !data.qr && !(data.source === 'email' && head.total != null))}>{saving ? 'Saving…' : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
+      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || !validDate || needsChoice || repeatedLink || (capture?(!confirmed||!validCapture||(sameAmount.length&&!duplicateChecked)):(!kept.length && !data.qr && !(data.source === 'email' && head.total != null)))}>{saving ? 'Saving…' : capture? `Save 1 receipt · ${kept.length} purchase${kept.length===1?'':'s'}` : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
+      </ReviewBody>
     </Sheet>
   );
 }
 
 export function ReceiptDetail({ receipt, onClose, onDelete }) {
   const { backend, ctx, purchases, items, receipts = [], role, showToast } = useApp();
-  const [img, setImg] = useState(null);
-  const [zoom, setZoom] = useState(false);
+  const [images,setImages]=useState([]);
   const [confirm, setConfirm] = useState(false);
   const lines = purchases.filter((p) => p.receiptId === receipt.id);
   // The receipt can count toward one shopping list, such as Christmas 2026. Read it live, so the
@@ -363,9 +332,16 @@ export function ReceiptDetail({ receipt, onClose, onDelete }) {
     } catch (e) { console.error(e); showToast("Couldn't change the shopping list. Try again."); } finally { setAssigning(false); }
   }
   const fileName = `${receipt.store || 'receipt'}-${toInputDate(receipt.date || Date.now())}`;
-  useEffect(() => {
-    if (receipt.hasImage) backend.getDocData(ctx.accountId, 'receiptImages', receipt.id).then((d) => setImg(d?.dataUrl || null));
-  }, [receipt.id]);
+  useEffect(()=>{
+    let active=true;
+    const captured=isProtectedCapture(receipt),ids=captured&&Array.isArray(receipt.imageIds)?receipt.imageIds.slice(0,6):receipt.hasImage?[receipt.id]:[];
+    setImages(ids.map(id=>({id})));
+    ids.forEach((id,i)=>backend.getDocData(ctx.accountId,'receiptImages',id).then(d=>{
+      const valid=typeof d?.dataUrl==='string'&&(!captured||(d.receiptId===receipt.id&&d.sectionNumber===i+1));
+      if(active)setImages(old=>old.map((p,j)=>j===i?{id,src:valid?d.dataUrl:null,error:!valid}:p));
+    }).catch(()=>{if(active)setImages(old=>old.map((p,j)=>j===i?{id,error:true}:p));}));
+    return()=>{active=false;};
+  },[ctx.accountId,receipt.id]);
   // The lines come first and use the full width, so names and prices are never covered.
   // The photo sits below as a small picture that opens full screen.
   return (
@@ -377,13 +353,7 @@ export function ReceiptDetail({ receipt, onClose, onDelete }) {
         </tbody>
       </table>
       {receipt.qrUrl && <p className="small" style={{ marginTop: 10 }}>QR code on the receipt: <a href={receipt.qrUrl} target="_blank" rel="noopener noreferrer">open on {qrHost(receipt.qrUrl)} ↗</a></p>}
-      {img && (
-        <button type="button" className="receipt-thumb" onClick={() => setZoom(true)} aria-label={`See the full photo of the receipt from ${receipt.store || 'the store'}`}>
-          <img src={img} alt="" />
-          <span className="small">Tap to see the full receipt</span>
-        </button>
-      )}
-      <DownloadPhoto src={img} name={fileName} onSaved={() => showToast('Downloading the photo. Look in your Downloads.')} />
+      <ReceiptEvidenceGallery images={images} name={receipt.store||'Receipt'} fileName={fileName} download showToast={showToast} />
       <label className="field" style={{ marginTop: 14 }}>
         <span>Counts toward a shopping list</span>
         <select className="input" value={live.shoppingTrip || ''} disabled={assigning || !canEdit} onChange={(e) => pickList(e.target.value)}>
@@ -392,14 +362,8 @@ export function ReceiptDetail({ receipt, onClose, onDelete }) {
         </select>
       </label>
       {!listNames.length && <p className="tiny muted">Make a trip list on the List page first, such as Christmas 2026.</p>}
-      {zoom && img && createPortal(
-        <div className="photo-view" role="dialog" aria-label={`Receipt from ${receipt.store || 'the store'}`} onClick={() => setZoom(false)}>
-          <img src={img} alt={`Receipt from ${receipt.store || 'the store'}`} />
-          <div className="photo-cap"><span className="small">Tap anywhere to close</span></div>
-        </div>,
-        document.body,
-      )}
-      <button type="button" className="btn danger block" style={{ marginTop: 14 }} onClick={() => (confirm ? onDelete() : setConfirm(true))}>{confirm ? 'Tap again to delete the receipt' : 'Delete receipt'}</button>
+      {!isProtectedCapture(receipt)&&<button type="button" className="btn danger block" style={{ marginTop: 14 }} onClick={() => (confirm ? onDelete() : setConfirm(true))}>{confirm ? 'Tap again to delete the receipt' : 'Delete receipt'}</button>}
+      {isProtectedCapture(receipt)&&<p className="muted" style={{marginTop:12}}>Saved receipt sections are retained.</p>}
     </Sheet>
   );
 }
@@ -819,13 +783,13 @@ function ReceiptRow({ r, picking, picked, onHold, onOpen, onToggle }) {
   const hold = useHold(onHold);
   const rowRef = useStackPrice();
   return (
-    <div ref={rowRef} className={`item holdable${picked ? ' selected' : ''}`} onClick={onOpen} {...hold} tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); else if (e.key === ' ' && picking) { e.preventDefault(); onToggle(); } }}
+    <div ref={rowRef} className={`item${onHold?' holdable':''}${picked ? ' selected' : ''}`} onClick={onOpen} {...hold} tabIndex={0}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); else if (e.key === ' ' && picking&&!isProtectedCapture(r)) { e.preventDefault(); onToggle(); } }}
       aria-label={`${r.store || 'Receipt'}${picked ? ', selected' : ''}`}>
-      {picking && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
+      {picking&&!isProtectedCapture(r) && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
       <div className="grow" style={{ minWidth: 0 }}>
         <FitText className="name" lines={2}>{r.store || 'Receipt'}</FitText>
-        <FitText className="meta-line">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'email' ? 'emailed' : r.uploadedByName}</FitText>
+        <FitText className="meta-line">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')}{r.sectionCount>1?` · ${r.sectionCount} sections`:''} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'email' ? 'emailed' : r.uploadedByName}</FitText>
       </div>
       <div className="price">{fmtMoney(r.total)}</div>
     </div>

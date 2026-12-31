@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useHold } from './Pick.jsx';
-import { createPortal } from 'react-dom';
+import ItemPhotoViewer from './ItemPhotoViewer.jsx';
 import { describePrediction } from '../lib/predict.js';
 import { fmtMoney, fmtQty, fmtDate } from '../lib/format.js';
 import { seenPrices, refurbPrice } from '../lib/prices.js';
@@ -11,6 +11,7 @@ import { itemPriority } from '../lib/priority.js';
 
 export default function ItemRow({ item, pred, done, last, showHistory = false, showStore = true, showCategory = false, onToggle, onOpen, onSnooze, onRemove, onDelete, readOnly, compact = false, extra, onLongPress, selecting = false, selected = false }) {
   const [viewing, setViewing] = useState(false);
+  const photoTrigger = useRef(null);
   const priority = itemPriority(item);
   const rowRef = useStackPrice();
   const hold = useHold(onLongPress); // press and hold starts picking rows
@@ -45,7 +46,7 @@ export default function ItemRow({ item, pred, done, last, showHistory = false, s
         <span />
       </button>
       {item.photo && (
-        <button type="button" className="thumb" onClick={(e) => { e.stopPropagation(); if (selecting) onToggle?.(); else setViewing(true); }} aria-label={`See the photo of ${item.name}`}>
+        <button ref={photoTrigger} type="button" className="thumb" onClick={(e) => { e.stopPropagation(); if (selecting) onToggle?.(); else setViewing(true); }} aria-label={`See and zoom the photo of ${item.name}`} aria-haspopup={selecting ? undefined : 'dialog'}>
           <img src={item.photo} alt="" />
         </button>
       )}
@@ -80,13 +81,7 @@ export default function ItemRow({ item, pred, done, last, showHistory = false, s
           {onRemove && <button type="button" className="icon-btn" title="Take off list" aria-label={`Take ${item.name} off the list`} onClick={(e) => { e.stopPropagation(); onRemove(); }}><TrashIcon /></button>}
         </div>
       )}
-      {viewing && createPortal(
-        <div className="photo-view" role="dialog" onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} aria-label={`Photo of ${item.name}`} onClick={(e) => { e.stopPropagation(); setViewing(false); }}>
-          <img src={item.photo} alt={`The ${item.name} to buy`} />
-          <div className="photo-cap">{item.name}{item.note ? ` · ${item.note}` : ''}<br /><span className="small">Tap anywhere to close</span></div>
-        </div>,
-        document.body,
-      )}
+      {viewing && item.photo && <ItemPhotoViewer src={item.photo} name={item.name} note={item.note} onClose={()=>setViewing(false)} triggerRef={photoTrigger} />}
       {price != null && (
         <div className="price">
           {fmtMoney(total ?? price)}

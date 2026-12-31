@@ -142,23 +142,23 @@
     "sub": "Keep your everyday shopping receipts and purchase history.",
     "steps": [
       [
-        "Add a receipt",
-        "Tap Take photo to photograph a receipt, or Choose photo/file to select a picture or PDF."
+        "Add receipt sections",
+        "Tap Take photo, then Take another photo, or Choose photos / PDF. Capture up to six sections in order with a little overlap."
       ],
       [
-        "Check the information",
-        "Check the date, items and quantities. If a line was already marked bought, confirm the existing purchase so it counts once."
+        "Read and check",
+        "Tap Read receipt. Check the printed totals and any overlap warnings. Match already-bought items to existing purchases."
       ],
       [
-        "Save the receipt",
-        "Tap the Save purchases button (the number may vary), or Save receipt when shown."
+        "Save one receipt",
+        "Confirm the reviewed information, then Save 1 receipt. All sections and tracked purchases stay together."
       ],
       [
         "Find it again",
-        "Scroll to Past receipts and tap a receipt to view its details. For forwarded email receipts, use Include only for receipts you want to record."
+        "Open Past receipts and tap each section to zoom or download. For email receipts, use Include only for receipts you want to record."
       ]
     ],
-    "tip": "A receipt for part of the requested quantity leaves the rest on List. Receipts dated before an item was added only update purchase history for that item."
+    "tip": "Up to six pages of one PDF are retained as images. A partial purchase leaves the remaining quantity on your list."
   },
   {
     "title": "Insights: understand spending",
