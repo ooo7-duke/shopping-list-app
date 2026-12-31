@@ -992,3 +992,5 @@ body:has(.item-photo-viewer[open]) { overflow: hidden; }
 .receipt-reconcile-grid span{display:block;font-size:1rem;line-height:1.35;margin-top:4px;overflow-wrap:normal}
 .receipt-capture-review .rline.skip{opacity:1}
 .receipt-capture-review .rline.skip .raw{color:var(--muted)}
+
+.receipt-capture-review .field>span{font-size:1rem;line-height:1.35}
