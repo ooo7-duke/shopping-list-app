@@ -79,8 +79,8 @@ try{
   await page.keyboard.press('Escape');await pause();
   const add=page.getByPlaceholder('Add an item');
   pics.push(await shot('List',add,[[1,add],[1,page.locator('.qa-store > label:first-child > select')],[2,page.getByRole('group',{name:'Milk',exact:true})],[3,label('Mark Milk as bought')]]));
-  await open('list',()=>page.locator('#store-runs summary'));
-  await page.locator('#store-runs summary').click();await pause();
+  await open('list',()=>page.locator('#store-runs > summary'));
+  await page.locator('#store-runs > summary').click();await pause();
   pics.push(await shot('Shop by store',page.getByRole('heading',{name:'Shop by store'}),[[1,page.getByRole('heading',{name:'Shop by store'})]]));
   await open('meals',()=>page.getByRole('heading',{name:'Meal planning',exact:true}));
   await b('School lunches').click();
