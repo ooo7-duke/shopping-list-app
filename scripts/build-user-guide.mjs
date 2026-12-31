@@ -87,7 +87,7 @@ try{
   if (await page.locator('.meal-week-day').first().isVisible()) await page.locator('.meal-week-day').first().click();
   pics.push(await shot('School lunches',b('Add your own lunch'),[[1,b('School lunches')],[1,b('Week view')],[2,b('Add your own lunch')],[4,b('Add ingredients to List')]]));
   await open('receipts',()=>page.getByRole('heading',{name:'Receipts',exact:true}));
-  pics.push(await shot('Receipts',t('Take photo'),[[1,t('Take photo')],[1,t('Choose photo/file')]]));
+  pics.push(await shot('Receipts',t('Take photo'),[[1,t('Take photo')],[1,t('Choose photos / PDF')]]));
   await open('insights',()=>page.getByRole('heading',{name:'Insights',exact:true}));
   pics.push(await shot('Insights',page.getByRole('heading',{name:'Spent this month',exact:true}),[[1,page.getByRole('heading',{name:'Spent this month',exact:true})],[2,t('Filters')],[4,b('CSV')]]));
   await open('expenses',()=>b('New trip folder'));
