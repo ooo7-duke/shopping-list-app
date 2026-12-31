@@ -41,7 +41,7 @@ try{
   const item=(id,name,category,price,priority=null,store='Market')=>({id,name,category,qty:1,unit:'',store,status:'needed',priority,urgent:priority==='urgent',needBy:priority==='urgent'?now:null,lastPrice:price,addedAt:now,addedBy:'demo-user',addedByName:'Demo user',cadence:{mode:'auto'}});
   const items={milk:item('milk','Milk',cats[1],3.99,'urgent'),bread:item('bread','Bread','Pantry',2.99,'low'),apples:item('apples','Apples','Produce',5.49),soap:item('soap','Dish soap','Household',4.25,null,'Corner store')};
   const purchase=(id,name,category,total,days,store='Market')=>({id,name,category,store,qty:1,unit:'',unitPrice:total,total,purchasedAt:now-days*day,purchasedBy:'demo-user',purchasedByName:'Demo user',source:'receipt',receiptId:'sample-receipt'});
-  const purchases={p1:purchase('p1','Apples','Produce',5.49,2),p2:purchase('p2','Milk',cats[1],3.99,2),p3:purchase('p3','Dish soap','Household',4.25,12,'Corner store'),p4:purchase('p4','Rice','Pantry',14.99,23)};
+  const purchases={p1:purchase('p1','Apples','Produce',5.49,2),p2:purchase('p2','Milk',cats[1],3.99,2),p3:{...purchase('p3','Dish soap','Household',4.25,12,'Corner store'),source:'check',receiptId:null},p4:{...purchase('p4','Rice','Pantry',14.99,23),source:'check',receiptId:null}};
   const receipt={id:'sample-receipt',store:'Market',date:now-2*day,total:9.48,lineCount:2,matched:2,uploadedBy:'demo-user',uploadedByName:'Demo user',createdAt:now-2*day,hasImage:false};
   const trip=(id,name,location,start,end,status)=>({id,name,location,startDate:now-start*day,endDate:now-end*day,purpose:'Training workshop',status,mealsMode:'actual',createdAt:now-start*day,updatedAt:now});
   const expense=(id,tripId,merchant,category,amount,days)=>({id,tripId,merchant,category,amount,date:now-days*day,paidWith:'personal',source:'manual',currency:'USD',business:amount,imageIds:[],notes:'Demo expense'});
@@ -125,7 +125,7 @@ try{
   await t('Filters').click();
   await page.locator('main .filters select').first().selectOption('30');
   await t('Spending breakdowns').click();
-  extra.push({title:'Insights: example spending chart',body:'Open Spending breakdowns to view charts by category, item and store. The numbers are fictional demo purchases.',pic:await shot('Insights chart',page.getByRole('heading',{name:'By category',exact:true}),[[1,page.getByRole('heading',{name:'By category',exact:true})]])});
+  extra.push({title:'Insights: example spending chart',body:'Insights includes verified receipt totals even when no products were entered. Linked item purchases count once; the unallocated receipt balance covers the difference. Spending breakdowns show category, item and store.',pic:await shot('Insights chart',page.getByRole('heading',{name:'By category',exact:true}),[[1,page.getByRole('heading',{name:'By category',exact:true})]])});
   await open('expenses',()=>b('Analysis'));
   await b('Analysis').click();
   extra.push({title:'Expense Report: example charts',body:'Open Analysis and scroll down to Expense intelligence. These charts use the same expense filters.',pic:await shot('Expense intelligence',page.getByRole('heading',{name:'Expense intelligence',exact:true}),[[1,page.getByRole('heading',{name:'Expense intelligence',exact:true})]])});

@@ -5,6 +5,7 @@ import { fmtMoney, fmtMoney0, fmtDate, toInputDate, fromInputDate } from '../lib
 import { DAY } from '../lib/predict.js';
 import { can } from '../lib/config.js';
 import { DownloadIcon } from './Icons.jsx';
+import { insightSpendingRows, INSIGHT_HISTORY_LIMIT } from '../lib/insightSpending.js';
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip);
 Chart.defaults.font.family = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
@@ -49,7 +50,8 @@ const sumBy = (list, key) => {
 };
 
 export default function InsightsView() {
-  const { purchases, items, predictions, role } = useApp();
+  const { purchases, receipts, items, predictions, role } = useApp();
+  const spendingRows = useMemo(() => insightSpendingRows(purchases, receipts), [purchases, receipts]);
   const [range, setRange] = useState('month');
   const [from, setFrom] = useState(toInputDate(Date.now() - 90 * DAY));
   const [to, setTo] = useState(toInputDate());
@@ -62,9 +64,10 @@ export default function InsightsView() {
   const [q, setQ] = useState('');
   const [sort, setSort] = useState({ key: 'purchasedAt', dir: -1 });
 
-  const categories = useMemo(() => [...new Set(purchases.map((p) => p.category).filter(Boolean))].sort(), [purchases]);
-  const stores = useMemo(() => [...new Set(purchases.map((p) => p.store).filter(Boolean))].sort(), [purchases]);
+  const categories = useMemo(() => [...new Set(spendingRows.map((p) => p.category).filter(Boolean))].sort(), [spendingRows]);
+  const stores = useMemo(() => [...new Set(spendingRows.map((p) => p.store).filter(Boolean))].sort(), [spendingRows]);
 
+  const todayKey = toInputDate();
   const [start, end] = useMemo(() => {
     const now = Date.now();
     if (range === 'custom') return [fromInputDate(from) - DAY / 2, fromInputDate(to) + DAY / 2];
@@ -76,9 +79,9 @@ export default function InsightsView() {
     }
     if (range === 'ytd') return [new Date(new Date().getFullYear(), 0, 1).getTime(), now + DAY];
     return [now - Number(range) * DAY, now + DAY];
-  }, [range, from, to]);
+  }, [range, from, to, todayKey]);
 
-  const filtered = useMemo(() => purchases.filter((p) => {
+  const filtered = useMemo(() => spendingRows.filter((p) => {
     if (p.purchasedAt < start || p.purchasedAt > end) return false;
     if (cat && p.category !== cat) return false;
     if (store && p.store !== store) return false;
@@ -86,13 +89,18 @@ export default function InsightsView() {
     if (minCost !== '' && t < Number(minCost)) return false;
     if (maxCost !== '' && t > Number(maxCost)) return false;
     const qty = Number(p.qty) || 1;
+    if (p.receiptBalance && (minQty !== '' || maxQty !== '')) return false;
     if (minQty !== '' && qty < Number(minQty)) return false;
     if (maxQty !== '' && qty > Number(maxQty)) return false;
     if (q && !`${p.name} ${p.store} ${p.category}`.toLowerCase().includes(q.toLowerCase())) return false;
     return true;
-  }), [purchases, start, end, cat, store, minCost, maxCost, minQty, maxQty, q]);
+  }), [spendingRows, start, end, cat, store, minCost, maxCost, minQty, maxQty, q]);
 
   const total = filtered.reduce((s, p) => s + (Number(p.total) || 0), 0);
+  const actualItemCount = filtered.filter(p => !p.receiptBalance).length;
+  const balanceCount = filtered.length - actualItemCount;
+  const receiptTotalCount = new Set(filtered.filter(p=>p.receiptId).map(p=>p.receiptId)).size;
+  const historyLimited = purchases.length >= INSIGHT_HISTORY_LIMIT || receipts.length >= INSIGHT_HISTORY_LIMIT;
   const trips = new Set(filtered.map((p) => `${new Date(p.purchasedAt).toDateString()}|${p.store}`)).size;
   const spanDays = Math.max(1, (Math.min(end, Date.now()) - Math.max(start, filtered.length ? Math.min(...filtered.map((p) => p.purchasedAt)) : start)) / DAY);
 
@@ -137,7 +145,7 @@ export default function InsightsView() {
   }, [filtered, start, end]);
 
   const byCat = sumBy(filtered, (p) => p.category || 'Other').slice(0, 10);
-  const byItem = sumBy(filtered, (p) => p.name).slice(0, 8);
+  const byItem = sumBy(filtered.filter(p=>!p.receiptBalance), (p) => p.name).slice(0, 8);
   const byStore = sumBy(filtered, (p) => p.store || 'Unknown').slice(0, 8);
 
   const rows = useMemo(() => [...filtered].sort((a, b) => {
@@ -178,7 +186,9 @@ export default function InsightsView() {
         <section className="card spending-summary" aria-label="Spending summary">
           <h2>{filtersOn ? 'Spent for these filters' : range === 'month' ? 'Spent this month' : 'Spent in selected period'}</h2>
           <strong>{fmtMoney(total)}</strong>
-          <p className="small muted">{filtered.length} {filtered.length === 1 ? 'purchase' : 'purchases'}</p>
+          <p className="small muted">{actualItemCount} {actualItemCount === 1 ? 'item purchase' : 'item purchases'}{receiptTotalCount > 0 && ` · ${receiptTotalCount} ${receiptTotalCount === 1 ? 'receipt' : 'receipts'}`}</p>
+          {balanceCount>0 && <p className="small muted">Receipt totals include unitemized spending and adjustments, counted once.</p>}
+          {historyLimited && <p className="small muted">Showing up to 5,000 most recent purchases and 5,000 receipts. Older history may be incomplete.</p>}
         </section>
         {filtered.length > 0 && (
           <div className="card"><h2 style={{ marginBottom: 2 }}>{overTime.title}</h2><p className="tiny muted" style={{ marginBottom: 8 }}>{overTime.note}</p><div className="chart-box"><BarChart labels={overTime.labels} data={overTime.data} label={overTime.title} /></div></div>
@@ -221,20 +231,20 @@ export default function InsightsView() {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="card empty"><h2>No purchases match</h2><p>Check items off your list or add a receipt, and the charts fill in.</p></div>
+        <div className="card empty"><h2>No spending matches</h2><p>Check items off your list or add a receipt, and the charts fill in.</p></div>
       ) : (
         <>
           <details className="card ux-disclosure insight-breakdowns">
             <summary>Spending breakdowns</summary>
             <div className="charts">
               <div className="card"><h2 style={{ marginBottom: 8 }}>By category</h2><div className="chart-box"><BarChart horizontal labels={byCat.map((x) => x[0])} data={byCat.map((x) => Math.round(x[1] * 100) / 100)} label="Spending by category" /></div></div>
-              <div className="card"><h2 style={{ marginBottom: 8 }}>Top items</h2><div className="chart-box"><BarChart horizontal color={GOLD} labels={byItem.map((x) => x[0])} data={byItem.map((x) => Math.round(x[1] * 100) / 100)} label="Top items by spending" /></div></div>
+              <div className="card"><h2 style={{ marginBottom: 8 }}>Top items</h2>{byItem.length ? <div className="chart-box"><BarChart horizontal color={GOLD} labels={byItem.map((x) => x[0])} data={byItem.map((x) => Math.round(x[1] * 100) / 100)} label="Top items by spending" /></div> : <p className="small muted">No itemized purchases in this period.</p>}</div>
               <div className="card"><h2 style={{ marginBottom: 8 }}>By store</h2><div className="chart-box"><BarChart labels={byStore.map((x) => x[0])} data={byStore.map((x) => Math.round(x[1] * 100) / 100)} label="Spending by store" /></div></div>
             </div>
           </details>
 
           <div className="card" style={{ marginTop: 14 }}>
-            <h2 style={{ marginBottom: 8 }}>Purchases <span className="small muted">({rows.length})</span></h2>
+            <h2 style={{ marginBottom: 8 }}>Purchases and receipt totals <span className="small muted">({rows.length})</span></h2>
             <div className="table-wrap" style={{ maxHeight: 480 }}>
               <table className="data purchases-table">
                 <thead><tr>{th('purchasedAt', 'Date')}{th('name', 'Item')}{th('category', 'Category')}{th('store', 'Store')}{th('qty', 'Qty', true)}{th('total', 'Cost', true)}</tr></thead>
@@ -242,7 +252,7 @@ export default function InsightsView() {
                   {rows.slice(0, 300).map((p) => (
                     <tr key={p.id}>
                       <td>{fmtDate(p.purchasedAt, { withYear: true })}</td><td>{p.name}</td><td>{p.category}</td><td>{p.store}</td>
-                      <td className="num">{p.qty}{p.unit ? ` ${p.unit}` : ''}</td><td className="num">{fmtMoney(p.total)}</td>
+                      <td className="num">{p.receiptBalance ? '—' : p.qty}{p.unit ? ` ${p.unit}` : ''}</td><td className="num">{fmtMoney(p.total)}</td>
                     </tr>
                   ))}
                 </tbody>
