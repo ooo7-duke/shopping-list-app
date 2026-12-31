@@ -44,7 +44,7 @@ export default function ItemSheet({ item, onClose }) {
   const change = (key, value) => setDraft((before) => ({ ...before, [key]: value }));
   const cats = account?.categories || HOUSEHOLD_CATEGORIES;
   const preferences=account?.settings?.storePreferences||{};
-  const groups=storeGroups({stores:account?.settings?.stores||[],items,purchases,receipts,commonStores:COMMON_STORES,preferences});
+  const groups=storeGroups({stores:[...(account?.settings?.stores||[]),...(account?.settings?.storeKinds||[]).map(k=>k.name)],items,purchases,receipts,commonStores:COMMON_STORES,preferences});
   const canonicalDraftStore=canonicalStoreName(draft.store,preferences);
   const draftStoreLabel=groups.all.find(n=>storeKey(n)===storeKey(canonicalDraftStore))||canonicalDraftStore;
   // A plain list, not a type-ahead box: on Android the type-ahead arrow only focuses the text box.
