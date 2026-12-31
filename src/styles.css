@@ -994,3 +994,5 @@ body:has(.item-photo-viewer[open]) { overflow: hidden; }
 .receipt-capture-review .rline.skip .raw{color:var(--muted)}
 
 .receipt-capture-review .field>span{font-size:1rem;line-height:1.35}
+
+.receipt-capture-review .rline .controls .ctl-label{font-size:1rem;line-height:1.35}
