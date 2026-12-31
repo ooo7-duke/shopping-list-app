@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
-import { compressImage, extractReceipt, isImageFile, toReadableImage } from '../lib/receipts.js';
+import { compressImage, extractReceiptSections, validateReceiptSections, isImageFile, toReadableImage } from '../lib/receipts.js';
+import ReceiptCaptureDraft from './ReceiptCaptureDraft.jsx';
+import ItemPhotoViewer from './ItemPhotoViewer.jsx';
 import { decodeQr, parseQr, qrHost } from '../lib/qr.js';
 import { bestMatch } from '../lib/match.js';
 import { saveReceipt, deleteReceipt, deleteReceipts, isOnList, receiptCheckCandidates, assignReceiptToList } from '../data/actions.js';
@@ -30,7 +32,8 @@ import { isReceiptCandidate } from '../lib/emailCandidates.js';
 // Android phones with the app installed list it in their Share menu.
 const CAN_SHARE_IN = typeof window !== 'undefined' && /Android/i.test(navigator.userAgent || '') && window.matchMedia?.('(display-mode: standalone)').matches;
 
-export default function ReceiptsView() {
+export default function ReceiptsView(){const {account}=useApp();return <ReceiptWorkspace key={account?.id||'no-account'} />;}
+function ReceiptWorkspace() {
   const { ctx, account, items, receipts, purchases, backend, showToast } = useApp();
   // Press and hold a receipt to pick several, then delete them together, with Undo.
   const rPick = usePick(receipts.map((r) => r.id));
@@ -47,122 +50,54 @@ export default function ReceiptsView() {
       showToast("Couldn't delete those receipts. Check your connection and try again.");
     }
   }
-  const [over, setOver] = useState(false);
-  const [busy, setBusy] = useState('');
-  const [review, setReview] = useState(null);
-  const [viewing, setViewing] = useState(null);
-  const cameraRef = useRef();
-  const pickRef = useRef();
-
-  // Paste a screenshot of an emailed or online receipt straight onto the page.
-  useEffect(() => {
-    const onPaste = (e) => {
-      const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
-      if (f) { e.preventDefault(); handle(f); }
-    };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
-  });
-
-  // A receipt shared to the app from another app (Gmail, Files, a store's app) on Android
-  // arrives here once, then is read like a chosen file.
-  useEffect(() => {
-    let live = true;
-    takeSharedFile().then((f) => { if (live && f) handle(f); });
-    return () => { live = false; };
-  }, []);
-
-  async function handle(file) {
-    if (!file) return;
-    if (isPdfFile(file)) return handlePdf(file);
-    if (!isImageFile(file)) {
-      showToast('Use a photo, a screenshot or a PDF of the receipt.');
-      return;
-    }
+  const [over,setOver]=useState(false),[busy,setBusy]=useState(''),[review,setReview]=useState(null),[viewing,setViewing]=useState(null);
+  const [sections,setSections]=useState([]),[readError,setReadError]=useState('');
+  const cameraRef=useRef(),pickRef=useRef(),working=useRef(false),live=useRef(true),cache=useRef(null);
+  useEffect(()=>()=>{live.current=false;cache.current=null;},[]);
+  const key=sections.map(s=>s.id).join('|');
+  const hasRead=cache.current?.key===key;
+  function changeSections(next){cache.current=null;setReadError('');setSections(next);}
+  function clearInputs(){if(cameraRef.current)cameraRef.current.value='';if(pickRef.current)pickRef.current.value='';}
+  function discardDraft(){changeSections([]);setReview(null);}
+  useEffect(()=>{const onPaste=e=>{if(review||viewing||working.current)return;const files=[...(e.clipboardData?.files||[])].filter(isImageFile);if(files.length){e.preventDefault();handleFiles(files);}};window.addEventListener('paste',onPaste);return()=>window.removeEventListener('paste',onPaste);});
+  useEffect(()=>{let mounted=true;takeSharedFile().then(f=>{if(mounted&&f)handleFiles([f]);});return()=>{mounted=false;};},[]);
+  async function handleFiles(input,replace=null){
+    const files=Array.from(input||[]);if(!files.length||working.current||review)return;
+    const pdf=files.filter(isPdfFile);
+    if(pdf.length&&(files.length!==1||replace!==null||sections.length)){showToast('Choose one PDF for a new receipt, or add photos to the current draft.');clearInputs();return;}
+    if(!pdf.length&&(files.some(f=>!isImageFile(f))||sections.length+files.length-(replace!==null?1:0)>6)){showToast('Use up to six photos of the same receipt. No sections were added.');clearInputs();return;}
+    working.current=true;setBusy('Preparing receipt sections…');
     try {
-      setBusy('Opening the photo…');
-      file = await toReadableImage(file);
-    } catch (e) {
-      console.error(e);
-      showToast(e?.message || "Couldn't open that photo. Try a JPG or PNG.");
-      setBusy('');
-      clearInputs();
-      return;
-    }
-    setBusy('Looking for a QR code…');
-    const qr = parseQr(await decodeQr(file));
-    try {
-      setBusy('Shrinking the photo…');
-      const image = await compressImage(file);
-      setBusy('Reading the receipt…');
-      let res = null;
-      let readError = null;
-      try {
-        res = await extractReceipt(image, items.map((i) => i.name), backend.getApp());
-      } catch (e) {
-        if (!qr) throw e;
-        readError = e; // the QR code still gives us something to save
+      let added=[];
+      if(pdf.length){const {readPdf}=await import('../lib/pdfPages.js');const document=await readPdf(pdf[0],{maxPages:6,maxSide:1800});
+        if(document.skipped)throw new Error('This PDF has '+document.pageCount+' pages. Export up to six pages of this one receipt; no pages were saved.');
+        added=document.images.map((src,i)=>({id:crypto.randomUUID(),src,qr:null,name:'PDF page '+(i+1)}));
+      }else{
+        for(let file of files){file=await toReadableImage(file);const qr=parseQr(await decodeQr(file)),src=await compressImage(file);added.push({id:crypto.randomUUID(),src,qr,name:file.name||'Receipt photo'});}
       }
-      const lines = (res?.items || []).map((ln) => {
-        const m = bestMatch(ln, items);
-        return { ...ln, itemId: m.item?.id || '', newName: ln.name, skip: false };
-      });
-      setReview({
-        store: res?.store || qr?.store || '',
-        date: res?.date || qr?.date || null,
-        total: res?.total ?? qr?.total ?? null,
-        tax: res?.tax ?? null,
-        image, lines, qr,
-      });
-      if (readError) showToast(readError.code === 'ai-cap' ? `${aiErrorMessage(readError)} The QR code was read.` : "Couldn't read the printed lines, but the QR code was read.");
-    } catch (e) {
-      console.error(e);
-      showToast(aiErrorMessage(e, 'Receipt reading'));
-    } finally {
-      setBusy('');
-      clearInputs();
-    }
+      const next=replace===null?[...sections,...added]:sections.map((p,i)=>i===replace?added[0]:p);
+      validateReceiptSections(next.map(s=>s.src));if(live.current)changeSections(next);
+    }catch(err){if(live.current)showToast(err?.message||"Couldn't prepare that receipt. No sections were added.");}
+    finally{working.current=false;if(live.current){setBusy('');clearInputs();}}
   }
-
-  // A PDF receipt (an emailed order, a store's e-receipt): the reader gets the PDF itself, and
-  // its first page is kept as the receipt's picture.
-  async function handlePdf(file) {
-    let pdf;
-    try {
-      setBusy('Opening the PDF…');
-      const { readPdf } = await import('../lib/pdfPages.js');
-      pdf = await readPdf(file, { maxPages: 1, maxSide: 1600 });
-    } catch (e) {
-      console.error(e);
-      showToast(e?.message || "Couldn't open that PDF.");
-      setBusy(''); clearInputs(); return;
-    }
-    try {
-      setBusy('Reading the receipt…');
-      const names = items.map((i) => i.name);
-      const cats = isHouseholdList(account) ? householdCategories(account?.categories) : account?.categories || HOUSEHOLD_CATEGORIES;
-      const res = DEMO_MODE
-        ? { ...(await extractReceipt(pdf.images[0], names, backend.getApp())), isReceipt: true }
-        : await extractReceiptText({ subject: file.name || '', pdfs: [{ name: file.name, type: 'application/pdf', data: pdf.data }] }, names, backend.getApp(), cats);
-      if (!res.isReceipt) showToast("That PDF doesn't look like a receipt. Check the lines before you save.", null, 7000);
-      const lines = (res.items || []).map((ln) => {
-        const m = bestMatch(ln, items);
-        return { ...ln, itemId: m.item?.id || '', newName: ln.name, skip: false };
-      });
-      setReview({ store: res.store || '', date: res.date || null, total: res.total ?? null, tax: res.tax ?? null, image: pdf.images[0] || '', lines, qr: null, orderId: res.orderId || '' });
-    } catch (e) {
-      console.error(e);
-      showToast(aiErrorMessage(e, 'Receipt reading'));
-    } finally {
-      setBusy('');
-      clearInputs();
-    }
+  function reorder(i,delta){if(working.current)return;const next=[...sections],j=i+delta;if(j<0||j>=next.length)return;[next[i],next[j]]=[next[j],next[i]];changeSections(next);}
+  function prepareReview(result){
+    const qrs=[...new Map(sections.filter(s=>s.qr).map(s=>[s.qr.raw,s.qr])).values()],qr=qrs.length===1?qrs[0]:null;
+    const issues=[...(result?.issues||[])];if(qrs.length>1)issues.push('Different QR codes were found. Verify these sections belong to one receipt.');
+    const lines=(result?.items||[]).map(ln=>{const m=bestMatch(ln,items);return {...ln,itemId:m.item?.id||'',newName:ln.name||ln.rawText||'',skip:false};});
+    return {store:result?.store||qr?.store||'',date:result?.date||qr?.date||null,total:result?.total??qr?.total??null,tax:result?.tax??null,subtotal:result?.subtotal??null,discount:result?.discount??null,orderId:result?.orderId||'',images:sections.map(s=>s.src),image:sections[0]?.src||'',lines,qr,issues,overlapRemoved:result?.overlapRemoved||0,capture:true};
   }
-
-  function clearInputs() {
-    if (cameraRef.current) cameraRef.current.value = '';
-    if (pickRef.current) pickRef.current.value = '';
+  async function readReceipt(){
+    if(working.current||!sections.length)return;if(cache.current?.key===key){setReview(cache.current.data);return;}
+    working.current=true;setBusy('Reading all sections together…');setReadError('');
+    try{const images=sections.map(s=>s.src);validateReceiptSections(images);
+      const cats=isHouseholdList(account)?householdCategories(account?.categories):account?.categories||HOUSEHOLD_CATEGORIES;
+      const result=await extractReceiptSections(images,items.map(i=>i.name),backend.getApp(),cats);
+      if(live.current){const data=prepareReview(result);cache.current={key,data};setReview(data);}
+    }catch(err){if(live.current)setReadError(aiErrorMessage(err,'Receipt reading'));}
+    finally{working.current=false;if(live.current)setBusy('');}
   }
+  function manualReview(){if(working.current||!sections.length)return;const data=prepareReview({issues:['AI reading was unavailable. Check the receipt sections and enter missing details manually.']});cache.current={key,data};setReview(data);}
 
   return (
     <>
@@ -177,26 +112,27 @@ export default function ReceiptsView() {
         className={`drop${over ? ' over' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); handle(e.dataTransfer.files?.[0]); }}
+        onDrop={(e) => { e.preventDefault(); setOver(false); handleFiles(e.dataTransfer.files); }}
         aria-busy={!!busy}
       >
         <CameraIcon />
         <strong style={{ color: 'var(--bb)', fontSize: '1.1rem' }}>{busy || 'Add a receipt'}</strong>
-        <span className="small muted">{busy ? 'This takes a few seconds.' : `Take a photo, or choose a photo or PDF you already have.${CAN_SHARE_IN ? ' In Gmail or Files, you can also tap Share and pick Shopping List.' : ''} A QR code on the receipt is read too.`}</span>
+        <span className="small muted">{busy ? 'This takes a few seconds.' : `Take a photo of each receipt section, or choose up to six photos or one PDF.${CAN_SHARE_IN ? ' In Gmail or Files, you can also tap Share and pick Shopping List.' : ''} All sections are read together as one receipt.`}</span>
         <div className="drop-actions">
           {/* Two inputs: "capture" opens the camera straight away on phones but hides the photo library, so choosing a saved photo needs its own input without it. */}
           <label className={`btn primary${busy ? ' is-disabled' : ''}`}>
-            Take photo
-            <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} />
+            {sections.length ? 'Take another photo' : 'Take photo'}
+            <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => handleFiles(e.target.files)} disabled={!!busy} />
           </label>
           <label className={`btn${busy ? ' is-disabled' : ''}`}>
-            Choose photo/file
-            <input ref={pickRef} type="file" accept="image/*,.heic,.heif,application/pdf,.pdf" className="sr-only" onChange={(e) => handle(e.target.files?.[0])} disabled={!!busy} />
+            Choose photos / PDF
+            <input ref={pickRef} type="file" multiple accept="image/*,.heic,.heif,application/pdf,.pdf" className="sr-only" onChange={(e) => handleFiles(e.target.files)} disabled={!!busy} />
           </label>
         </div>
-        <AiNote what="photo or PDF" />
+        <AiNote what="receipt sections" />
       </div>
-      {DEMO_MODE && <p className="tiny muted" style={{ marginTop: 6 }}>Demo mode returns a sample Giant receipt so you can try the review step.</p>}
+      <ReceiptCaptureDraft sections={sections} busy={busy} onReorder={reorder} onRetake={(i,f)=>handleFiles([f],i)} onRemove={i=>changeSections(sections.filter((_,j)=>i!==j))} onDiscard={discardDraft} onRead={readReceipt} onManual={manualReview} readError={readError} hasRead={hasRead} />
+      {DEMO_MODE && <p className="tiny muted" style={{ marginTop: 6 }}>Demo mode returns synthetic receipt lines for testing.</p>}
 
       <EmailedReceipts />
 
@@ -224,7 +160,7 @@ export default function ReceiptsView() {
 
       <Inventory purchases={purchases} />
 
-      {review && <ReceiptReview data={review} onClose={() => setReview(null)} onSaved={(n) => { setReview(null); showToast(n ? `Saved receipt with ${plural(n, 'purchase')}.` : 'Receipt saved.'); }} />}
+      {review && <ReceiptReview data={review} onClose={() => setReview(null)} onDraftChanged={data=>{cache.current={key,data};}} onSaved={(n) => { discardDraft(); showToast(n ? `Saved receipt with ${plural(n, 'purchase')}.` : 'Receipt saved.'); }} />}
       {viewing && <ReceiptDetail receipt={viewing} onClose={() => setViewing(null)} onDelete={async () => { await deleteReceipt(ctx, viewing, purchases); setViewing(null); showToast('Receipt deleted.'); }} />}
     </>
   );
