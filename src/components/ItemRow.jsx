@@ -8,9 +8,13 @@ import { deptOf } from '../lib/tripPlan.js';
 import { ClockIcon, TrashIcon, NoteIcon } from './Icons.jsx';
 import useStackPrice from './useStackPrice.js';
 import { itemPriority } from '../lib/priority.js';
+import { useApp } from '../AppContext.jsx';
+import { canonicalStoreName } from '../lib/storePreferences.js';
 
 export default function ItemRow({ item, pred, done, last, showHistory = false, showStore = true, showCategory = false, onToggle, onOpen, onSnooze, onRemove, onDelete, readOnly, compact = false, extra, onLongPress, selecting = false, selected = false }) {
   const [viewing, setViewing] = useState(false);
+  const preferences=useApp()?.account?.settings?.storePreferences||{};
+  const displayStore=done?item.store:canonicalStoreName(item.store,preferences);
   const photoTrigger = useRef(null);
   const priority = itemPriority(item);
   const rowRef = useStackPrice();
@@ -61,7 +65,7 @@ export default function ItemRow({ item, pred, done, last, showHistory = false, s
           {item.shoppingTrip && <span className="chip blue">{item.shoppingTrip}</span>}
           {(item.recipeTags || []).map((tag) => <span key={tag.id} className="chip blue" title={tag.day ? `For ${tag.day}` : 'For a recipe'}>{tag.title}</span>)}
           {refurb && !done && <span className="chip gold">Refurbished {fmtMoney(refurb.price)}</span>}
-          {showStore && item.store && <span>{item.store}</span>}
+          {showStore && displayStore && <span>{displayStore}</span>}
           {showCategory && item.category && <span>{item.category}</span>}
           {predText && !done && !compact && <span className={overdue ? 'chip warn' : ''}>{predText}</span>}
           {item.addedAt > 0 && <span className="added">Added {fmtDate(item.addedAt, { withYear: true })}</span>}

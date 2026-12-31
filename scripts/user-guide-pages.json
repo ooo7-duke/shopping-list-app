@@ -74,7 +74,7 @@
     "steps": [
       [
         "Add an item",
-        "Tap Add an item, type Milk, choose an existing store or add a new one, then tap Add. Use commas for several items."
+        "Tap Add an item, type Milk, and choose a store. Frequently used stores appear first. Open Manage stores to hide, rename or merge duplicate suggestions; your history stays unchanged."
       ],
       [
         "Set priority if needed",
@@ -112,7 +112,7 @@
         "Tap Ordered for a group you have ordered online. When the order arrives, tap It arrived to log the purchases."
       ]
     ],
-    "tip": "Assign a store when adding or editing an item on List. For an older layout, the owner can restore the separate Trips page in Accounts and people."
+    "tip": "Assign a store when adding or editing an item. Manage stores lets you restore hidden suggestions or undo a rename or merge. The owner can restore the separate Trips page in Accounts and people."
   },
   {
     "title": "Meal planning: dinners and lunches",

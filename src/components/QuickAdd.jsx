@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../AppContext.jsx';
 import { parseQuickAdd, normalizeName } from '../lib/parse.js';
 import { addEntries, isOnList, rememberNamedStores } from '../data/actions.js';
-import { storeLabel, COMMON_STORES } from '../lib/tripPlan.js';
+import { COMMON_STORES } from '../lib/tripPlan.js';
+import { canonicalStoreName, storeGroups, storeKey } from '../lib/storePreferences.js';
+import StoreManagement from './StoreManagement.jsx';
 import { fmtMoney, fmtQty } from '../lib/format.js';
 import { MicIcon, CameraIcon, CloseIcon } from './Icons.jsx';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
@@ -18,7 +20,7 @@ import { PRIORITY_OPTIONS } from '../lib/priority.js';
 const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
 export default function QuickAdd({ onJump, shoppingTrip = '' }) {
-  const { ctx, items: catalog, showToast } = useApp();
+  const { ctx, items: catalog, purchases, receipts, showToast } = useApp();
   const items = useMemo(() => catalog.filter((item) => tripKey(item.shoppingTrip) === tripKey(shoppingTrip)), [catalog, shoppingTrip]);
   const [text, setText] = useState('');
   const [priority, setPriority] = useState('');
@@ -36,9 +38,10 @@ export default function QuickAdd({ onJump, shoppingTrip = '' }) {
   const [photoBusy, setPhotoBusy] = useState(false);
 
   const parsed = useMemo(() => parseQuickAdd(text), [text]);
-  const storeOptions = [...new Set([...(ctx.account?.settings?.stores || []).map(storeLabel), ...items.map((it) => it.store).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
-  const commonStores = COMMON_STORES.filter((name) => !storeOptions.some((saved) => saved.toLowerCase() === name.toLowerCase()));
-  const selectedStore = storeChoice === '__new__' ? newStore.trim() : storeChoice;
+  const preferences = ctx.account?.settings?.storePreferences || {};
+  const groups = storeGroups({stores:[...(ctx.account?.settings?.stores||[]),...(ctx.account?.settings?.storeKinds||[]).map(k=>k.name)],items:catalog,purchases,receipts,commonStores:COMMON_STORES,preferences});
+  const selectedStore = canonicalStoreName(storeChoice === '__new__' ? newStore : storeChoice, preferences);
+  const choiceValue=storeChoice==='__new__'?'__new__':(groups.all.find(n=>storeKey(n)===storeKey(selectedStore))||selectedStore);
   const first = parsed[0];
   // Items this device just added are left out of the checks for a few seconds. The list updates the
   // moment an item is saved, and a phone keyboard can put the typed word back in the box right after
@@ -385,14 +388,17 @@ export default function QuickAdd({ onJump, shoppingTrip = '' }) {
       )}
       <div className="qa-store">
         <label className="field"><span>Where to buy (optional)</span>
-          <select className="input" value={storeChoice} onChange={(e) => setStoreChoice(e.target.value)}>
+          <select className="input" aria-label="Where to buy (optional)" value={choiceValue} onChange={(e) => setStoreChoice(e.target.value)}>
             <option value="">Any store</option>
             <option value="__new__">+ Add a new store</option>
-            {storeOptions.length > 0 && <optgroup label="Your saved stores">{storeOptions.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>}
-            <optgroup label="Common stores">{commonStores.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>
+            {choiceValue && choiceValue!=='__new__' && !groups.all.includes(choiceValue) && <option value={choiceValue}>{choiceValue} (current choice)</option>}
+            {groups.frequent.length>0 && <optgroup label="Frequently used">{groups.frequent.map(name=><option key={name}>{name}</option>)}</optgroup>}
+            {groups.saved.length>0 && <optgroup label="Your saved stores">{groups.saved.map(name=><option key={name}>{name}</option>)}</optgroup>}
+            {groups.common.length>0 && <optgroup label="Common stores">{groups.common.map(name=><option key={name}>{name}</option>)}</optgroup>}
           </select>
         </label>
-        {storeChoice === '__new__' && <label className="field"><span>New store name</span><input className="input" value={newStore} maxLength={30} onChange={(e) => setNewStore(e.target.value)} placeholder="e.g., Giant" /></label>}
+        {storeChoice === '__new__' && <label className="field"><span>New store name</span><input className="input" value={newStore} maxLength={120} onChange={(e) => setNewStore(e.target.value)} placeholder="e.g., Giant" /></label>}
+        <StoreManagement />
       </div>
       {suggestions.length > 0 && (
         <div className="qa-suggest" id="qa-suggest" role="listbox" aria-label="Items you've bought before">

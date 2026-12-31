@@ -10,6 +10,7 @@ import { fetchQuotes, hasPriceProvider, mergeQuotes } from '../lib/prices.js';
 import { paidWithId } from '../lib/expenses.js';
 import { priorityForEntry, priorityPatch, itemPriority } from '../lib/priority.js';
 import { guessStoreType, rememberStoreKinds, storeLabel } from '../lib/tripPlan.js';
+import { canonicalStoreName, storeKey } from '../lib/storePreferences.js';
 import { receiptCaptureIdentity, isProtectedCapture, assertCaptureTransactionSize, captureAmounts } from '../lib/receiptCapture.js';
 
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -18,8 +19,16 @@ export async function rememberNamedStores(ctx, values) {
   const account = ctx.account;
   if (!account?.id) return;
   const stores = account.settings?.stores || [];
-  const names = [...new Set((values || []).map((v) => String(v || '').trim().slice(0, 30)).filter(Boolean))]
-    .filter((name) => !stores.some((s) => storeLabel(s).toLowerCase() === name.toLowerCase() || String(s.name || '').toLowerCase() === name.toLowerCase()));
+  const preferences=account.settings?.storePreferences||{};
+  const known=new Set(stores.map(s=>storeKey(canonicalStoreName(storeLabel(s),preferences))));
+  const hidden=new Set((preferences.hidden||[]).map(n=>storeKey(canonicalStoreName(n,preferences))));
+  const names=[];
+  for(const raw of values||[]){
+    const name=canonicalStoreName(String(raw||''),preferences);
+    const key=storeKey(name);
+    if(!key||name.length>120||known.has(key)||hidden.has(key))continue;
+    known.add(key);names.push(name);
+  }
   if (!names.length) return;
   const added = names.map((name) => ({ id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, name, type: guessStoreType(name), place: '', miles: null }));
   await ctx.backend.updateAccount(account.id, {

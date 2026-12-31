@@ -15,7 +15,9 @@ import { can, DEMO_MODE } from '../lib/config.js';
 import { compressImage, isImageFile, toReadableImage } from '../lib/receipts.js';
 import { itemPriority, priorityPatch, PRIORITY_OPTIONS } from '../lib/priority.js';
 import { rememberNamedStore } from '../data/actions.js';
-import { storeLabel, COMMON_STORES } from '../lib/tripPlan.js';
+import { COMMON_STORES } from '../lib/tripPlan.js';
+import { canonicalStoreName, storeGroups, storeKey } from '../lib/storePreferences.js';
+import StoreManagement from './StoreManagement.jsx';
 
 const draftOf = (item, pred) => ({
   shoppingTrip: item.shoppingTrip || '', name: item.name || '', qty: String(item.qty ?? 1), unit: item.unit || '', store: item.store || '',
@@ -25,7 +27,7 @@ const draftOf = (item, pred) => ({
 });
 
 export default function ItemSheet({ item, onClose }) {
-  const { ctx, backend, account, purchases, predictions, role, items, showToast } = useApp();
+  const { ctx, backend, account, purchases, receipts, predictions, role, items, showToast } = useApp();
   const editor = can(role, 'edit');
   const [logDate, setLogDate] = useState(toInputDate());
   const [logPrice, setLogPrice] = useState(item.lastPrice ?? '');
@@ -41,11 +43,13 @@ export default function ItemSheet({ item, onClose }) {
   const dirty = Object.keys(draft).some((key) => draft[key] !== savedDraft.current[key]);
   const change = (key, value) => setDraft((before) => ({ ...before, [key]: value }));
   const cats = account?.categories || HOUSEHOLD_CATEGORIES;
-  const stores = useMemo(() => [...new Set([...(account?.settings?.stores || []).map(storeLabel), ...items.map((i) => i.store).filter(Boolean)])].sort(), [items, account]);
-  const commonStores = COMMON_STORES.filter((name) => !stores.some((saved) => saved.toLowerCase() === name.toLowerCase()));
+  const preferences=account?.settings?.storePreferences||{};
+  const groups=storeGroups({stores:[...(account?.settings?.stores||[]),...(account?.settings?.storeKinds||[]).map(k=>k.name)],items,purchases,receipts,commonStores:COMMON_STORES,preferences});
+  const canonicalDraftStore=canonicalStoreName(draft.store,preferences);
+  const draftStoreLabel=groups.all.find(n=>storeKey(n)===storeKey(canonicalDraftStore))||canonicalDraftStore;
   // A plain list, not a type-ahead box: on Android the type-ahead arrow only focuses the text box.
   const [addingStore, setAddingStore] = useState(false);
-  const storeKnown = !draft.store || stores.includes(draft.store) || commonStores.includes(draft.store);
+  const storeKnown = !draftStoreLabel || groups.all.includes(draftStoreLabel);
   const trips = useMemo(() => shoppingTrips(items), [items]);
   const [addingTrip, setAddingTrip] = useState(false);
   const tripKnown = !draft.shoppingTrip || trips.includes(draft.shoppingTrip);
@@ -104,7 +108,7 @@ export default function ItemSheet({ item, onClose }) {
     if (draft.name !== before.name) patch.name = name;
     if (draft.qty !== before.qty) patch.qty = qty;
     if (draft.unit !== before.unit) patch.unit = draft.unit.trim();
-    if (draft.store !== before.store) patch.store = draft.store.trim();
+    if (draft.store !== before.store) patch.store = canonicalStoreName(draft.store,preferences);
     if (draft.lastPrice !== before.lastPrice) patch.lastPrice = price;
     if (draft.category !== before.category) { patch.category = draft.category; patch.categoryByHand = true; }
     if (draft.note !== before.note) patch.note = draft.note.trim();
@@ -267,18 +271,20 @@ export default function ItemSheet({ item, onClose }) {
             {/* Full width, so long store names like "Walmart Supercenter · Germantown, MD" show whole. */}
             <div className="stack">
               <label className="field"><span>Where to buy</span>
-                <select className="input" value={addingStore ? '__new__' : draft.store}
+                <select className="input" aria-label="Where to buy" value={addingStore ? '__new__' : draftStoreLabel}
                   onChange={(e) => { const v = e.target.value; setAddingStore(v === '__new__'); change('store', v === '__new__' ? '' : v); }}>
                   <option value="">Any store</option>
                   <option value="__new__">+ Add a new store</option>
-                  {!addingStore && !storeKnown && <option value={draft.store}>{draft.store}</option>}
-                  {stores.length > 0 && <optgroup label="Your saved stores">{stores.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>}
-                  <optgroup label="Common stores">{commonStores.map((name) => <option key={name} value={name}>{name}</option>)}</optgroup>
+                  {!addingStore && !storeKnown && <option value={draftStoreLabel}>{draftStoreLabel} (current assignment)</option>}
+                  {groups.frequent.length>0 && <optgroup label="Frequently used">{groups.frequent.map(name=><option key={name}>{name}</option>)}</optgroup>}
+                  {groups.saved.length>0 && <optgroup label="Your saved stores">{groups.saved.map(name=><option key={name}>{name}</option>)}</optgroup>}
+                  {groups.common.length>0 && <optgroup label="Common stores">{groups.common.map(name=><option key={name}>{name}</option>)}</optgroup>}
                 </select>
               </label>
               {addingStore && <label className="field"><span>New store name</span>
-                <input className="input" value={draft.store} maxLength={30} autoFocus placeholder="e.g., Giant" onChange={(e) => change('store', e.target.value)} />
+                <input className="input" value={draft.store} maxLength={120} autoFocus placeholder="e.g., Giant" onChange={(e) => change('store', e.target.value)} />
               </label>}
+              <StoreManagement />
             </div>
             <label className="field"><span>Last price paid (each)</span>
               <input className="input" inputMode="decimal" value={draft.lastPrice} placeholder="0.00" onChange={(e) => change('lastPrice', e.target.value)} />
