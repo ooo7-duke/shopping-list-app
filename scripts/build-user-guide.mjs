@@ -113,6 +113,8 @@ try{
   if(pics.length!==pages.length)throw new Error('Screenshot/page count mismatch');
   // More real screenshots for controls not visible in the primary walkthrough.
   const extra=[{title:'Expense Report: cost breakdown',body:'Choose Break down by to group expenses by category or another dimension. Tap a group to see the matching records. This is the dropdown described in step 2 of the expense analysis instructions.',pic:breakdownPic}];
+  await open('stores',()=>b('Add store'));
+  extra.push({title:'Stores: manage your list',body:'Open Menu, then Stores. Add a store, search by name or location, and use Rename, Merge or Remove beside each store. Removed stores can be restored without changing your shopping records.',pic:await shot('Store management',b('Add store'),[[1,b('Add store')],[2,page.getByRole('searchbox',{name:'Search stores'})],[3,page.getByRole('button',{name:'Rename Market',exact:true})]])});
   await open('insights',()=>t('Filters'));
   await t('Filters').click();
   await page.locator('main .filters select').first().selectOption('30');

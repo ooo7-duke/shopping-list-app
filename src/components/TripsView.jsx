@@ -438,7 +438,7 @@ function ShopMode({ store, ids, onClose }) {
 // new one, and the app works out what it sells from the name.
 const NEW_STORE = '__new__';
 const typeName = (t) => storeType(t)?.name.replace(/\s*\(.*\)$/, '') || '';
-function StoresSheet({ forItem, onAdded, onClose }) {
+export function StoresSheet({ forItem, onAdded, onClose }) {
   const { backend, account, items, purchases, receipts, showToast } = useApp();
   const original = account?.settings?.stores || [];
   // A store saved before with no name of its own shows its kind as the name, like "Grocery store".
@@ -514,7 +514,7 @@ function StoresSheet({ forItem, onAdded, onClose }) {
         </div>
         {forItem && <p className="small"><strong>Add the store for {forItem.name}.</strong> When you save, {forItem.name} moves to it.</p>}
         <p className="small muted">Pick a store from the list, or pick + A new store and type its name. Add the town or street and roughly how many miles it is from home. The app knows what stores like Costco, Giant or Home Depot sell. A store it doesn't know gets only what you move there yourself. Stores you name are remembered for next time.</p>
-        <p>To hide or restore a store name or combine duplicate suggestions, close this editor and use Manage stores.</p>
+        <p>To remove or restore a store suggestion, or combine duplicate names, use Menu → Stores.</p>
         {rows.map((r, i) => (
           <div key={r.id} className="card" style={{ background: 'var(--card)' }}>
             <label className="field"><span>Store name</span>
