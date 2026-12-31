@@ -68,6 +68,6 @@ function StoreManagementForAccount({account,groups,backend,showToast}) {
 export default function StoreManagement(){
   const {account,items,purchases,receipts,role,backend,showToast}=useApp();
   if(!account||!can(role,'edit'))return null;
-  const groups=storeGroups({stores:account.settings?.stores||[],items,purchases,receipts,commonStores:COMMON_STORES,preferences:account.settings?.storePreferences||{}});
+  const groups=storeGroups({stores:[...(account.settings?.stores||[]),...(account.settings?.storeKinds||[]).map(k=>k.name)],items,purchases,receipts,commonStores:COMMON_STORES,preferences:account.settings?.storePreferences||{}});
   return <StoreManagementForAccount key={account.id} {...{account,groups,backend,showToast}}/>;
 }
