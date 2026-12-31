@@ -33,6 +33,11 @@ export function canonicalStoreName(value, preferences = {}) {
   return resolve(value, aliasMap(preferences));
 }
 
+export function isStoreHidden(name, preferences = {}) {
+  const key = storeKey(canonicalStoreName(name, preferences));
+  return !!key && hiddenOf(preferences).some((entry) => storeKey(canonicalStoreName(entry, preferences)) === key);
+}
+
 const normalizedPrefs = (preferences) => ({ aliases: aliasesOf(preferences).map(({ from, to }) => ({ from: label(from), to: label(to) })), hidden: hiddenOf(preferences) });
 
 export function setStoreAlias(preferences, from, to) {
