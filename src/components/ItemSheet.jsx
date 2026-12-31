@@ -271,7 +271,7 @@ export default function ItemSheet({ item, onClose }) {
             {/* Full width, so long store names like "Walmart Supercenter · Germantown, MD" show whole. */}
             <div className="stack">
               <label className="field"><span>Where to buy</span>
-                <select className="input" value={addingStore ? '__new__' : draftStoreLabel}
+                <select className="input" aria-label="Where to buy" value={addingStore ? '__new__' : draftStoreLabel}
                   onChange={(e) => { const v = e.target.value; setAddingStore(v === '__new__'); change('store', v === '__new__' ? '' : v); }}>
                   <option value="">Any store</option>
                   <option value="__new__">+ Add a new store</option>
