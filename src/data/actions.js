@@ -12,6 +12,7 @@ import { priorityForEntry, priorityPatch, itemPriority } from '../lib/priority.j
 import { guessStoreType, rememberStoreKinds, storeLabel } from '../lib/tripPlan.js';
 import { canonicalStoreName, storeKey } from '../lib/storePreferences.js';
 import { retailerFor, retailerOrderKey, historyIdentity, validateHistoryOrder, duplicateHistoryOrder, MAX_HISTORY_BATCH } from '../lib/retailerHistory.js';
+import { emailReceiptIdentity, validManualEmailReceipt } from '../lib/manualEmailReceipt.js';
 import { receiptCaptureIdentity, isProtectedCapture, assertCaptureTransactionSize, captureAmounts } from '../lib/receiptCapture.js';
 
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -302,7 +303,13 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
   const capturing = receipt.images !== undefined;
   const captureImages = Array.isArray(receipt.images) ? [...receipt.images] : receipt.images;
   const capture = capturing ? await receiptCaptureIdentity(captureImages, { store: receipt.store, day, orderId: receipt.orderId, orderIdVerified: receipt.orderIdVerified }) : null;
-  const rid = capture?.id || receipt.id || backend.newId(accountId, 'receipts');
+  if(receipt.manualEmail===true && (receipt.source!=='email'||!receipt.emailId||!validManualEmailReceipt(receipt,lines))) throw Error('Check the store, receipt date, total and entered item lines.');
+  const emailRid=receipt.source==='email'&&receipt.emailId?await emailReceiptIdentity(receipt.emailId):null;
+  const rid = capture?.id || emailRid || receipt.id || backend.newId(accountId, 'receipts');
+  if(emailRid){
+    const previous=backend.findReceiptByEmailId?await backend.findReceiptByEmailId(accountId,receipt.emailId):null;
+    if(previous||await backend.getDocData(accountId,'receipts',emailRid))throw Error('This email receipt is already saved. Open Past receipts instead.');
+  }
   // Only this exact set of stored section bytes is an idempotent retry.
   const existingCapture = async () => {
     if (!capture) return false;

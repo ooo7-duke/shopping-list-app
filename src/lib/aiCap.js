@@ -54,7 +54,7 @@ function demoTake(now) {
   const d = decideAiRead(usage, now);
   if (d.action === 'full') throw new AiCapError(d.resetAt);
   const next = d.action === 'reset' ? { start: now, count: 1 } : { start: usage.start, count: d.count };
-  try { localStorage.setItem(DEMO_KEY, JSON.stringify(next)); } catch { /* storage blocked */ }
+  try { localStorage.setItem(DEMO_KEY, JSON.stringify(next)); emitAiUsage(); } catch { /* storage blocked */ }
 }
 
 /**
@@ -89,4 +89,32 @@ export async function takeAiRead(app) {
     if (String(e?.code || '').replace(/^firestore\//, '') !== 'permission-denied') throw e;
     await write('flip');
   }
+}
+
+// Display the exact same per-user counter enforced by the app's transaction and rules.
+// A window ends 24 hours after its first counted read, not at midnight.
+export function describeAiUsage(usage, now=Date.now(), limit=AI_DAILY_LIMIT){
+  const start=Number(usage?.start)||0;
+  const active=start>0&&start+AI_WINDOW_MS>now;
+  const used=active?Math.max(0,Math.min(limit,Number(usage?.count)||0)):0;
+  return {limit,used,remaining:limit-used,resetAt:active?start+AI_WINDOW_MS:null};
+}
+export const AI_USAGE_EVENT='sla-ai-usage-changed';
+function emitAiUsage(){if(typeof window!=='undefined')window.dispatchEvent(new Event(AI_USAGE_EVENT));}
+export async function watchAiUsage(app,onData,onError){
+  if(DEMO_MODE||!app){
+    const read=()=>{try{onData({usage:JSON.parse(localStorage.getItem(DEMO_KEY)||'null'),cached:false});}catch(e){onError(e);}};
+    read();window.addEventListener(AI_USAGE_EVENT,read);window.addEventListener('storage',read);
+    return ()=>{window.removeEventListener(AI_USAGE_EVENT,read);window.removeEventListener('storage',read);};
+  }
+  const {getAuth}=await import('firebase/auth');
+  const {getFirestore,doc,onSnapshot}=await import('firebase/firestore');
+  const uid=getAuth(app).currentUser?.uid;
+  if(!uid){onError(Error('Sign in to view your AI usage.'));return ()=>{};}
+  return onSnapshot(doc(getFirestore(app),'aiUsage',uid),{includeMetadataChanges:true},snap=>{
+    const d=snap.exists()?snap.data():null;
+    // Do not imply a cached missing record is a verified zero.
+    if(!d&&snap.metadata.fromCache){onData({usage:null,cached:true,unknown:true});return;}
+    onData({usage:d?{start:d.start?.toMillis?.()||0,count:d.count}:null,cached:snap.metadata.fromCache||snap.metadata.hasPendingWrites});
+  },onError);
 }

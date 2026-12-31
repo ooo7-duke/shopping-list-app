@@ -26,6 +26,8 @@ import { emailTrip, notTravelIds } from '../lib/expenses.js';
 import FitText from './FitText.jsx';
 import useStackPrice from './useStackPrice.js';
 import AiNote from './AiNote.jsx';
+import AiUsageCard from './AiUsageCard.jsx';
+import { canIncludeEmail, needsManualEmail, blankEmailLine, validManualEmailReceipt } from '../lib/manualEmailReceipt.js';
 import { isPdfFile } from '../lib/pdfPages.js';
 import { takeSharedFile } from '../lib/shareTarget.js';
 import { scanBothEmailSources, dismissGmail } from '../lib/gmailScan.js';
@@ -113,6 +115,7 @@ function ReceiptWorkspace() {
         </div>
       </div>
 
+      <AiUsageCard />
       <button className="btn block history-entry" onClick={()=>setHistoryOpen(true)}>Import / view purchase history</button>
       {historyOpen&&<PurchaseHistoryImport onClose={()=>setHistoryOpen(false)}/>}
       <div
@@ -175,8 +178,10 @@ function ReceiptWorkspace() {
 
 function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
   const { ctx, items, purchases, receipts=[] } = useApp();
-  const capture=data.capture===true;
-  const ReviewBody=capture?'div':Fragment;
+  const capture=data.capture===true,manual=!!data.manualEmail;
+  const careful=capture||manual;
+  const [showOriginal,setShowOriginal]=useState(false);
+  const ReviewBody=careful?'div':Fragment;
   const [head, setHeadState] = useState({ store: data.store, date: data.date, total: data.total, subtotal:data.subtotal??null, tax:data.tax??null, discount:data.discount??null, orderId:data.orderId||'',orderIdVerified:!!data.orderIdVerified });
   const [confirmed,setConfirmed]=useState(false),[duplicateChecked,setDuplicateChecked]=useState(false);
   function setHead(next){setConfirmed(false);setDuplicateChecked(false);setHeadState(next);}
@@ -190,8 +195,10 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
   const effective=lines.map(l=>l.duplicate?{...l,skip:true}:l);
   const kept = effective.filter(l=>!l.skip);
   const totals=receiptReviewTotals(lines,head);
-  const sameAmount= capture&&head.store&&head.date&&head.total!=null ? receipts.filter(r=>r.id!==data.captureId&&normalizeName(r.store||'')===normalizeName(head.store)&&toInputDate(r.date)===toInputDate(head.date)&&r.total!=null&&Math.abs(Number(r.total)-Number(head.total))<=.01):[];
+  const sameAmount= careful&&head.store&&head.date&&head.total!=null ? receipts.filter(r=>r.id!==data.captureId&&normalizeName(r.store||'')===normalizeName(head.store)&&toInputDate(r.date)===toInputDate(head.date)&&r.total!=null&&Math.abs(Number(r.total)-Number(head.total))<=.01):[];
   const validCapture=!!head.store?.trim()&&head.total!==null&&head.total!==''&&Number.isFinite(Number(head.total))&&Number(head.total)>=0&&['subtotal','tax','discount'].every(k=>head[k]==null||head[k]===''||Number.isFinite(Number(head[k])))&&kept.every(l=>(l.itemId||String(l.newName||'').trim())&&Number.isFinite(Number(l.quantity))&&Number(l.quantity)!==0);
+  const validManual=manual&&validManualEmailReceipt(head,kept);
+  const readyForSave=(!capture||validCapture)&&(!manual||validManual)&&(!careful||(confirmed&&(!sameAmount.length||duplicateChecked)));
   useEffect(()=>{onDraftChanged?.({...data,...head,lines});},[head,lines]);
   const sum = kept.reduce((s, l) => s + (Number(l.lineTotal) || (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1)), 0);
   const checks = receiptCheckCandidates(purchases, head.date);
@@ -213,14 +220,14 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
   const validDate = head.date && toInputDate(head.date) <= toInputDate();
 
   async function save() {
-    if (savingRef.current || !validDate || needsChoice || repeatedLink || (capture&&(!confirmed||!validCapture||(sameAmount.length&&!duplicateChecked)))) return;
+    if (savingRef.current || !validDate || needsChoice || repeatedLink || !readyForSave) return;
     savingRef.current = true;
     setSaving(true);
     setError('');
     try {
       receiptId.current ||= ctx.backend.newId(ctx.accountId, 'receipts');
       const reviewedLines = effective.map((line, i) => ({ ...line, purchaseId: reconciliation[i].choice === 'new' ? null : reconciliation[i].choice }));
-      await saveReceipt(ctx, { ...head, id: receiptId.current, tax: capture?head.tax:(data.tax??null), image: data.image, qrText: data.qr?.raw || '', qrUrl: data.qr?.url || '', source: data.source, emailId: data.emailId, orderId: capture?head.orderId:data.orderId, ...(capture?{images:data.images,orderIdVerified:head.orderIdVerified===true}: {}) }, reviewedLines, purchases);
+      await saveReceipt(ctx, { ...head, id: receiptId.current, tax: careful?head.tax:(data.tax??null), image: data.image, qrText: data.qr?.raw || '', qrUrl: data.qr?.url || '', source: data.source, emailId: data.emailId, orderId: careful?head.orderId:data.orderId, ...(manual?{manualEmail:true}:{}), ...(capture?{images:data.images,orderIdVerified:head.orderIdVerified===true}: {}) }, reviewedLines, purchases);
       onSaved(kept.length);
     } catch (err) {
       setError(err?.message || 'Could not save the receipt. Try again.');
@@ -230,18 +237,24 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
     }
   }
 
+  if(manual&&showOriginal)return <EmailDetail m={data.manualEmail} read={{status:"manual"}} onClose={()=>setShowOriginal(false)} onReturn={()=>setShowOriginal(false)} />;
   return (
-    <Sheet title="Check the receipt" onClose={()=>{if(!saving)onClose();}} wide>
-      <ReviewBody {...(capture?{className:'receipt-capture-review'}:{})}>
-      <p className="small muted" style={{ marginBottom: 12 }}>{data.source === 'email'
+    <Sheet title={manual?"Include receipt manually":"Check the receipt"} onClose={()=>{if(!saving)onClose();}} wide>
+      <ReviewBody {...(careful?{className:'receipt-capture-review'}:{})}>
+      <p className="small muted" style={{ marginBottom: 12 }}>{manual?'Enter the store, purchase date and receipt total exactly as shown in the original email. You can save just the total or add the purchased items below. No AI read is used.':data.source === 'email'
         ? 'From an emailed receipt. Lines marked "Best guess" need your OK before they count as bought. Fix any wrong matches, skip lines you don\'t want tracked, then save.'
         : "Each line is matched to an item on your list. Fix any wrong matches, skip lines you don't want tracked, then save."}</p>
+      {manual&&<button type="button" className="btn block" style={{marginBottom:12}} onClick={()=>setShowOriginal(true)}>See original email and attachments</button>}
       <div className="grid2">
         <label className="field"><span>Store</span><input className="input" value={head.store} onChange={(e) => setHead({ ...head, store: e.target.value,orderIdVerified:false })} /></label>
         <label className="field"><span>Date on receipt</span><input type="date" className="input" value={head.date ? toInputDate(head.date) : ''} max={toInputDate()} onChange={(e) => setHead({ ...head, date: fromInputDate(e.target.value),orderIdVerified:false })} /></label>
         <label className="field"><span>Receipt total</span><input className="input" inputMode="decimal" value={head.total ?? ''} onChange={(e) => setHead({ ...head, total: e.target.value === '' ? null : Number(e.target.value) })} /></label>
       </div>
 
+      {manual&&<div className="grid2 receipt-review-extra">
+        <label className="field"><span>Tax (optional)</span><input className="input" inputMode="decimal" value={head.tax??''} onChange={e=>setHead({...head,tax:e.target.value===''?null:Number(e.target.value)})}/></label>
+        <label className="field"><span>Receipt or order number (optional)</span><input className="input" value={head.orderId} onChange={e=>setHead({...head,orderId:e.target.value})}/></label>
+      </div>}
       {data.qr && <QrNote qr={data.qr} />}
       {capture&&<>
         <div className="grid2 receipt-review-extra">
@@ -277,7 +290,7 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
                   <option value="">Add as a new item</option>
                   {sorted.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
                 </select>
-                {capture&&!ln.itemId&&<label className="field receipt-manual-name"><span>Item name</span><input className="input" value={ln.newName||''} onChange={e=>set(i,{newName:e.target.value,name:e.target.value,rawText:ln.sectionNumbers?.length?ln.rawText:e.target.value})}/></label>}
+                {careful&&!ln.itemId&&<label className="field receipt-manual-name"><span>Item name</span><input className="input" value={ln.newName||''} onChange={e=>set(i,{newName:e.target.value,name:e.target.value,rawText:ln.sectionNumbers?.length?ln.rawText:e.target.value})}/></label>}
                 <label className="ctl"><span className="ctl-label">Qty</span><input className="input" inputMode="decimal" aria-label="Quantity" value={ln.quantity} onChange={(e) => set(i, { quantity: e.target.value })} /></label>
                 <label className="ctl"><span className="ctl-label">Line total $</span><input className="input" inputMode="decimal" aria-label="Line total" value={ln.lineTotal ?? ''} onChange={(e) => set(i, { lineTotal: e.target.value === '' ? null : Number(e.target.value), unitPrice: null })} /></label>
               </div>
@@ -297,6 +310,8 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
         ))}
       </div>
 
+      {manual&&<button type="button" className="btn block" style={{marginTop:12}} disabled={lines.length>=100} onClick={()=>{setConfirmed(false);setLines(ls=>[...ls,blankEmailLine()]);}}>Add purchased item</button>}
+      {manual&&!kept.length&&<p className="small muted">Receipt total only. No item prices or quantities will be added to spending reports.</p>}
       {capture&&<button type="button" className="btn block" style={{marginTop:12}} onClick={()=>{setConfirmed(false);setLines(ls=>[...ls,{name:'',newName:'',rawText:'Manually entered line',quantity:1,lineTotal:null,itemId:'',sectionNumbers:[],skip:false}]);}}>Add missed line</button>}
       {capture&&<section className="card receipt-reconcile" aria-label="Receipt reconciliation"><h3>Check the totals</h3><div className="receipt-reconcile-grid">{[[totals.missing?'Known line amounts':'All receipt lines',totals.all],['Tracked purchases',totals.tracked],['Receipt total',totals.total]].map(([label,n])=><div key={label}><strong>{n==null?'—':fmtMoney(n)}</strong><span>{label}</span></div>)}</div><p>{totals.headerStatus==='matched'?'Printed subtotal, tax and total reconcile.':totals.headerStatus==='mismatch'?'Printed amounts do not reconcile. Check discounts, tax and the total.':'Printed subtotal, tax or total is unknown.'}</p><p>{totals.lineStatus==='matched'?'All counted receipt lines match the subtotal.':totals.lineStatus==='mismatch'?'Counted receipt lines differ from the subtotal by '+fmtMoney(Math.abs(totals.difference))+'. Check omitted or duplicate lines.':'Line totals cannot be fully reconciled yet.'}{totals.missing? ' '+totals.missing+' line amount(s) missing.':''}</p></section>}
       <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
@@ -306,10 +321,11 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
       {needsChoice && <p className="small">Choose whether each flagged line belongs to an existing purchase.</p>}
       {repeatedLink && <p className="small" role="alert">Each existing purchase can be linked to one receipt line.</p>}
       {capture&&!validCapture&&<p role="alert">Enter the store, valid receipt total, and names/quantities for tracked lines.</p>}
-      {capture&&sameAmount.length>0&&<label className="row receipt-review-check"><input type="checkbox" checked={duplicateChecked} onChange={e=>{setDuplicateChecked(e.target.checked);setConfirmed(false);}}/>A saved receipt has the same store, date and total. I checked Past receipts and confirmed this is a different transaction.</label>}
-      {capture&&<label className="row receipt-review-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I checked all sections, totals and possible omissions or duplicates. Save as one receipt.</label>}
+      {careful&&sameAmount.length>0&&<label className="row receipt-review-check"><input type="checkbox" checked={duplicateChecked} onChange={e=>{setDuplicateChecked(e.target.checked);setConfirmed(false);}}/>A saved receipt has the same store, date and total. I checked Past receipts and confirmed this is a different transaction.</label>}
+      {careful&&<label className="row receipt-review-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{manual?'I checked the original email and confirmed this is a real, separate purchase with the amounts entered.':'I checked all sections, totals and possible omissions or duplicates. Save as one receipt.'}</label>}
+      {manual&&!validManual&&<p role="alert">Enter a valid store, receipt date and total. Each tracked item needs a name, positive quantity and nonnegative line total.</p>}
       {error && <p className="small" role="alert">{error}</p>}
-      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || !validDate || needsChoice || repeatedLink || (capture?(!confirmed||!validCapture||(sameAmount.length&&!duplicateChecked)):(!kept.length && !data.qr && !(data.source === 'email' && head.total != null)))}>{saving ? 'Saving…' : capture? `Save 1 receipt · ${kept.length} purchase${kept.length===1?'':'s'}` : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
+      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || !validDate || needsChoice || repeatedLink || !readyForSave || (!careful && !kept.length && !data.qr && !(data.source === 'email' && head.total != null))}>{saving ? 'Saving…' : capture? `Save 1 receipt · ${kept.length} purchase${kept.length===1?'':'s'}` : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
       </ReviewBody>
     </Sheet>
   );
@@ -434,25 +450,30 @@ function EmailedReceipts() {
     } else setInbox({ ...data, loading: true });
     try {
       setDone(null);
-      const out = { found: 0, travel: 0 };
+      const out = { found: 0, travel: 0, manual: 0 };
+      let capReached=false;
       const notTravel = notTravelIds();
       const kept = keptIds();
       const aside = [];
       for (const m of data.items || []) {
-        if (m.gmail && (latest.current.receipts.some((r) => r.emailId === m.id) || latest.current.expenses.some((e) => e.emailId === m.id))) continue;
+        if (latest.current.receipts.some((r) => r.emailId === m.id) || latest.current.expenses.some((e) => e.emailId === m.id)) continue;
         const keep = kept.includes(m.id);
         // Mail that isn't a receipt waits in a skipped list, out of the way, where the person can
         // pull one back. Words alone rule most of it out without an AI read.
         if (!keep && !looksLikeReceipt(m)) { aside.push({ m, by: 'words' }); continue; }
         if (!keep && m.routing !== 'not-travel' && !notTravel.includes(m.id) && emailTrip(m, latest.current.expenseTrips, latest.current.expenses)) { out.travel++; continue; }
+        if(capReached && !(m.gmail?gmailReads.current.get(m.id):cachedRead(m.id))){
+          setOne(m.id,{status:'manual',m,error:'AI reads are exhausted. Include manually or scan again after the reset.'});out.manual++;continue;
+        }
         const r = await readOne(m, keep);
-        if (r === 'cap') break; // the rest wait in the inbox until more reads are available
+        if (r === 'cap'){capReached=true;out.manual++;continue;}
+        if (r === 'error')out.manual++;
         if (r === 'other') aside.push({ m, by: 'ai' });
         else if (r === 'found') out.found++;
       }
       setSkipped((old) => manual && data.errors?.length ? [...old.filter((x) => data.errors.some((e) => e.startsWith(x.m.gmail ? 'Gmail:' : 'Forwarded inbox:'))), ...aside] : manual ? aside : [...old.filter((x) => x.m.gmail), ...aside]);
-      if (out.found || out.travel || aside.length) setDone(out);
-      if (manual) showToast(data.errors?.length ? 'One email source could not be scanned. See the message below.' : out.found ? 'Email scan finished. Review the receipts below.' : out.travel ? 'Travel receipts found. Scan for travel receipts in Expense Report to review them.' : 'No new receipts found in either email source.', null, 7000);
+      if (out.found || out.travel || out.manual || aside.length) setDone(out);
+      if (manual) showToast(data.errors?.length ? 'One email source could not be scanned. See the message below.' : out.found || out.manual ? 'Email scan finished. Review the receipts below.' : out.travel ? 'Travel receipts found. Scan for travel receipts in Expense Report to review them.' : 'No new receipts found in either email source.', null, 7000);
     } finally {
       scanning.current = false;
       if (manual) setGmailBusy(false);
@@ -506,8 +527,11 @@ function EmailedReceipts() {
   }
 
   function openReview(id) {
-    const { m, res, plan } = state[id];
-    setReview({ id, data: { ...receiptOf(res, m), image: null, qr: null, lines: plan.lines } });
+    const row=state[id];if(!row||!canIncludeEmail(row.status))return;
+    const {m,res,plan}=row;
+    if(needsManualEmail(row.status)){
+      setReview({id,data:{...receiptOf({},m),manualEmail:m,image:null,qr:null,lines:[]}});
+    }else setReview({ id, data: { ...receiptOf(res, m), image: null, qr: null, lines: plan.lines } });
   }
   async function finish(id, saved) {
     if (state[id]?.m?.gmail) { gmailReads.current.delete(id); if (!saved) dismissGmail(id); }
@@ -517,22 +541,23 @@ function EmailedReceipts() {
     setReview(null);
   }
 
-  const waiting = Object.entries(state).filter(([, v]) => ['review', 'reading', 'error'].includes(v.status));
+  const waiting = Object.entries(state).filter(([, v]) => ['review', 'reading', 'error','manual'].includes(v.status));
   const nothingYet = !inbox.loading && !waiting.length && !done?.found && !done?.travel;
   const sender = (from) => String(from || '').replace(/<[^>]*>/, '').replace(/"/g, '').trim() || String(from || '');
 
   return (
     <>
-      <div className="section-h"><h2>Emailed receipts</h2><button type="button" className="btn" onClick={() => run(true)} disabled={DEMO_MODE || gmailBusy || inbox.loading} aria-busy={gmailBusy}>{gmailBusy ? 'Scanning…' : 'Scan Email'}</button></div>
+      <div className="section-h"><h2>Emailed receipts</h2><button type="button" className="btn" onClick={() => run(true)} disabled={gmailBusy || inbox.loading} aria-busy={gmailBusy}>{gmailBusy ? 'Scanning…' : 'Scan Email'}</button></div>
       <div className="card email-card">
-        <p className="tiny muted" style={{ marginBottom: 8 }}>{DEMO_MODE ? 'Email scanning is available after you sign in to the app.' : 'Scan Email checks forwarded receipts and up to 30 recent receipt-related Gmail messages. Google will ask for read-only access. Your unread emails stay unread.'}</p>
+        <p className="tiny muted" style={{ marginBottom: 8 }}>{DEMO_MODE ? 'Demo mode: scan only synthetic forwarded receipts. No Gmail connection is made.' : 'Scan Email checks forwarded receipts and up to 30 recent receipt-related Gmail messages. Google will ask for read-only access. Your unread emails stay unread.'}</p>
         {!DEMO_MODE && <AiNote what="likely receipt emails found by the scan" style={{ marginTop: 0, marginBottom: 8 }} />}
         {inbox.loading && <p className="small">Checking for emailed receipts…</p>}
         {inbox.error && <p role="alert" className="small">{inbox.error}</p>}
-        {done && (done.found || done.travel) ? (
+        {done && (done.found || done.travel || done.manual) ? (
           <p className="small" style={{ marginBottom: waiting.length ? 10 : 0 }}>
             {[
               done.found ? `Found ${plural(done.found, 'email')}. Include the ones you want on the record and exclude the rest.` : '',
+              done.manual ? `${done.manual} email${done.manual===1?'':'s'} available for manual inclusion without an AI read.` : '',
               done.travel ? `${done.travel} look${done.travel === 1 ? 's' : ''} like travel. Use Scan for travel receipts in Expense Report to review them.` : '',
             ].filter(Boolean).join(' ')}
           </p>
@@ -545,6 +570,7 @@ function EmailedReceipts() {
               <div className="meta">
                 {v.status === 'reading' ? 'Reading…'
                   : v.status === 'error' ? `Couldn't read it. ${v.error}`
+                  : v.status === 'manual' ? v.error
                   : v.why === 'dup' ? 'Looks already saved'
                   : v.pulled && !v.res?.isReceipt ? `Pulled back${v.plan.lines.length ? ` · ${plural(v.plan.lines.length, 'item')}` : ' · no items found'}`
                   : `${plural(v.plan.lines.length, 'item')}${v.plan.weak ? ` · ${v.plan.weak} best guess${v.plan.weak === 1 ? '' : 'es'} to check` : ''}`}
@@ -552,9 +578,9 @@ function EmailedReceipts() {
               </div>
               <div className="email-see">See the email <ChevronSmall /></div>
             </button>
-            {['review', 'error'].includes(v.status) && (
+            {canIncludeEmail(v.status) && (
               <div className="email-acts">
-                {v.status === 'review' && <button type="button" className={`btn${v.why ? '' : ' primary'}`} onClick={() => openReview(id)}>Include</button>}
+                <button type="button" className={`btn${v.why ? '' : ' primary'}`} onClick={() => openReview(id)}>{needsManualEmail(v.status)?'Include manually':'Include'}</button>
                 <button type="button" className="btn" onClick={() => finish(id, false)}>Exclude</button>
               </div>
             )}
@@ -601,8 +627,8 @@ function EmailedReceipts() {
           m={opened.m}
           read={opened.kind === 'waiting' ? state[opened.id] : { status: 'skipped', by: opened.by, res: cachedRead(opened.id) }}
           onClose={() => setOpened(null)}
-          onInclude={state[opened.id]?.status === 'review' ? () => { setOpened(null); openReview(opened.id); } : null}
-          onExclude={opened.kind === 'waiting' && ['review', 'error'].includes(state[opened.id]?.status) ? () => { setOpened(null); finish(opened.id, false); } : null}
+          onInclude={canIncludeEmail(state[opened.id]?.status) ? () => { setOpened(null); openReview(opened.id); } : null}
+          onExclude={opened.kind === 'waiting' && canIncludeEmail(state[opened.id]?.status) ? () => { setOpened(null); finish(opened.id, false); } : null}
           onPullBack={opened.kind === 'skipped' ? () => { setOpened(null); pullBack(opened.m); } : null}
         />
       )}
@@ -623,7 +649,7 @@ function ChevronSmall() {
 
 // One emailed receipt opened up: the email as it arrived beside what the app read from it, so a
 // person can check that the match and the read are right before including it.
-function EmailDetail({ m, read, onClose, onInclude, onExclude, onPullBack }) {
+function EmailDetail({ m, read, onClose, onInclude, onExclude, onPullBack, onReturn }) {
   const [files, setFiles] = useState({ loading: !!(m.files || []).length, pics: [], pdfs: 0, error: '' });
   useEffect(() => {
     let live = true;
@@ -661,6 +687,7 @@ function EmailDetail({ m, read, onClose, onInclude, onExclude, onPullBack }) {
   const fromAddr = (String(m.from || '').match(/<([^>]+)>/) || [])[1] || '';
   const status = read?.status === 'reading' ? 'Still reading this email.'
     : read?.status === 'error' ? `Couldn't read it. ${read.error || ''}`
+    : read?.status === 'manual' ? 'AI reading is unavailable. Review and include the receipt manually.'
     : read?.status === 'skipped' && read.by === 'words' && !res ? 'Not sent to the reader. Its words look like everyday mail, not a receipt.'
     : res && !res.isReceipt ? 'Read as not a receipt.'
     : '';
@@ -723,11 +750,12 @@ function EmailDetail({ m, read, onClose, onInclude, onExclude, onPullBack }) {
         </>
       )}
 
-      {(onInclude || onExclude || onPullBack) && (
+      {(onInclude || onExclude || onPullBack || onReturn) && (
         <div className="email-detail-acts">
-          {onInclude && <button type="button" className="btn primary" onClick={onInclude}>Include</button>}
+          {onInclude && <button type="button" className="btn primary" onClick={onInclude}>{needsManualEmail(read?.status)?'Include manually':'Include'}</button>}
           {onExclude && <button type="button" className="btn" onClick={onExclude}>Exclude</button>}
           {onPullBack && <button type="button" className="btn" onClick={onPullBack}>Pull back</button>}
+          {onReturn&&<button type="button" className="btn primary" onClick={onReturn}>Return to receipt entry</button>}
         </div>
       )}
       {zoom && createPortal(
@@ -743,8 +771,8 @@ function receiptOf(res, m) {
   return { store: res.store || storeFromSubject(m.subject), date: res.date || null, total: res.total ?? null, tax: res.tax ?? null, source: 'email', emailId: m.id, orderId: res.orderId || '' };
 }
 function storeFromSubject(subject) {
-  const m = String(subject || '').match(/\b(amazon|target|walmart|costco|giant|instacart|kroger|safeway|aldi|best buy|home depot|lowe'?s|cvs|walgreens)\b/i);
-  return m ? m[1].replace(/\b\w/g, (c) => c.toUpperCase()) : '';
+  const m = String(subject || '').match(/\b(amazon|target|walmart|costco|giant|instacart|kroger|safeway|aldi|best buy|home depot|lowe'?s|kohl['’]?s|cvs|walgreens)\b/i);
+  return m ? (/^kohl/i.test(m[1])?"Kohl's":m[1].replace(/\b\w/g, (c) => c.toUpperCase())) : '';
 }
 function listNames(names) {
   const u = [...new Set(names)];

@@ -204,3 +204,8 @@ export async function listReceiptLines(accountId,receiptId){
   if(rows.length>450)throw Error('Too many lines in this order.');
   return structuredClone(rows);
 }
+
+export async function findReceiptByEmailId(accountId,emailId){
+  const row=Object.values(state.data[accountId]?.receipts||{}).find(r=>r.emailId===emailId);
+  return row?structuredClone(row):null;
+}
