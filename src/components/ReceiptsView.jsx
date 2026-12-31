@@ -56,9 +56,9 @@ function ReceiptWorkspace() {
   const [sections,setSections]=useState([]),[readError,setReadError]=useState('');
   const cameraRef=useRef(),pickRef=useRef(),working=useRef(false),live=useRef(true),cache=useRef(null),draftRef=useRef([]);
   useEffect(()=>()=>{live.current=false;cache.current=null;},[]);
-  const key=sections.map(s=>s.id).join('|');
+  const key=sections.map(s=>s.hash||s.id).join('|');
   const hasRead=cache.current?.key===key;
-  function changeSections(next){draftRef.current=next;cache.current=null;setReadError('');setSections(next);}
+  function changeSections(next){draftRef.current=next;if(!next.length)cache.current=null;setReadError('');setSections(next);}
   function clearInputs(){if(cameraRef.current)cameraRef.current.value='';if(pickRef.current)pickRef.current.value='';}
   function discardDraft(){changeSections([]);setReview(null);}
   useEffect(()=>{const onPaste=e=>{if(review||viewing||working.current)return;const files=[...(e.clipboardData?.files||[])].filter(isImageFile);if(files.length){e.preventDefault();handleFiles(files);}};window.addEventListener('paste',onPaste);return()=>window.removeEventListener('paste',onPaste);});
@@ -77,6 +77,7 @@ function ReceiptWorkspace() {
       }else{
         for(let file of files){file=await toReadableImage(file);const qr=parseQr(await decodeQr(file)),src=await compressImage(file);added.push({id:crypto.randomUUID(),src,qr,name:file.name||'Receipt photo'});}
       }
+      added=await Promise.all(added.map(async p=>({...p,hash:(await receiptCaptureIdentity([p.src])).captureHash})));
       const next=replace===null?[...present,...added]:present.map((p,i)=>i===replace?added[0]:p);
       validateReceiptSections(next.map(s=>s.src));await receiptCaptureIdentity(next.map(s=>s.src));if(live.current)changeSections(next);
     }catch(err){if(live.current)showToast(err?.message||"Couldn't prepare that receipt. No sections were added.");}
@@ -87,7 +88,7 @@ function ReceiptWorkspace() {
     const qrs=[...new Map(sections.filter(s=>s.qr).map(s=>[s.qr.raw,s.qr])).values()],qr=qrs.length===1?qrs[0]:null;
     const issues=[...(result?.issues||[])];if(qrs.length>1)issues.push('Different QR codes were found. Verify these sections belong to one receipt.');
     const lines=(result?.items||[]).map(ln=>{const m=bestMatch(ln,items);return {...ln,itemId:m.item?.id||'',newName:ln.name||ln.rawText||'',skip:false};});
-    return {store:result?.store||qr?.store||'',date:result?.date||qr?.date||null,total:result?.total??qr?.total??null,tax:result?.tax??null,subtotal:result?.subtotal??null,discount:result?.discount??null,orderId:result?.orderId||'',images:sections.map(s=>s.src),image:sections[0]?.src||'',captureId:identity?.id||null,lines,qr,issues,overlapRemoved:result?.overlapRemoved||0,capture:true};
+    return {store:result?.store||qr?.store||'',date:result?.date||qr?.date||null,total:result?.total??qr?.total??null,tax:result?.tax??null,subtotal:result?.subtotal??null,discount:result?.discount??null,orderId:result?.orderId||'',images:sections.map(s=>s.src),image:sections[0]?.src||'',captureId:identity?.id||null,lines,qr,issues,overlapRemoved:result?.overlapRemoved??null,capture:true};
   }
   async function readReceipt(){
     if(working.current||!sections.length)return;if(cache.current?.key===key){setReview(cache.current.data);return;}
@@ -246,7 +247,7 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
         {head.orderId.trim()&&<label className="row receipt-review-check"><input type="checkbox" checked={head.orderIdVerified} onChange={e=>setHead({...head,orderIdVerified:e.target.checked})}/>I checked the printed receipt number.</label>}
         <ReceiptEvidenceGallery images={data.images.map((src,i)=>({id:i,src}))} name="Unsaved receipt" />
         <div className="receipt-review-coverage">
-          <strong>{data.overlapRemoved||0} overlapping photo lines matched once</strong>
+          <strong>{data.overlapRemoved==null?'Overlap not verified. Compare sections manually.':data.overlapRemoved+' overlapping photo lines matched once'}</strong><p>Mark a duplicate line only if it is the same printed line shown in two sections. Keep separate purchases.</p>
           {(data.issues||[]).length>0&&<ul>{data.issues.map((issue,i)=><li key={i}>{issue}</li>)}</ul>}
         </div>
       </>}
@@ -265,7 +266,7 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
               <input type="checkbox" checked={!ln.skip&&!ln.duplicate} disabled={!!ln.duplicate} onChange={(e) => set(i, { skip: !e.target.checked })} style={{ width: 22, height: 22 }} />
               Track
             </label>
-            {capture&&<label className="row receipt-review-check"><input type="checkbox" checked={!!ln.duplicate} onChange={e=>set(i,{duplicate:e.target.checked,purchaseChoice:undefined})}/>Duplicate photo line (already counted)</label>}
+            {capture&&<label className="row receipt-review-check"><input type="checkbox" aria-label="Duplicate photo line (already counted)" checked={!!ln.duplicate} onChange={e=>set(i,{duplicate:e.target.checked,purchaseChoice:undefined})}/>Duplicate line</label>}
             {!ln.skip&&!ln.duplicate && (
               <div className="controls">
                 <select className="input" value={ln.itemId} onChange={(e) => set(i, { itemId: e.target.value, purchaseChoice: undefined })} aria-label={`Match for ${ln.rawText}`}>
