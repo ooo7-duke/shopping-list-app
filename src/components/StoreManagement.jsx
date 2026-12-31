@@ -29,14 +29,14 @@ function Management({ groups, preferences, save, busy, error }) {
   return <div className="store-management-body stack">
     <p>Change suggestions for this list. Receipts, purchases, trips and photos stay unchanged.</p>
     <p>Frequently used stores are ranked by recorded shopping events, with recent use breaking ties.</p>
-    <label className="field"><span>Store</span><select className="input" value={selected} onChange={e=>{setSource(e.target.value);setTarget('');setPending(null)}}>
+    <label className="field"><span>Store</span><select className="input" aria-label="Store" value={selected} onChange={e=>{setSource(e.target.value);setTarget('');setPending(null)}}>
       <option value="">Choose a store</option>{groups.all.map(n=><option key={n}>{n}</option>)}
     </select></label>
-    <label className="field"><span>Action</span><select className="input" value={mode} onChange={e=>{setMode(e.target.value);setPending(null)}}>
+    <label className="field"><span>Action</span><select className="input" aria-label="Action" value={mode} onChange={e=>{setMode(e.target.value);setPending(null)}}>
       <option value="hide">Hide suggestion</option><option value="merge">Merge duplicate into…</option><option value="rename">Rename suggestion</option>
     </select></label>
-    {mode==='merge'&&<label className="field"><span>Keep this store name</span><select className="input" value={target} onChange={e=>{setTarget(e.target.value);setPending(null)}}><option value="">Choose the correct store</option>{candidates.map(n=><option key={n}>{n}</option>)}</select></label>}
-    {mode==='rename'&&<label className="field"><span>Correct name</span><input className="input" maxLength={120} value={typed} onChange={e=>{setTyped(e.target.value);setPending(null)}}/></label>}
+    {mode==='merge'&&<label className="field"><span>Keep this store name</span><select className="input" aria-label="Keep this store name" value={target} onChange={e=>{setTarget(e.target.value);setPending(null)}}><option value="">Choose the correct store</option>{candidates.map(n=><option key={n}>{n}</option>)}</select></label>}
+    {mode==='rename'&&<label className="field"><span>Correct name</span><input className="input" aria-label="Correct name" maxLength={120} value={typed} onChange={e=>{setTyped(e.target.value);setPending(null)}}/></label>}
     {!pending?<button type="button" className="btn" onClick={prepare} disabled={busy||!selected||(mode!=='hide'&&!destination)}>Review change</button>:<div className="card store-management-confirm" role="group" aria-label="Confirm store suggestion change">
       <p>{pending.mode==='hide'?<>Hide <strong>{pending.source}</strong> from suggestions?</>:<>Use <strong>{pending.destination}</strong> instead of <strong>{pending.source}</strong> in suggestions? Only merge names for the same branch.</>}</p>
       <div className="row"><button type="button" className="btn grow" disabled={busy} onClick={()=>setPending(null)}>Cancel</button><button type="button" className="btn primary grow" disabled={busy} onClick={apply}>{busy?'Saving…':'Confirm change'}</button></div>
