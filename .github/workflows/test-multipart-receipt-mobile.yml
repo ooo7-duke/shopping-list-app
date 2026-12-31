@@ -1,0 +1,50 @@
+name: Isolated multipart receipt mobile verification
+on:
+  push:
+    branches: [test-multipart-receipt-qa]
+    paths:
+      - 'scripts/multipart-receipt-mobile-fixture.cjs'
+      - 'scripts/photo-viewer-mobile-fixture.cjs'
+      - '.github/workflows/test-multipart-receipt-mobile.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 247974750a0b6d9d59a4a5e09b712181ab4f380e
+          path: preview-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Full tests and built demo entry
+        working-directory: preview-source
+        run: |
+          git rev-parse HEAD
+          npm ci --ignore-scripts
+          npm test
+          npm run build
+          find dist/assets -maxdepth 1 -type f -name '*.js' -o -name '*.css' | sort | xargs sha256sum
+      - name: Real phone and desktop browser checks
+        run: |
+          npm install --prefix /tmp/multipart-qa-pw --no-save --ignore-scripts playwright@1.66.1
+          /tmp/multipart-qa-pw/node_modules/.bin/playwright install --with-deps chromium
+          (cd preview-source && npm run preview -- --host 127.0.0.1 --port 4173) > /tmp/shopping-preview.log 2>&1 &
+          for i in {1..40}; do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          NODE_PATH=/tmp/multipart-qa-pw/node_modules node scripts/multipart-receipt-mobile-fixture.cjs
+          NODE_PATH=/tmp/multipart-qa-pw/node_modules node scripts/photo-viewer-mobile-fixture.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: multipart-receipt-synthetic-screenshots
+          path: |
+            receipt-qa/
+            photo-qa/
+          retention-days: 2
