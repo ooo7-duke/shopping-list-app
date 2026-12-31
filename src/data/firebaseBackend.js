@@ -318,3 +318,9 @@ export async function listReceiptLines(accountId,receiptId) {
   if(rows.length>450)throw Error('Too many lines in this order to display safely.');
   return rows;
 }
+
+// Exact duplicate search against all account receipts, not only the displayed page.
+export async function findReceiptByEmailId(accountId,emailId){
+  const rows=snapList(await getDocsFromServer(query(collection(db,'accounts',accountId,'receipts'),where('emailId','==',emailId),limit(1))));
+  return rows[0]||null;
+}
