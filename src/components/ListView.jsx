@@ -30,23 +30,20 @@ const FOLD_KEY = 'sla-folded-groups'; // sessionStorage: groups open again when 
 const LOW_LIMIT = 6; // chips shown before "Show all"
 const SORT_PASS = 3; // 2: Electronics became its own type, and Other became a last resort. 3: frozen items move to Frozen
 
-export default function ListView({ integratedStores = true }) {
+export default function ListView({ integratedStores = true, shoppingTrip, listItems, onList, onSelectTrip }) {
   const { ctx, items, purchases, receipts = [], predictions, role, account, showToast, backend } = useApp();
   const [headsUp, setHeadsUp] = useState(false);
   const [groupBy, setGroupBy] = useState(() => localStorage.getItem(GROUP_KEY) || 'category');
   const [sortOrder, setSortOrder] = useState(() => localStorage.getItem('sla-list-sort') || 'newest');
-  const [tripSelection, setTripSelection] = useState(null);
   const [tripDeleteOpen, setTripDeleteOpen] = useState(false);
   const [deletingTrip, setDeletingTrip] = useState(false);
   const [newTrip, setNewTrip] = useState(false);
   const [tripInput, setTripInput] = useState('');
-  const shoppingTrip = tripSelection?.accountId === account?.id ? tripSelection.name : '';
   const tripOptions = shoppingTrips(items);
   if (shoppingTrip && !tripOptions.some((name) => tripKey(name) === tripKey(shoppingTrip))) tripOptions.push(shoppingTrip);
-  const listItems = useMemo(() => items.filter((item) => tripKey(item.shoppingTrip) === tripKey(shoppingTrip)), [items, shoppingTrip]);
   const grouped = sortOrder === 'grouped';
   const selectTrip = (name) => {
-    setTripSelection({ accountId: account?.id, name });
+    onSelectTrip(name);
     setNewTrip(false);
     setTripInput('');
   };
@@ -96,7 +93,6 @@ export default function ListView({ integratedStores = true }) {
   const now = Date.now();
   const lookahead = account?.settings?.lookaheadDays ?? 10;
 
-  const onList = listItems.filter((it) => isOnList(it, now) && it.status !== 'ordered');
   const ordered = listItems.filter((it) => it.status === 'ordered');
   const snoozed = listItems.filter((it) => it.status === 'snoozed' && (it.snoozeUntil || 0) > now);
   const recent = listItems.filter((it) => isRecentlyBought(it, now)).sort((a, b) => b.lastPurchasedAt - a.lastPurchasedAt);

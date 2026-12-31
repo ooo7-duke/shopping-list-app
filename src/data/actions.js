@@ -82,6 +82,12 @@ export function isOnList(it, now = Date.now()) {
   return it.status === 'snoozed' && (it.snoozeUntil || 0) <= now;
 }
 
+// The header and selected list must use the same item set and time snapshot.
+export function shoppingListState(items, shoppingTrip = '', now = Date.now()) {
+  const listItems = items.filter((item) => tripKey(item.shoppingTrip) === tripKey(shoppingTrip));
+  return { listItems, onList: listItems.filter((item) => isOnList(item, now) && item.status !== 'ordered') };
+}
+
 export async function addEntries(ctx, entries) {
   const { backend, accountId, user, items, account } = ctx;
   const cats = account?.categories || HOUSEHOLD_CATEGORIES;
