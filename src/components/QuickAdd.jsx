@@ -388,7 +388,7 @@ export default function QuickAdd({ onJump, shoppingTrip = '' }) {
       )}
       <div className="qa-store">
         <label className="field"><span>Where to buy (optional)</span>
-          <select className="input" value={choiceValue} onChange={(e) => setStoreChoice(e.target.value)}>
+          <select className="input" aria-label="Where to buy (optional)" value={choiceValue} onChange={(e) => setStoreChoice(e.target.value)}>
             <option value="">Any store</option>
             <option value="__new__">+ Add a new store</option>
             {choiceValue && choiceValue!=='__new__' && !groups.all.includes(choiceValue) && <option value={choiceValue}>{choiceValue} (current choice)</option>}
