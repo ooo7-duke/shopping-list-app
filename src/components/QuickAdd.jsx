@@ -4,7 +4,7 @@ import { useApp } from '../AppContext.jsx';
 import { parseQuickAdd, normalizeName } from '../lib/parse.js';
 import { addEntries, isOnList, rememberNamedStores } from '../data/actions.js';
 import { COMMON_STORES } from '../lib/tripPlan.js';
-import { canonicalStoreName, storeGroups } from '../lib/storePreferences.js';
+import { canonicalStoreName, storeGroups, storeKey } from '../lib/storePreferences.js';
 import StoreManagement from './StoreManagement.jsx';
 import { fmtMoney, fmtQty } from '../lib/format.js';
 import { MicIcon, CameraIcon, CloseIcon } from './Icons.jsx';
@@ -41,7 +41,7 @@ export default function QuickAdd({ onJump, shoppingTrip = '' }) {
   const preferences = ctx.account?.settings?.storePreferences || {};
   const groups = storeGroups({stores:ctx.account?.settings?.stores||[],items:catalog,purchases,receipts,commonStores:COMMON_STORES,preferences});
   const selectedStore = canonicalStoreName(storeChoice === '__new__' ? newStore : storeChoice, preferences);
-  const choiceValue=storeChoice==='__new__'?'__new__':selectedStore;
+  const choiceValue=storeChoice==='__new__'?'__new__':(groups.all.find(n=>storeKey(n)===storeKey(selectedStore))||selectedStore);
   const first = parsed[0];
   // Items this device just added are left out of the checks for a few seconds. The list updates the
   // moment an item is saved, and a phone keyboard can put the typed word back in the box right after
