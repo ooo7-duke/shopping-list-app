@@ -1,0 +1,43 @@
+name: Isolated shopping item photo mobile verification
+on:
+  push:
+    branches: [test-item-photo-zoom]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 449d6ef58db164d2da7c93ff288d22f580ed8fa6
+          path: preview-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Full tests and built demo entry
+        working-directory: preview-source
+        run: |
+          git rev-parse HEAD
+          npm ci --ignore-scripts
+          npm test
+          npm run build
+          find dist/assets -maxdepth 1 -type f -name '*.js' -o -name '*.css' | sort | xargs sha256sum
+      - name: Real phone and desktop browser checks
+        run: |
+          npm install --prefix /tmp/photo-qa-pw --no-save --ignore-scripts playwright@1.66.1
+          /tmp/photo-qa-pw/node_modules/.bin/playwright install --with-deps chromium
+          (cd preview-source && npm run preview -- --host 127.0.0.1 --port 4173) > /tmp/shopping-preview.log 2>&1 &
+          for i in {1..40}; do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          NODE_PATH=/tmp/photo-qa-pw/node_modules node scripts/photo-viewer-mobile-fixture.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shopping-photo-viewer-synthetic-screenshots
+          path: photo-qa/
+          retention-days: 2
