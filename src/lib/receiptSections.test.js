@@ -1,4 +1,4 @@
-import { describe, test, expect } from 'vitest';
+import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { MAX_RECEIPT_SECTION_CHARS, validateReceiptSections, mergeReceiptSections, demoReceiptSections } from './receiptSections.js';
 const jpeg = (payload = 'YWJj') => 'data:image/jpeg;base64,' + payload;
 const row = (rawText, lineTotal = 2, quantity = 1) => ({rawText,name:rawText,quantity,lineTotal,unitPrice:lineTotal/quantity});
@@ -68,5 +68,46 @@ describe('receipt overlap reconciliation', () => {
     const r=merge([section(1,[a,b,c]),section(2,[b,c,d],claim(2)),section(3,[c,d,row('E')],claim(2),{total:10})]);
     expect(r.overlapRemoved).toBe(4);
     expect(r.items.find(x=>x.rawText==='C').sectionNumbers).toEqual([1,2,3]);
+  });
+});
+
+vi.mock('./config.js', () => ({ DEMO_MODE: false }));
+vi.mock('./aiCap.js', () => ({ takeAiRead: vi.fn(async () => {}) }));
+vi.mock('./ai.js', () => ({ generateJSON: vi.fn(async () => ({sections:[]})) }));
+vi.mock('firebase/ai', () => ({
+  Schema: { object: x => x, array: x => x, string: () => 'string', number: () => 'number', boolean: () => 'boolean' },
+}));
+import { extractReceiptSections } from './receipts.js';
+import { takeAiRead } from './aiCap.js';
+import { generateJSON } from './ai.js';
+
+describe('multipart AI read boundary (mocked; no external API)', () => {
+  beforeEach(() => vi.clearAllMocks());
+  test('invalid image inputs do not debit quota or trigger extraction', async () => {
+    await expect(extractReceiptSections([jpeg(),jpeg()],[],{})).rejects.toThrow();
+    expect(takeAiRead).not.toHaveBeenCalled();
+    expect(generateJSON).not.toHaveBeenCalled();
+  });
+  test('ordered images are submitted in one request with one quota debit', async () => {
+    const fixture=demoReceiptSections(3);
+    generateJSON.mockResolvedValueOnce(fixture);
+    const photos=[jpeg('AAAA'),jpeg('BBBB'),jpeg('CCCC')];
+    const r=await extractReceiptSections(photos,[],{});
+    expect(takeAiRead).toHaveBeenCalledTimes(1);
+    expect(generateJSON).toHaveBeenCalledTimes(1);
+    const [, , parts]=generateJSON.mock.calls[0];
+    expect(parts.slice(1).filter(x=>typeof x==='string')).toEqual([
+      'Receipt section 1 of 3','Receipt section 2 of 3','Receipt section 3 of 3',
+    ]);
+    expect(parts.filter(x=>x?.inlineData).map(x=>x.inlineData.data)).toEqual(['AAAA','BBBB','CCCC']);
+    expect(r.items).toHaveLength(8);
+    expect(r.overlapRemoved).toBe(4);
+    expect(Number.isFinite(r.date)).toBe(true);
+  });
+  test('impossible dates stay blank and require correction', async () => {
+    generateJSON.mockResolvedValueOnce({sections:[section(1,[row('A')],null,{date:'2025-02-31',store:'A',total:2})]});
+    const r=await extractReceiptSections([jpeg()],[],{});
+    expect(r.date).toBeNull();
+    expect(r.issues.join(' ')).toContain('date is ambiguous or invalid');
   });
 });
