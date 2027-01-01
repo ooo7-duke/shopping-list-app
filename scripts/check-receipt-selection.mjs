@@ -54,10 +54,10 @@ try{for(const width of [360,390,820,1440]){
  }
 
  const checkboxes=page.getByRole('checkbox',{name:/^Select /});
- assert.equal(await checkboxes.count(),6);
+ assert.equal(await checkboxes.count(),0);
  assert.equal(await page.getByText('Protected',{exact:true}).count(),4);
  const captureCheckbox=page.getByRole('checkbox',{name:/^Select Captured Store/});
- await b('Select receipts').click();await wait(page.getByText('0 selected',{exact:true}));
+ await b('Select receipts').click();await wait(page.getByText('0 selected',{exact:true}));assert.equal(await checkboxes.count(),6);
  await captureCheckbox.check();await wait(page.getByText('1 selected',{exact:true}));
  assert.equal(await page.getByRole('dialog').count(),0);
  assert.equal(await b('Delete selected').isDisabled(),true);
@@ -70,7 +70,7 @@ try{for(const width of [360,390,820,1440]){
  await page.getByRole('checkbox',{name:/^Select Legacy A/}).check();
  await page.getByRole('checkbox',{name:/^Select Legacy B/}).check();
  await b('Delete selected').click();const dialog=page.getByRole('dialog',{name:'Delete 2 receipts?'});await wait(dialog);await b('Cancel',dialog).click();
- await b('Cancel').click();await page.locator('[aria-label="Captured Store"]').click();
+ await b('Cancel').click();assert.equal(await checkboxes.count(),0);await page.locator('[aria-label="Captured Store"]').click();
  const details=page.getByRole('dialog',{name:/Captured Store/});await wait(details);
  await wait(b('Download receipt (PDF)',details));
  const direct=page.waitForEvent('download');await b('Download receipt (PDF)',details).click();const directDownload=await direct;
@@ -90,7 +90,7 @@ try{for(const width of [360,390,820,1440]){
  assert.equal((readFileSync(await rowFile.path()).toString('latin1').match(/\/Type \/Page\b/g)||[]).length,1);
  assert.equal(await page.getByRole('dialog').count(),0);
  const fit=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2);assert.equal(fit,true);
- await page.getByRole('heading',{name:/Past receipts/}).evaluate(e=>e.scrollIntoView({block:'center'}));
+ await page.getByRole('heading',{name:/Past receipts/}).evaluate(e=>{e.scrollIntoView({block:'start'});window.scrollBy(0,-110)});
  if(screenshots)await page.screenshot({path:resolve(screenshots,'receipt-selection-'+width+'.png'),animations:'disabled'});
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('sla-demo-v3')).data['demo-household']),initial);
  assert.deepEqual(errors,[]);
