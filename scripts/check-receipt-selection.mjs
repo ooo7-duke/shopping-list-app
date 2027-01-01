@@ -44,6 +44,15 @@ try{for(const width of [360,390,820,1440]){
  const wait=loc=>loc.waitFor({state:'visible',timeout:15000});
  await page.goto(origin+'/?demo#/receipts');await wait(page.getByRole('heading',{name:/Past receipts/}));
  const initial=await page.evaluate(()=>JSON.parse(localStorage.getItem('sla-demo-v3')).data['demo-household']);
+ const cards=page.locator('.receipt-card-list > .past-receipt-row');
+ assert.equal(await cards.count(),6);
+ const geometry=await cards.evaluateAll(rows=>({gap:rows[1].getBoundingClientRect().top-rows[0].getBoundingClientRect().bottom,border:getComputedStyle(rows[0]).borderTopWidth,radius:getComputedStyle(rows[0]).borderTopLeftRadius,font:getComputedStyle(rows[0].querySelector('.receipt-card-meta')).fontSize}));
+ assert.ok(geometry.gap>=10);assert.notEqual(geometry.border,'0px');assert.notEqual(geometry.radius,'0px');assert.ok(parseFloat(geometry.font)>=16);
+ if(width>=820){
+   const first=cards.first();await first.hover();await page.waitForTimeout(250);assert.notEqual(await first.evaluate(e=>getComputedStyle(e).transform),'none');
+   await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await first.evaluate(e=>getComputedStyle(e).transform),'none');await page.emulateMedia({reducedMotion:'no-preference'});
+ }
+
  const checkboxes=page.getByRole('checkbox',{name:/^Select /});
  assert.equal(await checkboxes.count(),6);
  assert.equal(await page.getByText('Protected',{exact:true}).count(),4);
@@ -81,7 +90,7 @@ try{for(const width of [360,390,820,1440]){
  assert.equal((readFileSync(await rowFile.path()).toString('latin1').match(/\/Type \/Page\b/g)||[]).length,1);
  assert.equal(await page.getByRole('dialog').count(),0);
  const fit=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2);assert.equal(fit,true);
- await page.getByRole('heading',{name:/Past receipts/}).scrollIntoViewIfNeeded();
+ await page.getByRole('heading',{name:/Past receipts/}).evaluate(e=>e.scrollIntoView({block:'center'}));
  if(screenshots)await page.screenshot({path:resolve(screenshots,'receipt-selection-'+width+'.png'),animations:'disabled'});
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('sla-demo-v3')).data['demo-household']),initial);
  assert.deepEqual(errors,[]);
