@@ -6,6 +6,8 @@ import PurchaseHistoryImport from './PurchaseHistoryImport.jsx';
 import { compressImage, extractReceiptSections, validateReceiptSections, isImageFile, toReadableImage } from '../lib/receipts.js';
 import ReceiptCaptureDraft from './ReceiptCaptureDraft.jsx';
 import ReceiptEvidenceGallery from './ReceiptEvidenceGallery.jsx';
+import LinkedRefundSheet from './LinkedRefundSheet.jsx';
+import {isRefundReceipt,linkedRefunds,receiptRefundSummary} from '../lib/linkedRefunds.js';
 import {receiptReviewTotals} from '../lib/receiptReviewTotals.js';
 import {isProtectedCapture,receiptCaptureIdentity} from '../lib/receiptCapture.js';
 import { decodeQr, parseQr, qrHost } from '../lib/qr.js';
@@ -40,14 +42,15 @@ export default function ReceiptsView(){const {account}=useApp();return <ReceiptW
 function ReceiptWorkspace() {
   const { ctx, account, items, receipts, purchases, backend, showToast } = useApp();
   // Press and hold a receipt to pick several, then delete them together, with Undo.
-  const rPick = usePick(receipts.filter(r=>!isProtectedCapture(r)&&r.source!=='retailer_import').map(r=>r.id));
+  const retained=r=>isProtectedCapture(r)||r.source==='retailer_import'||isRefundReceipt(r)||linkedRefunds(receipts,r.id).length>0;
+  const rPick = usePick(receipts.filter(r=>!retained(r)).map(r=>r.id));
   const [historyOpen,setHistoryOpen]=useState(false);
   const [delAsk, setDelAsk] = useState(false);
   async function deletePicked() {
     const list = receipts.filter((r) => rPick.has(r.id));
     setDelAsk(false);
     if (!list.length) return;
-    if(list.some(r=>isProtectedCapture(r)||r.source==='retailer_import')){showToast('Saved capture sections and their receipts are retained. Select legacy receipts separately.');return;}
+    if(list.some(retained)){showToast('Saved capture sections and their receipts are retained. Select legacy receipts separately.');return;}
     try {
       const undo = await deleteReceipts(ctx, list, purchases);
       rPick.stop();
@@ -141,7 +144,7 @@ function ReceiptWorkspace() {
         </div>
         <AiNote what="receipt sections" />
       </div>
-      <ReceiptCaptureDraft sections={sections} busy={busy} onReorder={reorder} onRetake={(i,f)=>handleFiles([f],i)} onRemove={i=>changeSections(sections.filter((_,j)=>i!==j))} onDiscard={discardDraft} onRead={readReceipt} onManual={manualReview} readError={readError} hasRead={hasRead} />
+      <ReceiptCaptureDraft sections={sections} busy={busy} onReorder={reorder} onRetake={(i,f)=>handleFiles([f],i)} onRemove={i=>changeSections(sections.filter((_,j)=>i!==j))} onDiscard={discardDraft} onRead={readReceipt} onManual={readError.includes('A refund receipt was detected')?null:manualReview} readError={readError} hasRead={hasRead} />
       {DEMO_MODE && <p className="tiny muted" style={{ marginTop: 6 }}>Demo mode returns synthetic receipt lines for testing.</p>}
 
       <EmailedReceipts />
@@ -156,7 +159,7 @@ function ReceiptWorkspace() {
         <div className="list">
           {receipts.map((r) => (
             <ReceiptRow key={r.id} r={r} picking={rPick.on} picked={rPick.has(r.id)}
-              onHold={(isProtectedCapture(r)||r.source==='retailer_import')?undefined:()=>rPick.start(r.id)} onOpen={()=>rPick.on&&!isProtectedCapture(r)&&r.source!=='retailer_import'?rPick.toggle(r.id):setViewing(r)} onToggle={()=>rPick.toggle(r.id)} />
+              retained={retained(r)} onHold={retained(r)?undefined:()=>rPick.start(r.id)} onOpen={()=>rPick.on&&!retained(r)?rPick.toggle(r.id):setViewing(r)} onToggle={()=>rPick.toggle(r.id)} />
           ))}
         </div>
       )}
@@ -171,7 +174,7 @@ function ReceiptWorkspace() {
       <Inventory purchases={purchases} />
 
       {review && <ReceiptReview data={review} onClose={() => setReview(null)} onDraftChanged={data=>{cache.current={key,data};}} onSaved={(n) => { discardDraft(); showToast(n ? `Saved receipt with ${plural(n, 'purchase')}.` : 'Receipt saved.'); }} />}
-      {viewing && <ReceiptDetail receipt={viewing} onClose={() => setViewing(null)} onDelete={async () => { await deleteReceipt(ctx, viewing, purchases); setViewing(null); showToast('Receipt deleted.'); }} />}
+      {viewing && <ReceiptDetail key={viewing.id} receipt={viewing} onViewReceipt={setViewing} onClose={() => setViewing(null)} onDelete={async () => { await deleteReceipt(ctx, viewing, purchases); setViewing(null); showToast('Receipt deleted.'); }} />}
     </>
   );
 }
@@ -331,14 +334,16 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
   );
 }
 
-export function ReceiptDetail({ receipt, onClose, onDelete }) {
+export function ReceiptDetail({ receipt, onClose, onDelete, onViewReceipt }) {
   const { backend, ctx, purchases, items, receipts = [], role, showToast } = useApp();
   const [images,setImages]=useState([]);
   const [confirm, setConfirm] = useState(false);
+  const [recordingRefund,setRecordingRefund]=useState(false);
   const lines = purchases.filter((p) => p.receiptId === receipt.id);
   // The receipt can count toward one shopping list, such as Christmas 2026. Read it live, so the
   // choice shows as soon as it's saved.
   const live = receipts.find((r) => r.id === receipt.id) || receipt;
+  const refund=isRefundReceipt(live), refundSummary=receiptRefundSummary(live,receipts), original=refund?receipts.find(r=>r.id===live.originalReceiptId):null;
   const listNames = [...new Map([...shoppingTrips(items), ...receipts.map((r) => r.shoppingTrip).filter(Boolean)].map((n) => [tripKey(n), n])).values()].sort((a, b) => a.localeCompare(b));
   const [assigning, setAssigning] = useState(false);
   const canEdit = can(role, 'spend');
@@ -362,27 +367,30 @@ export function ReceiptDetail({ receipt, onClose, onDelete }) {
     }).catch(()=>{if(active)setImages(old=>old.map((p,j)=>j===i?{id,error:true}:p));}));
     return()=>{active=false;};
   },[ctx.accountId,receipt.id]);
+  if(recordingRefund)return <LinkedRefundSheet original={live} onClose={()=>setRecordingRefund(false)} onSaved={()=>setRecordingRefund(false)} />;
   // The lines come first and use the full width, so names and prices are never covered.
   // The photo sits below as a small picture that opens full screen.
   return (
-    <Sheet title={`${receipt.store || 'Receipt'} · ${fmtDate(receipt.date, { withYear: true })}`} onClose={onClose} wide>
+    <Sheet title={`${refund?'Refund · ':''}${receipt.store || 'Receipt'} · ${fmtDate(receipt.date, { withYear: true })}`} onClose={onClose} wide>
       <table className="data receipt-lines">
         <tbody>
-          {lines.map((p) => <tr key={p.id}><td>{p.name}</td><td className="num">{p.qty}</td><td className="num">{fmtMoney(p.total)}</td></tr>)}
-          <tr><td><strong>Total</strong></td><td /><td className="num"><strong>{fmtMoney(receipt.total)}</strong></td></tr>
+          {refund?(live.refundLines||[]).map((p,i)=><tr key={p.purchaseId||i}><td>{p.name}</td><td className="num">{p.quantity}</td><td className="num">{fmtMoney(-p.amount)}</td></tr>):lines.map((p) => <tr key={p.id}><td>{p.name}</td><td className="num">{p.qty}</td><td className="num">{fmtMoney(p.total)}</td></tr>)}
+          {refund&&live.tax!==null&&<tr><td>Refunded tax</td><td/><td className="num">{fmtMoney(live.tax)}</td></tr>}
+          <tr><td><strong>{refund?'Total refund':'Total'}</strong></td><td /><td className="num"><strong>{fmtMoney(receipt.total)}</strong></td></tr>
         </tbody>
       </table>
+      {refund?<div className="card" style={{margin:'10px 0'}}><p>Linked to the purchase on {fmtDate(live.originalReceiptDate,{withYear:true})}.</p>{live.refundReference&&<p>Return reference: {live.refundReference}</p>}{original&&onViewReceipt&&<button type="button" className="btn block" onClick={()=>onViewReceipt(original)}>View original receipt</button>}</div>:<div className="card" style={{margin:'10px 0'}}>{refundSummary.refunds.length>0&&<><p>Refunded: {fmtMoney(refundSummary.refunded)} · <strong>Net paid: {fmtMoney(refundSummary.net)}</strong></p>{refundSummary.refunds.map(r=>onViewReceipt?<button key={r.id} className="btn block" type="button" onClick={()=>onViewReceipt(r)}>Refund {fmtDate(r.date,{withYear:true})} · {fmtMoney(-r.total)}</button>:<p key={r.id}>Refund {fmtDate(r.date,{withYear:true})} · {fmtMoney(-r.total)}</p>)}</>}{canEdit&&refundSummary.net>0&&<button type="button" className="btn block" onClick={()=>setRecordingRefund(true)}>Record refund</button>}</div>}
       {receipt.qrUrl && <p className="small" style={{ marginTop: 10 }}>QR code on the receipt: <a href={receipt.qrUrl} target="_blank" rel="noopener noreferrer">open on {qrHost(receipt.qrUrl)} ↗</a></p>}
       <ReceiptEvidenceGallery images={images} name={receipt.store||'Receipt'} fileName={fileName} download showToast={showToast} />
-      {receipt.source!=='retailer_import'&&<label className="field" style={{ marginTop: 14 }}>
+      {!refund&&receipt.source!=='retailer_import'&&<label className="field" style={{ marginTop: 14 }}>
         <span>Counts toward a shopping list</span>
         <select className="input" value={live.shoppingTrip || ''} disabled={assigning || !canEdit} onChange={(e) => pickList(e.target.value)}>
           <option value="">No list</option>
           {listNames.map((n) => <option key={tripKey(n)} value={n}>{n}</option>)}
         </select>
       </label>}
-      {receipt.source!=='retailer_import'&&!listNames.length && <p className="tiny muted">Make a trip list on the List page first, such as Christmas 2026.</p>}
-      {!isProtectedCapture(receipt)&&receipt.source!=='retailer_import'&&<button type="button" className="btn danger block" style={{ marginTop: 14 }} onClick={() => (confirm ? onDelete() : setConfirm(true))}>{confirm ? 'Tap again to delete the receipt' : 'Delete receipt'}</button>}
+      {!refund&&receipt.source!=='retailer_import'&&!listNames.length && <p className="tiny muted">Make a trip list on the List page first, such as Christmas 2026.</p>}
+      {!refund&&!refundSummary.refunds.length&&!isProtectedCapture(receipt)&&receipt.source!=='retailer_import'&&<button type="button" className="btn danger block" style={{ marginTop: 14 }} onClick={() => (confirm ? onDelete() : setConfirm(true))}>{confirm ? 'Tap again to delete the receipt' : 'Delete receipt'}</button>}
       {receipt.source==='retailer_import'&&<p className="muted">Imported order. Open Purchase history to see all saved items, including older orders.</p>}
       {isProtectedCapture(receipt)&&<p className="muted" style={{marginTop:12}}>Saved receipt sections are retained.</p>}
     </Sheet>
@@ -812,17 +820,17 @@ function Inventory({ purchases }) {
   );
 }
 
-function ReceiptRow({ r, picking, picked, onHold, onOpen, onToggle }) {
+function ReceiptRow({ r, picking, picked, onHold, onOpen, onToggle, retained=false }) {
   const hold = useHold(onHold);
   const rowRef = useStackPrice();
   return (
     <div ref={rowRef} className={`item${onHold?' holdable':''}${picked ? ' selected' : ''}`} onClick={onOpen} {...hold} tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); else if (e.key === ' ' && picking&&!isProtectedCapture(r)&&r.source!=='retailer_import') { e.preventDefault(); onToggle(); } }}
-      aria-label={`${r.store || 'Receipt'}${picked ? ', selected' : ''}`}>
-      {picking&&!isProtectedCapture(r)&&r.source!=='retailer_import' && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); else if (e.key === ' ' && picking&&!retained&&!isProtectedCapture(r)&&r.source!=='retailer_import') { e.preventDefault(); onToggle(); } }}
+      aria-label={`${isRefundReceipt(r)?'Refund · ':''}${r.store || 'Receipt'}${picked ? ', selected' : ''}`}>
+      {picking&&!retained&&!isProtectedCapture(r)&&r.source!=='retailer_import' && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
       <div className="grow" style={{ minWidth: 0 }}>
-        <FitText className="name" lines={2}>{r.store || 'Receipt'}</FitText>
-        <FitText className="meta-line">{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')}{r.sectionCount>1?` · ${r.sectionCount} sections`:''} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'retailer_import' ? 'imported order' : r.source === 'email' ? 'emailed' : r.uploadedByName}</FitText>
+        <FitText className="name" lines={2}>{isRefundReceipt(r)?'Refund · ':''}{r.store || 'Receipt'}</FitText>
+        <FitText className="meta-line">{isRefundReceipt(r)?`${fmtDate(r.date,{withYear:true})} · ${plural(r.lineCount,'returned item')}`:<>{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')}{r.sectionCount>1?` · ${r.sectionCount} sections`:''} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'retailer_import' ? 'imported order' : r.source === 'email' ? 'emailed' : r.uploadedByName}</>}</FitText>
       </div>
       <div className="price">{fmtMoney(r.total)}</div>
     </div>

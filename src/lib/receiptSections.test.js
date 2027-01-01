@@ -111,3 +111,19 @@ describe('multipart AI read boundary (mocked; no external API)', () => {
     expect(r.issues.join(' ')).toContain('date is ambiguous or invalid');
   });
 });
+
+describe('purchase and refund separation',()=>{
+  test('mixed purchase/refund is blocked after one logical AI read',async()=>{
+    vi.clearAllMocks();
+    generateJSON.mockResolvedValueOnce({sections:[{...section(1,[row('A')],null,{total:2}),transactionType:'purchase'},{...section(2,[row('B')],null,{total:2}),transactionType:'refund'}]});
+    await expect(extractReceiptSections([jpeg('AAAA'),jpeg('BBBB')],[],{})).rejects.toThrow(/refund receipt was detected/);
+    expect(takeAiRead).toHaveBeenCalledTimes(1);
+  });
+  test('refund mode accepts separate refund, rejects original purchase',async()=>{
+    const {extractRefundSections}=await import('./receipts.js');
+    generateJSON.mockResolvedValueOnce({sections:[{...section(1,[row('A')],null,{total:2}),transactionType:'refund'}]});
+    expect((await extractRefundSections([jpeg()],[],{})).total).toBe(2);
+    generateJSON.mockResolvedValueOnce({sections:[{...section(1,[row('A')],null,{total:2}),transactionType:'purchase'}]});
+    await expect(extractRefundSections([jpeg()],[],{})).rejects.toThrow(/purchase receipt was detected/);
+  });
+});

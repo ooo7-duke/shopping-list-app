@@ -149,6 +149,7 @@ export async function commit(accountId, ops) {
     if (!matches) throw new Error('The list or purchase history changed. Review the receipt and try again.');
   }
   for (const op of ops) {
+    if (op.type === 'check') continue;
     const id = op.id || uid();
     if (op.type === 'remove') delete d[op.coll][id];
     else if (op.type === 'update') d[op.coll][id] = { ...d[op.coll][id], ...op.data };
