@@ -1078,3 +1078,12 @@ body:has(.item-photo-viewer[open]) { overflow: hidden; }
 .ai-usage-reset{margin:0;font-weight:600;line-height:1.4}
 .ai-usage-note{margin:0;font-size:1rem}
 .email-acts{flex-wrap:wrap;justify-content:flex-end}
+
+/* Receipt save explanations: same validation for the form, summary and save action. */
+.receipt-save-issues{display:grid;gap:8px;min-width:0;margin-top:12px;padding:12px;border:1px solid var(--danger);border-radius:var(--radius);background:var(--bb-soft);font-size:1rem;line-height:1.4;overflow-wrap:anywhere}
+.receipt-save-issues h3{font-size:1.1rem;color:var(--danger);margin:0}
+.receipt-save-issues ul{display:grid;gap:6px;list-style:none;margin:0;padding:0;min-width:0}
+.receipt-save-issues .receipt-issue-link{display:flex;align-items:center;justify-content:space-between;text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0;width:100%;gap:10px;min-height:var(--tap);font-size:1rem;line-height:1.4;padding:10px}
+.receipt-issue-link span{flex:none;font-size:1.15rem}
+.rline.receipt-line-blocked{border-left:3px solid var(--danger);padding-left:8px}
+.receipt-line-blocked [aria-invalid=true],.receipt-capture-review [aria-invalid=true]{border-color:var(--danger)}
