@@ -12,6 +12,7 @@ import {
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { firebaseConfig, RECAPTCHA_SITE_KEY } from '../lib/config.js';
 import { forgetSendPrefs } from '../lib/headsUp.js';
+import { registerAiAppCheck } from '../lib/aiAppCheck.js';
 
 let app;
 let auth;
@@ -22,7 +23,8 @@ export function init() {
   app = initializeApp(firebaseConfig);
   if (RECAPTCHA_SITE_KEY) {
     if (location.hostname === 'localhost') self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
-    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+    const appCheck = initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+    registerAiAppCheck(app, appCheck);
   }
   auth = getAuth(app);
   db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });

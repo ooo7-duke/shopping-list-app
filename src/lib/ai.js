@@ -3,6 +3,7 @@
 // Those usually pass within seconds, so each call retries with a growing wait and, if the main
 // model stays busy, tries a second current Flash model before showing an error.
 import { GEMINI_MODEL, GEMINI_FALLBACK_MODEL } from './config.js';
+import { verifyAiAppCheck } from './aiAppCheck.js';
 
 const RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
 const BUSY_TEXT = /high demand|overloaded|unavailable|resource.?exhausted|try again later|rate limit|too many requests|deadline|internal error/i;
@@ -27,18 +28,26 @@ export function isModelMissing(e) {
   return errorStatus(e) === 404 || /model.*(not found|no longer available|not supported)/i.test(String(e?.message || ''));
 }
 
+// Only an explicit server rejection of App Check merits a refresh. Ordinary
+// authorization errors and failed attestation itself must not be retried.
+export function isAppCheckRejection(e) {
+  return [401, 403].includes(errorStatus(e)) && /app[ -]?check/i.test(String(e?.message || ''));
+}
+
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 
 /**
  * Runs call(modelName) with retries. The main model gets `tries` attempts with growing waits
  * (about 1s, then 2.5s); then the backup model gets `backupTries` attempts.
- * Errors that a retry can't fix (a bad photo, App Check, permissions) are thrown at once.
+ * A rejected App Check token gets one verified refresh and same-model replay.
+ * Other permission errors and failed attestation are thrown at once.
  */
 export async function withRetry(call, {
-  models = [GEMINI_MODEL, GEMINI_FALLBACK_MODEL], tries = 3, backupTries = 2, baseMs = 1000, sleep = wait, onRetry,
+  models = [GEMINI_MODEL, GEMINI_FALLBACK_MODEL], tries = 3, backupTries = 2, baseMs = 1000, sleep = wait, onRetry, refreshAppCheck,
 } = {}) {
   const list = [...new Set(models.filter(Boolean))];
   let lastErr;
+  let refreshed = false;
   for (let m = 0; m < list.length; m++) {
     const attempts = m === 0 ? tries : backupTries;
     for (let a = 0; a < attempts; a++) {
@@ -46,6 +55,14 @@ export async function withRetry(call, {
         return await call(list[m]);
       } catch (e) {
         lastErr = e;
+        if (!refreshed && refreshAppCheck && isAppCheckRejection(e)) {
+          refreshed = true;
+          // A rejected request never reaches Gemini. Refresh once, then repeat
+          // this exact model/operation without a second application quota debit.
+          await refreshAppCheck();
+          a--;
+          continue;
+        }
         if (isModelMissing(e)) break; // straight to the backup model
         if (!isRetryable(e)) throw e;
         const more = a < attempts - 1 || m < list.length - 1;
@@ -61,6 +78,7 @@ export async function withRetry(call, {
 
 /** Asks Gemini for JSON that fits `schema`, with retries and the backup model. Returns the parsed object. */
 export async function generateJSON(app, { schema, temperature = 0 }, parts) {
+  await verifyAiAppCheck(app);
   const { getAI, getGenerativeModel, GoogleAIBackend } = await import('firebase/ai');
   const ai = getAI(app, { backend: new GoogleAIBackend() });
   return withRetry(async (modelName) => {
@@ -70,5 +88,5 @@ export async function generateJSON(app, { schema, temperature = 0 }, parts) {
     });
     const result = await model.generateContent(parts);
     return JSON.parse(result.response.text());
-  });
+  }, { refreshAppCheck: () => verifyAiAppCheck(app, true) });
 }

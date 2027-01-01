@@ -5,6 +5,7 @@
 // goes past the limit or restarts the 24 hours early. Sorting item names isn't counted: it sends
 // only names, in small batches, and the list must keep working when the limit is reached.
 import { DEMO_MODE } from './config.js';
+import { verifyAiAppCheck } from './aiAppCheck.js';
 
 export const AI_DAILY_LIMIT = 30;
 export const AI_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -64,6 +65,9 @@ function demoTake(now) {
 export async function takeAiRead(app) {
   const now = Date.now();
   if (DEMO_MODE || !app) return demoTake(now);
+  // Verify genuine app attestation before reserving an AI read. A failed
+  // preflight therefore cannot consume the user's daily application allowance.
+  await verifyAiAppCheck(app);
   const { getAuth } = await import('firebase/auth');
   const { getFirestore, doc, runTransaction, serverTimestamp } = await import('firebase/firestore');
   const uid = getAuth(app).currentUser?.uid;

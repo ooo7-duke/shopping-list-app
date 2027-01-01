@@ -41,8 +41,12 @@ export function aiErrorMessage(e, what = 'Receipt reading') {
   if (code === 'api-not-enabled' || (status === 403 && text.includes('service_disabled'))) {
     return `${what} isn't turned on yet. In the Firebase console, open AI Services > AI Logic, tap Get started and pick Gemini Developer API. Then try again in a few minutes.${why}`;
   }
-  if (text.includes('app check') || text.includes('app-check') || text.includes('appcheck') || status === 401) {
-    return `${what} was refused by App Check, so Firebase didn't trust this copy of the app. Check that the Fraud Defense key allows this site's address and matches the key in Netlify.${why}`;
+  if (text.includes('app check') || text.includes('app-check') || text.includes('appcheck') || code.startsWith('app-check/')) {
+    const next = what === 'Receipt reading' ? ' Your receipt photos are still here. Tap Read receipt again when your connection is stable, or review manually.' : ' Try again when your connection is stable.';
+    return `${what} couldn't verify the app with Firebase App Check.${next} If it continues, check the app’s allowed domain and Fraud Defense settings.${why}`;
+  }
+  if (status === 401) {
+    return `${what} was refused by Google (authorization failed). Try again after checking your sign-in.${why}`;
   }
   if (status === 429 || code === 'resource-exhausted' || text.includes('quota') || text.includes('rate limit')) {
     return `${what} is busy right now or hit today's free limit. Try again in a minute.${why}`;
