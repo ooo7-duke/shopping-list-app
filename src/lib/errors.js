@@ -32,6 +32,7 @@ export function aiErrorDetail(e) {
 // code and the HTTP status, not by the request address, which every AI error contains.
 export function aiErrorMessage(e, what = 'Receipt reading') {
   if (e?.code === 'ai-cap') return aiCapMessage(e.resetAt);
+  if (e?.code === 'receipt-refund-mixed') return e.message;
   const code = String(e?.code || '').replace(/^(ai|vertexAI)\//, '');
   const status = Number(e?.customErrorData?.status) || Number((String(e?.message || '').match(/\[(\d{3})\b/) || [])[1]) || 0;
   const text = String(e?.message || '').toLowerCase();

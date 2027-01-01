@@ -24,6 +24,19 @@ export function insightSpendingRows(purchases = [], receipts = []) {
     const total = cents(receipt.total);
     if (!receipt.id || seen.has(receipt.id) || total === null || !Number.isFinite(receipt.date) || receipt.date <= 0) continue;
     seen.add(receipt.id);
+    if(receipt.kind==='refund'){
+      let allocated=0;
+      // Refund records are separate credits, not purchases. Allocate returned merchandise
+      // to the original item/category in Insights only, and reconcile any residual tax.
+      for(const [i,line] of (Array.isArray(receipt.refundLines)?receipt.refundLines:[]).entries()){
+        const amount=cents(line.amount);if(amount===null||amount<0)continue;
+        allocated-=amount;
+        rows.push({id:`insight-refund:${receipt.id}:${i}`,receiptId:receipt.id,originalReceiptId:receipt.originalReceiptId,refund:true,name:line.name||'Returned item',category:line.category||'Other',store:receipt.store||'',qty:-Math.abs(Number(line.quantity)||0),unit:line.unit||'',unitPrice:null,total:-amount/100,purchasedAt:receipt.date,purchasedByName:receipt.uploadedByName||'',source:'refund'});
+      }
+      const balance=total-allocated;
+      if(balance!==0||!receipt.refundLines?.length)rows.push({id:`insight-refund-balance:${receipt.id}`,receiptId:receipt.id,originalReceiptId:receipt.originalReceiptId,refund:true,receiptBalance:true,name:'Refunded tax / receipt adjustment',category:UNALLOCATED_CATEGORY,store:receipt.store||'',qty:null,unit:'',unitPrice:null,total:balance/100,purchasedAt:receipt.date,purchasedByName:receipt.uploadedByName||'',source:'refund'});
+      continue;
+    }
     const linked = byReceipt.get(receipt.id) || { count: 0, total: 0 };
     const balance = total - linked.total;
     // A fully itemized matching receipt has no extra amount. Preserve an unitemized

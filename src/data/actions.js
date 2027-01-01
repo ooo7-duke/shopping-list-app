@@ -14,6 +14,7 @@ import { canonicalStoreName, storeKey } from '../lib/storePreferences.js';
 import { retailerFor, retailerOrderKey, historyIdentity, validateHistoryOrder, duplicateHistoryOrder, MAX_HISTORY_BATCH } from '../lib/retailerHistory.js';
 import { emailReceiptIdentity, validManualEmailReceipt } from '../lib/manualEmailReceipt.js';
 import { receiptCaptureIdentity, isProtectedCapture, assertCaptureTransactionSize, captureAmounts } from '../lib/receiptCapture.js';
+import { isRefundReceipt, refundLedgerId, prepareLinkedRefund } from '../lib/linkedRefunds.js';
 
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
@@ -432,6 +433,40 @@ export async function saveReceipt(ctx, receipt, lines, purchases = []) {
   return rid;
 }
 
+// Refund transactions never write to purchases or items. The purchase receipt/images stay
+// untouched. A separate account-scoped revision guard serializes concurrent partial refunds.
+export async function saveLinkedRefund(ctx, originalId, input) {
+  const {backend,accountId,user}=ctx;
+  const originalData=await backend.getDocData(accountId,'receipts',originalId);
+  if(!originalData)throw Error('Original receipt was not found.');
+  const original={...originalData,id:originalId};
+  const capture=await receiptCaptureIdentity(input.images);
+  const rid=capture.id, guardId=refundLedgerId(originalId);
+  const existing=await backend.getDocData(accountId,'receipts',rid);
+  if(existing){if(isRefundReceipt(existing)&&existing.originalReceiptId===originalId&&existing.captureHash===capture.captureHash)throw Error('This exact refund is already recorded. Open Past receipts to review it.');throw Error('These receipt photos are already saved under another transaction.');}
+  const [purchases,ledger]=await Promise.all([backend.listReceiptLines(accountId,originalId),backend.getDocData(accountId,'receiptImages',guardId)]);
+  const validated=prepareLinkedRefund(original,purchases,ledger,input);
+  const previous=ledger?.refunds||[], version=(ledger?.version||0)+1;
+  if(previous.length>=200)throw Error('This purchase has too many linked refunds. Review its records.');
+  const refund={kind:'refund',source:'refund',originalReceiptId:originalId,originalReceiptDate:original.date,store:original.store,date:validated.date,total:-validated.totalCents/100,tax:-validated.taxCents/100,subtotal:-validated.subtotalCents/100,refundReference:validated.reference,refundLines:validated.lines.map(l=>({purchaseId:l.purchaseId,name:l.name,category:l.category,quantity:l.quantity,unit:l.unit,amount:l.amountCents/100})),lineCount:validated.lines.length,matched:0,hasImage:true,captureHash:capture.captureHash,imageIds:capture.imageIds,sectionCount:capture.imageIds.length,uploadedBy:user.uid,uploadedByName:user.name||'',uploadedAt:Date.now()};
+  if(new TextEncoder().encode(JSON.stringify([...previous,{receiptId:rid,...validated}])).byteLength>800000)throw Error('This purchase has too much refund history to safely add another record.');
+  const ops=[{type:'check',coll:'receipts',id:originalId,expected:{date:original.date,store:original.store,total:original.total,tax:original.tax??null,kind:original.kind??null}},{type:'set',coll:'receipts',id:rid,expected:null,data:refund},{type:'set',coll:'receiptImages',id:guardId,expected:ledger?{version:ledger.version}:null,data:{kind:'linked-refund-ledger',originalReceiptId:originalId,version,refunds:[...previous,{receiptId:rid,...validated}]}}];
+  for(const l of validated.lines){if(!l.purchaseId)continue;const p=purchases.find(p=>p.id===l.purchaseId);ops.push({type:'check',coll:'purchases',id:p.id,expected:{receiptId:originalId,qty:p.qty,total:p.total}});}
+  input.images.forEach((dataUrl,i)=>ops.push({type:'set',coll:'receiptImages',id:capture.imageIds[i],expected:null,data:{dataUrl,receiptId:rid,sectionNumber:i+1}}));
+  assertCaptureTransactionSize(ops);
+  try{await backend.commit(accountId,ops);}catch(error){const saved=await backend.getDocData(accountId,'receipts',rid).catch(()=>null);if(isRefundReceipt(saved)&&saved.originalReceiptId===originalId&&saved.captureHash===capture.captureHash)return rid;throw error;}
+  return rid;
+}
+
+async function refundDeletionGuard(ctx,receipt){
+  if(isProtectedCapture(receipt)||receipt.source==='retailer_import'||isRefundReceipt(receipt))throw Error('Saved receipt sections and their purchase records are retained.');
+  // Existing lightweight backend test doubles lack getDocData; real backends always have it.
+  if(!ctx.backend.getDocData)return null;
+  const guardId=refundLedgerId(receipt.id),guard=await ctx.backend.getDocData(ctx.accountId,'receiptImages',guardId);
+  if(guard)throw Error('This original receipt has linked refunds and must be retained.');
+  return {type:'check',coll:'receiptImages',id:guardId,expected:null};
+}
+
 function removeReceiptLine(purchase) {
   if (purchase.checkBeforeReceipt) {
     return { type: 'set', coll: 'purchases', id: purchase.id, data: purchase.checkBeforeReceipt };
@@ -471,8 +506,8 @@ export async function assignReceiptToList(ctx, receipt, listName, purchases = []
 }
 
 export async function deleteReceipt(ctx, receipt, purchases) {
-  if (isProtectedCapture(receipt)||receipt.source==='retailer_import') throw new Error('Saved receipt sections and their purchase records are retained.');
-  const ops = [{ type: 'remove', coll: 'receipts', id: receipt.id }, { type: 'remove', coll: 'receiptImages', id: receipt.id }];
+  const guard=await refundDeletionGuard(ctx,receipt);
+  const ops = [...(guard?[guard]:[]),{ type: 'remove', coll: 'receipts', id: receipt.id }, { type: 'remove', coll: 'receiptImages', id: receipt.id }];
   for (const p of purchases.filter((x) => x.receiptId === receipt.id)) ops.push(removeReceiptLine(p));
   await ctx.backend.commit(ctx.accountId, ops);
 }
@@ -481,7 +516,7 @@ export async function deleteReceipt(ctx, receipt, purchases) {
 // purchases. Returns an undo that puts all of it back (photos one at a time, since each can be
 // close to Firestore's 1 MB limit).
 export async function deleteReceipts(ctx, receipts, purchases) {
-  if (receipts.some(r=>isProtectedCapture(r)||r.source==='retailer_import')) throw new Error('Saved receipt sections and their purchase records are retained.');
+  const guards=(await Promise.all(receipts.map(r=>refundDeletionGuard(ctx,r)))).filter(Boolean);
   const { backend, accountId } = ctx;
   const ids = new Set(receipts.map((r) => r.id));
   const photos = [];
@@ -490,7 +525,7 @@ export async function deleteReceipts(ctx, receipts, purchases) {
     if (d) photos.push({ id: r.id, data: { ...d } });
   }
   const lines = purchases.filter((p) => ids.has(p.receiptId));
-  const ops = [];
+  const ops = [...guards];
   for (const r of receipts) ops.push({ type: 'remove', coll: 'receipts', id: r.id }, { type: 'remove', coll: 'receiptImages', id: r.id });
   for (const p of lines) ops.push(removeReceiptLine(p));
   await backend.commit(accountId, ops);

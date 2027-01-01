@@ -17,9 +17,9 @@ export default function ReceiptCaptureDraft({sections,busy,onReorder,onRetake,on
        <button type="button" className="btn ghost" disabled={!!busy} aria-label={`Remove unsaved section ${i+1}`} onClick={()=>onRemove(i)}>Remove</button>
      </div></div>
    </article>)}</div>
-   {readError&&<p role="alert">{readError} You can review manually or retry the read.</p>}
+   {readError&&<p role="alert">{readError}{onManual?' You can review manually or retry the read.':' Separate the refund photos from the purchase.'}</p>}
    <button type="button" className="btn primary block" disabled={!!busy} onClick={onRead}>{hasRead?'Review receipt':'Read receipt'}</button>
-   {readError&&<button type="button" className="btn block" disabled={!!busy} onClick={onManual}>Review manually</button>}
+   {readError&&onManual&&<button type="button" className="btn block" disabled={!!busy} onClick={onManual}>Review manually</button>}
    {!discard?<button type="button" className="btn ghost block" disabled={!!busy} onClick={()=>setDiscard(true)}>Discard draft</button>:<div className="receipt-draft-discard"><p>Discard these unsaved sections? Saved receipts stay unchanged.</p><div className="row wrap"><button type="button" className="btn grow" onClick={()=>setDiscard(false)}>Keep sections</button><button type="button" className="btn danger grow" disabled={!!busy} onClick={()=>{setDiscard(false);onDiscard();}}>Discard unsaved</button></div></div>}
    {zoom&&<ItemPhotoViewer src={zoom.src} name={`Receipt section ${sections.findIndex(s=>s.id===zoom.id)+1}`} onClose={()=>setZoom(null)} triggerRef={trigger}/>}
  </section>;

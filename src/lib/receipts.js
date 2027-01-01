@@ -220,10 +220,11 @@ function normalizeMultipartReceipt(merged) {
  * Read one logical receipt across ordered photos. This uses the existing AI read quota
  * and normal retry policy once for the entire batch, never one request per photo.
  */
-export async function extractReceiptSections(dataUrls, knownNames, app, cats = HOUSEHOLD_CATEGORIES) {
+export async function extractReceiptSections(dataUrls, knownNames, app, cats = HOUSEHOLD_CATEGORIES, mode = "purchase") {
   validateReceiptSections(dataUrls);
   await takeAiRead(app);
   if (DEMO_MODE) {
+    if(mode==='refund') return {items:[{name:knownNames[0]||'Returned item',rawText:knownNames[0]||'Returned item',quantity:1,lineTotal:2,unitPrice:2}],date:Date.now(),store:'Demo store',tax:0,total:2,orderId:'',issues:[]};
     const merged = mergeReceiptSections(demoReceiptSections(dataUrls.length, knownNames), dataUrls.length);
     return normalizeMultipartReceipt(merged);
   }
@@ -237,7 +238,7 @@ export async function extractReceiptSections(dataUrls, knownNames, app, cats = H
   });
   const sectionSchema = Schema.object({
     properties: {
-      sectionNumber: Schema.number(),
+      sectionNumber: Schema.number(), transactionType: Schema.string(),
       store: Schema.string(), date: Schema.string(), tax: Schema.number(),
       total: Schema.number(), subtotal: Schema.number(), discount: Schema.number(), orderId: Schema.string(),
       complete: Schema.boolean(),
@@ -248,11 +249,11 @@ export async function extractReceiptSections(dataUrls, knownNames, app, cats = H
       }),
       items: Schema.array({ items: rowSchema }),
     },
-    optionalProperties: ['store','date','tax','total','subtotal','discount','orderId','continuityConfirmed','issues','overlapWithPrevious'],
+    optionalProperties: ['transactionType','store','date','tax','total','subtotal','discount','orderId','continuityConfirmed','issues','overlapWithPrevious'],
   });
   const schema = Schema.object({ properties: { sections: Schema.array({ items: sectionSchema }) } });
-  const prompt = `You are reading ${dataUrls.length} numbered, ordered photos of ONE store receipt, top to bottom.
-Return an entry for each section, sectionNumber matching the label on the supplied image.
+  const prompt = mode==='refund' ? `You are reading ${dataUrls.length} ordered photos of ONE STORE REFUND or RETURN transaction, NOT the original purchase. Report each sectionNumber and transactionType as refund, purchase, or unknown. Only transcribe returned product lines (not newly purchased products in an exchange); record actual returned quantity and merchandise refund amount as POSITIVE magnitudes, excluding refunded sales tax; report printed refund tax, subtotal and total as positive magnitudes, actual refund transaction date YYYY-MM-DD and actual return transaction number (not original purchase number). If exchange includes a new purchase, or amount, tax, date, or reference is unclear, report it in issues and omit unknown values. Never invent an amount or infer a refund from the original price. Report actual name, raw printed text, quantity, lineTotal, unitPrice, category and matchName from the original receipt item list where known. Do not include payment/change or original order lines as a refund. Do not sum repeated header totals or deduplicate rows. For overlapping photos, only return verified overlapWithPrevious count when the same physical printed sequence is visible; otherwise preserve repeated items and describe the uncertainty in issues. Mark complete and continuityConfirmed only when supported. ORIGINAL PURCHASE ITEM NAMES: ${knownNames.slice(0,250).join(" | ")}` : `You are reading ${dataUrls.length} numbered, ordered photos of ONE store PURCHASE receipt, top to bottom.
+Return an entry for each section, sectionNumber matching the label on the supplied image. Set transactionType to purchase, refund (a return/refund receipt, not a continuation of the purchase), or unknown; never merge a separate refund into a purchase.
 Transcribe every visible purchased product from each photo, including all lines visible in adjacent photos. Do not deduplicate them yourself. Preserve print order and repeated identical products bought separately. Use exactly the actual text printed in rawText (including item codes / price when visible), not a rewritten description. A product that prints on two rows is one product. Skip subtotal, tax, total, payment, change, loyalty lines.
 For each product return rawText, name, quantity, unitPrice, lineTotal, category (one of ${cats.join(', ')}), and matchName (exact known item name or empty). Do not invent prices or quantities from unreadable text; omit unknown numeric fields. Return only header and totals actually printed in that photo, including subtotal, tax, total, receipt number as orderId; discount is a positive receipt-wide reduction not already included in product line totals, if printed and distinguishable. Discounts applied to a product should already be in its lineTotal. Never add totals from multiple photos. If photos look like different purchases, report that in issues.
 The app will resolve overlaps conservatively. For each adjacent pair, if the SAME physical printed rows are visible at the end of the previous photo and start of the current one, return overlapWithPrevious.count as the number of complete product lines in that suffix/prefix; visuallyVerified true only when the same printed sequence and surrounding physical visual context corroborate the overlap, not merely same product or price. Give concise evidence. When the match is uncertain, don't mark visuallyVerified. Preserve all duplicate-looking lines. Mark continuityConfirmed true only if there is direct visual evidence no ordered product lines were missed between adjacent photos. Mark complete true only when all visible product lines are legible; list cut-off rows, missing sections, unreadable portions, uncertain boundaries or possible different receipts in issues.
@@ -264,6 +265,11 @@ KNOWN ITEMS: ${knownNames.slice(0,250).join(' | ') || '(none yet)'}`;
     parts.push({ inlineData: { mimeType: 'image/jpeg', data: url.split(',')[1] } });
   });
   const parsed = await generateJSON(app, { schema, temperature: 0 }, parts);
+  const sections=Array.isArray(parsed?.sections)?parsed.sections:[];
+  if(mode!=='refund'&&sections.some(s=>s.transactionType==='refund'))throw Object.assign(new Error('A refund receipt was detected in the purchase photo set. Remove the separate refund sections, save the original purchase, then select Record refund from Past receipts.'),{code:'receipt-refund-mixed'});
+  if(mode==='refund'&&sections.some(s=>s.transactionType==='purchase'))throw Object.assign(new Error('A purchase receipt was detected in the refund photo set. Separate the original purchase from the return receipt.'),{code:'receipt-refund-mixed'});
   const merged = mergeReceiptSections(parsed, dataUrls.length);
   return normalizeMultipartReceipt(merged);
 }
+
+export const extractRefundSections=(photos,knownNames,app)=>extractReceiptSections(photos,knownNames,app,HOUSEHOLD_CATEGORIES,'refund');

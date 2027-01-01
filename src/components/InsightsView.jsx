@@ -97,11 +97,13 @@ export default function InsightsView() {
   }), [spendingRows, start, end, cat, store, minCost, maxCost, minQty, maxQty, q]);
 
   const total = filtered.reduce((s, p) => s + (Number(p.total) || 0), 0);
-  const actualItemCount = filtered.filter(p => !p.receiptBalance).length;
-  const balanceCount = filtered.length - actualItemCount;
+  const actualItemCount = filtered.filter(p => !p.receiptBalance&&!p.refund).length;
+  const balanceCount = filtered.filter(p=>p.receiptBalance&&!p.refund).length;
+  const refunded=Math.abs(filtered.filter(p=>p.refund).reduce((sum,p)=>sum+(Number(p.total)||0),0));
+  const refundCount=new Set(filtered.filter(p=>p.refund).map(p=>p.receiptId)).size;
   const receiptTotalCount = new Set(filtered.filter(p=>p.receiptId).map(p=>p.receiptId)).size;
   const historyLimited = purchases.length >= INSIGHT_HISTORY_LIMIT || receipts.length >= INSIGHT_HISTORY_LIMIT;
-  const trips = new Set(filtered.map((p) => `${new Date(p.purchasedAt).toDateString()}|${p.store}`)).size;
+  const trips = new Set(filtered.filter(p=>!p.refund).map((p) => `${new Date(p.purchasedAt).toDateString()}|${p.store}`)).size;
   const spanDays = Math.max(1, (Math.min(end, Date.now()) - Math.max(start, filtered.length ? Math.min(...filtered.map((p) => p.purchasedAt)) : start)) / DAY);
 
   // Next 30 days: every predicted purchase in the window, priced at the last price paid.
@@ -187,6 +189,7 @@ export default function InsightsView() {
           <h2>{filtersOn ? 'Spent for these filters' : range === 'month' ? 'Spent this month' : 'Spent in selected period'}</h2>
           <strong>{fmtMoney(total)}</strong>
           <p className="small muted">{actualItemCount} {actualItemCount === 1 ? 'item purchase' : 'item purchases'}{receiptTotalCount > 0 && ` · ${receiptTotalCount} ${receiptTotalCount === 1 ? 'receipt' : 'receipts'}`}</p>
+          {refundCount>0&&<p><strong>Refunds: {fmtMoney(refunded)}</strong> · {refundCount} {refundCount===1?'return':'returns'} deducted from net spending.</p>}
           {balanceCount>0 && <p className="small muted">Receipt totals include unitemized spending and adjustments, counted once.</p>}
           {historyLimited && <p className="small muted">Showing up to 5,000 most recent purchases and 5,000 receipts. Older history may be incomplete.</p>}
         </section>
@@ -251,7 +254,7 @@ export default function InsightsView() {
                 <tbody>
                   {rows.slice(0, 300).map((p) => (
                     <tr key={p.id}>
-                      <td>{fmtDate(p.purchasedAt, { withYear: true })}</td><td>{p.name}</td><td>{p.category}</td><td>{p.store}</td>
+                      <td>{fmtDate(p.purchasedAt, { withYear: true })}</td><td>{p.name}{p.refund?' (refund)':''}</td><td>{p.category}</td><td>{p.store}</td>
                       <td className="num">{p.receiptBalance ? '—' : p.qty}{p.unit ? ` ${p.unit}` : ''}</td><td className="num">{fmtMoney(p.total)}</td>
                     </tr>
                   ))}
