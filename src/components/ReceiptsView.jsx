@@ -1,4 +1,4 @@
-import { Fragment,useEffect, useRef, useState } from 'react';
+import { Fragment,useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../AppContext.jsx';
 import Sheet from './Sheet.jsx';
@@ -9,6 +9,7 @@ import ReceiptEvidenceGallery from './ReceiptEvidenceGallery.jsx';
 import LinkedRefundSheet from './LinkedRefundSheet.jsx';
 import {isRefundReceipt,linkedRefunds,receiptRefundSummary} from '../lib/linkedRefunds.js';
 import {receiptReviewTotals} from '../lib/receiptReviewTotals.js';
+import {receiptSaveIssues,receiptSaveFailure} from '../lib/receiptSaveIssues.js';
 import {isProtectedCapture,receiptCaptureIdentity} from '../lib/receiptCapture.js';
 import { decodeQr, parseQr, qrHost } from '../lib/qr.js';
 import { bestMatch } from '../lib/match.js';
@@ -29,7 +30,7 @@ import FitText from './FitText.jsx';
 import useStackPrice from './useStackPrice.js';
 import AiNote from './AiNote.jsx';
 import AiUsageCard from './AiUsageCard.jsx';
-import { canIncludeEmail, needsManualEmail, blankEmailLine, validManualEmailReceipt } from '../lib/manualEmailReceipt.js';
+import { canIncludeEmail, needsManualEmail, blankEmailLine } from '../lib/manualEmailReceipt.js';
 import { isPdfFile } from '../lib/pdfPages.js';
 import { takeSharedFile } from '../lib/shareTarget.js';
 import { scanBothEmailSources, dismissGmail } from '../lib/gmailScan.js';
@@ -191,6 +192,8 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
   const [lines, setLines] = useState(data.lines);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const reviewId=useId();
+  const fieldId=target=>reviewId+'-'+target;
   const savingRef = useRef(false);
   const receiptId = useRef(null);
   const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name));
@@ -199,9 +202,6 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
   const kept = effective.filter(l=>!l.skip);
   const totals=receiptReviewTotals(lines,head);
   const sameAmount= careful&&head.store&&head.date&&head.total!=null ? receipts.filter(r=>r.id!==data.captureId&&normalizeName(r.store||'')===normalizeName(head.store)&&toInputDate(r.date)===toInputDate(head.date)&&r.total!=null&&Math.abs(Number(r.total)-Number(head.total))<=.01):[];
-  const validCapture=!!head.store?.trim()&&head.total!==null&&head.total!==''&&Number.isFinite(Number(head.total))&&Number(head.total)>=0&&['subtotal','tax','discount'].every(k=>head[k]==null||head[k]===''||Number.isFinite(Number(head[k])))&&kept.every(l=>(l.itemId||String(l.newName||'').trim())&&Number.isFinite(Number(l.quantity))&&Number(l.quantity)!==0);
-  const validManual=manual&&validManualEmailReceipt(head,kept);
-  const readyForSave=(!capture||validCapture)&&(!manual||validManual)&&(!careful||(confirmed&&(!sameAmount.length||duplicateChecked)));
   useEffect(()=>{onDraftChanged?.({...data,...head,lines});},[head,lines]);
   const sum = kept.reduce((s, l) => s + (Number(l.lineTotal) || (Number(l.unitPrice) || 0) * (Number(l.quantity) || 1)), 0);
   const checks = receiptCheckCandidates(purchases, head.date);
@@ -217,13 +217,17 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
     const choice = uniqueLine && sameStore && Number(only.qty) === (Number(line.quantity) || 1) ? only.id : '';
     return { candidates, choice };
   });
-  const links = reconciliation.map(({ choice }) => choice).filter((choice) => choice && choice !== 'new');
-  const repeatedLink = new Set(links).size !== links.length;
-  const needsChoice = reconciliation.some(({ choice }) => !choice);
-  const validDate = head.date && toInputDate(head.date) <= toInputDate();
+  const blockers=receiptSaveIssues({head,lines,reconciliation,capture,manual,confirmed,sameAmountCount:sameAmount.length,duplicateChecked,source:data.source,qr:data.qr});
+  const blocked=target=>blockers.some(b=>b.target===target);
+  function goTo(target){
+    const el=document.getElementById(fieldId(target));
+    if(!el)return;
+    el.scrollIntoView({block:'center',behavior:'auto'});
+    el.focus({preventScroll:true});
+  }
 
   async function save() {
-    if (savingRef.current || !validDate || needsChoice || repeatedLink || !readyForSave) return;
+    if (savingRef.current || blockers.length) return;
     savingRef.current = true;
     setSaving(true);
     setError('');
@@ -233,7 +237,7 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
       await saveReceipt(ctx, { ...head, id: receiptId.current, tax: careful?head.tax:(data.tax??null), image: data.image, qrText: data.qr?.raw || '', qrUrl: data.qr?.url || '', source: data.source, emailId: data.emailId, orderId: careful?head.orderId:data.orderId, ...(manual?{manualEmail:true}:{}), ...(capture?{images:data.images,orderIdVerified:head.orderIdVerified===true}: {}) }, reviewedLines, purchases);
       onSaved(kept.length);
     } catch (err) {
-      setError(err?.message || 'Could not save the receipt. Try again.');
+      setError(receiptSaveFailure(err));
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -249,19 +253,19 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
         : "Each line is matched to an item on your list. Fix any wrong matches, skip lines you don't want tracked, then save."}</p>
       {manual&&<button type="button" className="btn block" style={{marginBottom:12}} onClick={()=>setShowOriginal(true)}>See original email and attachments</button>}
       <div className="grid2">
-        <label className="field"><span>Store</span><input className="input" value={head.store} onChange={(e) => setHead({ ...head, store: e.target.value,orderIdVerified:false })} /></label>
-        <label className="field"><span>Date on receipt</span><input type="date" className="input" value={head.date ? toInputDate(head.date) : ''} max={toInputDate()} onChange={(e) => setHead({ ...head, date: fromInputDate(e.target.value),orderIdVerified:false })} /></label>
-        <label className="field"><span>Receipt total</span><input className="input" inputMode="decimal" value={head.total ?? ''} onChange={(e) => setHead({ ...head, total: e.target.value === '' ? null : Number(e.target.value) })} /></label>
+        <label className="field"><span>Store</span><input id={fieldId('store')} aria-invalid={blocked('store')} className="input" value={head.store} onChange={(e) => setHead({ ...head, store: e.target.value,orderIdVerified:false })} /></label>
+        <label className="field"><span>Date on receipt</span><input id={fieldId('date')} aria-invalid={blocked('date')} type="date" className="input" value={head.date ? toInputDate(head.date) : ''} max={toInputDate()} onChange={(e) => setHead({ ...head, date: fromInputDate(e.target.value),orderIdVerified:false })} /></label>
+        <label className="field"><span>Receipt total</span><input id={fieldId('total')} aria-invalid={blocked('total')} className="input" inputMode="decimal" value={head.total ?? ''} onChange={(e) => setHead({ ...head, total: e.target.value === '' ? null : Number(e.target.value) })} /></label>
       </div>
 
       {manual&&<div className="grid2 receipt-review-extra">
-        <label className="field"><span>Tax (optional)</span><input className="input" inputMode="decimal" value={head.tax??''} onChange={e=>setHead({...head,tax:e.target.value===''?null:Number(e.target.value)})}/></label>
+        <label className="field"><span>Tax (optional)</span><input id={fieldId('tax')} aria-invalid={blocked('tax')} className="input" inputMode="decimal" value={head.tax??''} onChange={e=>setHead({...head,tax:e.target.value===''?null:Number(e.target.value)})}/></label>
         <label className="field"><span>Receipt or order number (optional)</span><input className="input" value={head.orderId} onChange={e=>setHead({...head,orderId:e.target.value})}/></label>
       </div>}
       {data.qr && <QrNote qr={data.qr} />}
       {capture&&<>
         <div className="grid2 receipt-review-extra">
-          {['subtotal','tax','discount'].map(k=><label key={k} className="field"><span>{k==='subtotal'?'Printed subtotal':k==='tax'?'Tax':'Discounts (if printed)'}</span><input className="input" inputMode="decimal" value={head[k]??''} onChange={e=>setHead({...head,[k]:e.target.value===''?null:Number(e.target.value)})}/></label>)}
+          {['subtotal','tax','discount'].map(k=><label key={k} className="field"><span>{k==='subtotal'?'Printed subtotal':k==='tax'?'Tax':'Discounts (if printed)'}</span><input id={fieldId(k)} aria-invalid={blocked(k)} className="input" inputMode="decimal" value={head[k]??''} onChange={e=>setHead({...head,[k]:e.target.value===''?null:Number(e.target.value)})}/></label>)}
           <label className="field"><span>Receipt number (if printed)</span><input className="input" value={head.orderId} onChange={e=>setHead({...head,orderId:e.target.value,orderIdVerified:false})}/></label>
         </div>
         {head.orderId.trim()&&<label className="row receipt-review-check"><input type="checkbox" checked={head.orderIdVerified} onChange={e=>setHead({...head,orderIdVerified:e.target.checked})}/>I checked the printed receipt number.</label>}
@@ -272,10 +276,10 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
         </div>
       </>}
 
-      <div className="rhead" aria-hidden="true"><span>Matches list item</span><span>Qty</span><span>Line total $</span></div>
+      <div id={fieldId('lines')} tabIndex={-1} className="receipt-lines-anchor" /><div className="rhead" aria-hidden="true"><span>Matches list item</span><span>Qty</span><span>Line total $</span></div>
       <div>
         {lines.map((ln, i) => (
-          <div key={i} className={`rline${ln.skip||ln.duplicate ? ' skip' : ''}`}>
+          <div key={i} className={`rline${ln.skip||ln.duplicate ? ' skip' : ''}${blockers.some(b=>b.target.endsWith('-'+i))?' receipt-line-blocked':''}`}>
             <div className="grow">
               <div className="raw">{ln.rawText}</div>
               {capture&&<>{ln.sectionNumbers?.length>0&&<p className="receipt-line-source">Section {ln.sectionNumbers.join(', ')}</p>}{ln.overlapUncertain&&<p className="guess-note">Possible overlap. Compare the sections before counting this line.</p>}</>}
@@ -293,14 +297,14 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
                   <option value="">Add as a new item</option>
                   {sorted.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
                 </select>
-                {careful&&!ln.itemId&&<label className="field receipt-manual-name"><span>Item name</span><input className="input" value={ln.newName||''} onChange={e=>set(i,{newName:e.target.value,name:e.target.value,rawText:ln.sectionNumbers?.length?ln.rawText:e.target.value})}/></label>}
-                <label className="ctl"><span className="ctl-label">Qty</span><input className="input" inputMode="decimal" aria-label="Quantity" value={ln.quantity} onChange={(e) => set(i, { quantity: e.target.value })} /></label>
-                <label className="ctl"><span className="ctl-label">Line total $</span><input className="input" inputMode="decimal" aria-label="Line total" value={ln.lineTotal ?? ''} onChange={(e) => set(i, { lineTotal: e.target.value === '' ? null : Number(e.target.value), unitPrice: null })} /></label>
+                {careful&&!ln.itemId&&<label className="field receipt-manual-name"><span>Item name</span><input id={fieldId('name-'+i)} aria-invalid={blocked('name-'+i)} className="input" value={ln.newName||''} onChange={e=>set(i,{newName:e.target.value,name:e.target.value,rawText:ln.sectionNumbers?.length?ln.rawText:e.target.value})}/></label>}
+                <label className="ctl"><span className="ctl-label">Qty</span><input id={fieldId('qty-'+i)} aria-invalid={blocked('qty-'+i)} className="input" inputMode="decimal" aria-label="Quantity" value={ln.quantity} onChange={(e) => set(i, { quantity: e.target.value })} /></label>
+                <label className="ctl"><span className="ctl-label">Line total $</span><input id={fieldId('price-'+i)} aria-invalid={blocked('price-'+i)} className="input" inputMode="decimal" aria-label="Line total" value={ln.lineTotal ?? ''} onChange={(e) => set(i, { lineTotal: e.target.value === '' ? null : Number(e.target.value), unitPrice: null })} /></label>
               </div>
             )}
             {!!reconciliation[i].candidates.length && (
-              <label className="field receipt-purchase-choice"><span>Already marked bought?</span>
-                <select className="input" value={reconciliation[i].choice} onChange={(e) => set(i, { purchaseChoice: e.target.value })} aria-label={`Purchase record for ${ln.rawText}`}>
+              <label className="field receipt-purchase-choice"><span>Already marked bought?{blocked('choice-'+i)?' (Needs your selection)':''}</span>
+                <select id={fieldId('choice-'+i)} aria-invalid={blocked('choice-'+i)} className="input" value={reconciliation[i].choice} onChange={(e) => set(i, { purchaseChoice: e.target.value })} aria-label={`Purchase record for ${ln.rawText}`}>
                   <option value="" disabled>Choose how to record this purchase</option>
                   {reconciliation[i].candidates.map((p) => <option key={p.id} value={p.id}>
                     {`Attach to purchase · ${fmtQty(p.qty, p.unit) || '1'} · ${p.store || 'Store not recorded'}${p.total == null ? '' : ` · ${fmtMoney(p.total)}`} · ${new Date(p.purchasedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`}
@@ -320,15 +324,15 @@ function ReceiptReview({ data, onClose, onSaved, onDraftChanged }) {
       <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
         {!capture&&<span className="small">Tracked lines: <strong>{fmtMoney(sum)}</strong>{head.total != null && Math.abs(sum - head.total) > 0.05 ? <span className="muted"> (receipt says {fmtMoney(head.total)}, tax and skipped lines account for the gap)</span> : null}</span>}
       </div>
-      {!validDate && <p className="small">Enter the date printed on the receipt.</p>}
-      {needsChoice && <p className="small">Choose whether each flagged line belongs to an existing purchase.</p>}
-      {repeatedLink && <p className="small" role="alert">Each existing purchase can be linked to one receipt line.</p>}
-      {capture&&!validCapture&&<p role="alert">Enter the store, valid receipt total, and names/quantities for tracked lines.</p>}
-      {careful&&sameAmount.length>0&&<label className="row receipt-review-check"><input type="checkbox" checked={duplicateChecked} onChange={e=>{setDuplicateChecked(e.target.checked);setConfirmed(false);}}/>A saved receipt has the same store, date and total. I checked Past receipts and confirmed this is a different transaction.</label>}
-      {careful&&<label className="row receipt-review-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{manual?'I checked the original email and confirmed this is a real, separate purchase with the amounts entered.':'I checked all sections, totals and possible omissions or duplicates. Save as one receipt.'}</label>}
-      {manual&&!validManual&&<p role="alert">Enter a valid store, receipt date and total. Each tracked item needs a name, positive quantity and nonnegative line total.</p>}
-      {error && <p className="small" role="alert">{error}</p>}
-      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} disabled={saving || !validDate || needsChoice || repeatedLink || !readyForSave || (!careful && !kept.length && !data.qr && !(data.source === 'email' && head.total != null))}>{saving ? 'Saving…' : capture? `Save 1 receipt · ${kept.length} purchase${kept.length===1?'':'s'}` : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
+      {careful&&sameAmount.length>0&&<label className="row receipt-review-check"><input type="checkbox" id={fieldId('duplicate')} checked={duplicateChecked} onChange={e=>{setDuplicateChecked(e.target.checked);setConfirmed(false);}}/>A saved receipt has the same store, date and total. I checked Past receipts and confirmed this is a different transaction.</label>}
+      {careful&&<label className="row receipt-review-check"><input type="checkbox" id={fieldId('confirmed')} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{manual?'I checked the original email and confirmed this is a real, separate purchase with the amounts entered.':'I checked all sections, totals and possible omissions or duplicates. Save as one receipt.'}</label>}
+      {blockers.length>0&&<section id={fieldId('save-issues')} className="receipt-save-issues" aria-label="Why Save is unavailable">
+        <h3 role="status" aria-live="polite">Can't save yet · {blockers.length} {blockers.length===1?'issue':'issues'} to resolve</h3>
+        <p>Tap an issue to go straight to the field. Your receipt remains in review.</p>
+        <ul>{blockers.map((b,i)=><li key={b.target+'-'+i}><button type="button" className="btn receipt-issue-link" onClick={()=>goTo(b.target)}>{b.message}<span aria-hidden="true">↑</span></button></li>)}</ul>
+      </section>}
+      {error && <div className="receipt-save-issues" role="alert"><h3>Receipt not confirmed saved</h3><p>{error}</p><p>Your review and original receipt are still here.</p></div>}
+      <button type="button" className="btn primary block" style={{ marginTop: 12 }} onClick={save} aria-describedby={blockers.length?fieldId('save-issues'):undefined} disabled={saving || blockers.length>0}>{saving ? 'Saving…' : capture? `Save 1 receipt · ${kept.length} purchase${kept.length===1?'':'s'}` : kept.length ? `Save ${kept.length} purchase${kept.length === 1 ? '' : 's'}` : 'Save receipt'}</button>
       </ReviewBody>
     </Sheet>
   );
