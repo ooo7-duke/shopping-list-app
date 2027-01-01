@@ -28,7 +28,6 @@ import { planLines, alreadySaved, looksLikeReceipt, INBOX_ADDRESS } from '../lib
 import { HOUSEHOLD_CATEGORIES, householdCategories, isHouseholdList, foldCategory } from '../lib/categories.js';
 import { emailTrip, notTravelIds } from '../lib/expenses.js';
 import FitText from './FitText.jsx';
-import useStackPrice from './useStackPrice.js';
 import AiNote from './AiNote.jsx';
 import AiUsageCard from './AiUsageCard.jsx';
 import { canIncludeEmail, needsManualEmail, blankEmailLine } from '../lib/manualEmailReceipt.js';
@@ -188,7 +187,7 @@ function ReceiptWorkspace() {
       {receipts.length === 0 ? (
         <div className="card empty"><p>No receipts yet. Older receipts work too: the purchase date comes from the receipt.</p></div>
       ) : (
-        <div className="list">
+        <div className="receipt-card-list" aria-label="Past receipt cards">
           {receipts.map((r) => (
             <ReceiptRow key={r.id} r={r} picked={rPick.has(r.id)}
               retained={retained(r)} onOpen={()=>rPick.on?rPick.toggle(r.id):setViewing(r)} onToggle={()=>rPick.toggle(r.id)} onDownload={receiptPhotoIds(r).length?()=>downloadReceipts([r]):null} downloading={downloading} />
@@ -905,19 +904,23 @@ function Inventory({ purchases }) {
 }
 
 function ReceiptRow({ r, picked, onOpen, onToggle, retained=false, onDownload, downloading }) {
-  const rowRef = useStackPrice();
   const name=r.store||'Receipt';
   const protectedReason=isRefundReceipt(r)?'Linked refund is retained':r.source==='retailer_import'?'Imported purchase is retained':isProtectedCapture(r)?'Saved receipt and photos are retained':'Receipt with linked refund is retained';
   return (
-    <div ref={rowRef} className={`item past-receipt-row${picked ? ' selected' : ''}`} onClick={onOpen} tabIndex={0}
+    <div className={`item past-receipt-row${picked ? ' selected' : ''}`} onClick={onOpen} tabIndex={0}
       onKeyDown={(e) => { if(e.target!==e.currentTarget)return; if (e.key === 'Enter') onOpen(); else if (e.key === ' ') { e.preventDefault(); onToggle(); } }}
       aria-label={`${isRefundReceipt(r)?'Refund · ':''}${name}${picked ? ', selected' : ''}`}>
       <label className="receipt-selection-check" onClick={e=>e.stopPropagation()}>
         <input type="checkbox" checked={picked} onChange={onToggle} aria-label={`Select ${name}, ${fmtDate(r.date,{withYear:true})}, ${fmtMoney(r.total)}`}/>
       </label>
       <div className="grow" style={{ minWidth: 0 }}>
-        <FitText className="name" lines={2}>{isRefundReceipt(r)?'Refund · ':''}{name}</FitText>
-        <FitText className="meta-line">{isRefundReceipt(r)?`${fmtDate(r.date,{withYear:true})} · ${plural(r.lineCount,'returned item')}`: <>{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')}{r.sectionCount>1?` · ${r.sectionCount} sections`:''} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'retailer_import' ? 'imported order' : r.source === 'email' ? 'emailed' : r.uploadedByName}</>}</FitText>
+        <div className="name receipt-card-name">{isRefundReceipt(r)?'Refund · ':''}{name}</div>
+        <div className="receipt-card-meta">
+          <span>{fmtDate(r.date,{withYear:true})}</span>
+          <span>{plural(r.lineCount||0,isRefundReceipt(r)?'returned item':'item')}{r.sectionCount>1?` · ${r.sectionCount} sections`:''}</span>
+          {!isRefundReceipt(r)&&<span>{r.matched||0} matched to your list{r.shoppingTrip?` · ${r.shoppingTrip}`:''}</span>}
+          {!isRefundReceipt(r)&&(r.source==='retailer_import'||r.source==='email'||r.uploadedByName)&&<span>{r.source==='retailer_import'?'Imported order':r.source==='email'?'Emailed':r.uploadedByName}</span>}
+        </div>
         {retained&&<span className="receipt-protected-label" title={protectedReason}>Protected</span>}
       </div>
       <div className="receipt-row-actions">
