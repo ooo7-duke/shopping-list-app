@@ -1117,7 +1117,8 @@ body:has(.item-photo-viewer[open]) { overflow: hidden; }
 
 /* Past receipts are independent, clearly bounded cards rather than one continuous list. */
 .receipt-card-list{display:grid;gap:12px;min-width:0;padding:3px 0 5px}
-.receipt-card-list .past-receipt-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:start;gap:8px;min-width:0;padding:14px 12px 14px 8px;border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 2px 5px rgba(35,25,20,.08);transition:transform 160ms ease,box-shadow 160ms ease,border-color 160ms ease,background-color 160ms ease;touch-action:manipulation}
+.receipt-card-list .past-receipt-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px;min-width:0;padding:14px 12px 14px 8px;border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 2px 5px rgba(35,25,20,.08);transition:transform 160ms ease,box-shadow 160ms ease,border-color 160ms ease,background-color 160ms ease;touch-action:manipulation}
+.receipt-card-list .past-receipt-row.is-picking{grid-template-columns:44px minmax(0,1fr) auto}
 .receipt-card-list .past-receipt-row .receipt-selection-check{align-self:start}
 .receipt-card-list .past-receipt-row .receipt-card-name{font-size:1.07rem;line-height:1.35;font-weight:700;overflow-wrap:anywhere}
 .receipt-card-meta{display:grid;gap:3px;margin-top:5px;color:var(--muted);font-size:1rem;line-height:1.35;overflow-wrap:anywhere}
@@ -1128,3 +1129,5 @@ body:has(.item-photo-viewer[open]) { overflow: hidden; }
 .receipt-card-list .past-receipt-row:active{transform:translateY(1px);box-shadow:0 1px 3px rgba(35,25,20,.12)}
 @media (prefers-reduced-motion:reduce){.receipt-card-list .past-receipt-row{transition:none}.receipt-card-list .past-receipt-row:hover,.receipt-card-list .past-receipt-row:active{transform:none}}
 @media (max-width:380px){.receipt-card-list .past-receipt-row{padding:12px 8px 12px 5px;gap:6px}}
+
+.receipt-card-list .past-receipt-row:not(.is-picking){padding-left:14px}

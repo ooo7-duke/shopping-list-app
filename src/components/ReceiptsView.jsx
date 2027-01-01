@@ -177,7 +177,7 @@ function ReceiptWorkspace() {
           <button type="button" className="btn" onClick={rPick.all}>{rPick.allOn?'Select none':'Select all'}</button>
           <button type="button" className="btn" onClick={rPick.stop}>Cancel</button>
         </div>}
-        <p>{rPick.on?'Choose receipts to download or delete. Protected receipts cannot be deleted.':'Tap a receipt to open it, or use the checkbox to select it.'}</p>
+        <p>{rPick.on?'Choose receipts to download or delete. Protected receipts cannot be deleted.':'Tap a receipt to open it. Use Select to choose multiple receipts.'}</p>
         {rPick.on&&<div className="receipt-selection-toolbar">
           <button type="button" className="btn primary" disabled={!canDownloadPicked||downloading} onClick={()=>downloadReceipts(pickedReceipts)}>{downloading?'Preparing PDF…':'Download selected (PDF)'}</button>
           <button type="button" className="btn danger" disabled={!canDeletePicked||downloading} onClick={()=>setDelAsk(true)}>Delete selected</button>
@@ -189,7 +189,7 @@ function ReceiptWorkspace() {
       ) : (
         <div className="receipt-card-list" aria-label="Past receipt cards">
           {receipts.map((r) => (
-            <ReceiptRow key={r.id} r={r} picked={rPick.has(r.id)}
+            <ReceiptRow key={r.id} r={r} picking={rPick.on} picked={rPick.has(r.id)}
               retained={retained(r)} onOpen={()=>rPick.on?rPick.toggle(r.id):setViewing(r)} onToggle={()=>rPick.toggle(r.id)} onDownload={receiptPhotoIds(r).length?()=>downloadReceipts([r]):null} downloading={downloading} />
           ))}
         </div>
@@ -903,16 +903,16 @@ function Inventory({ purchases }) {
   );
 }
 
-function ReceiptRow({ r, picked, onOpen, onToggle, retained=false, onDownload, downloading }) {
+function ReceiptRow({ r, picking, picked, onOpen, onToggle, retained=false, onDownload, downloading }) {
   const name=r.store||'Receipt';
   const protectedReason=isRefundReceipt(r)?'Linked refund is retained':r.source==='retailer_import'?'Imported purchase is retained':isProtectedCapture(r)?'Saved receipt and photos are retained':'Receipt with linked refund is retained';
   return (
-    <div className={`item past-receipt-row${picked ? ' selected' : ''}`} onClick={onOpen} tabIndex={0}
-      onKeyDown={(e) => { if(e.target!==e.currentTarget)return; if (e.key === 'Enter') onOpen(); else if (e.key === ' ') { e.preventDefault(); onToggle(); } }}
+    <div className={`item past-receipt-row${picking ? ' is-picking' : ''}${picked ? ' selected' : ''}`} onClick={onOpen} tabIndex={0}
+      onKeyDown={(e) => { if(e.target!==e.currentTarget)return; if (e.key === 'Enter') onOpen(); else if (e.key === ' ') { e.preventDefault(); picking ? onToggle() : onOpen(); } }}
       aria-label={`${isRefundReceipt(r)?'Refund · ':''}${name}${picked ? ', selected' : ''}`}>
-      <label className="receipt-selection-check" onClick={e=>e.stopPropagation()}>
+      {picking&&<label className="receipt-selection-check" onClick={e=>e.stopPropagation()}>
         <input type="checkbox" checked={picked} onChange={onToggle} aria-label={`Select ${name}, ${fmtDate(r.date,{withYear:true})}, ${fmtMoney(r.total)}`}/>
-      </label>
+      </label>}
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="name receipt-card-name">{isRefundReceipt(r)?'Refund · ':''}{name}</div>
         <div className="receipt-card-meta">
