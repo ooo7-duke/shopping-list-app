@@ -11,11 +11,12 @@ import {isRefundReceipt,linkedRefunds,receiptRefundSummary} from '../lib/linkedR
 import {receiptReviewTotals} from '../lib/receiptReviewTotals.js';
 import {receiptSaveIssues,receiptSaveFailure} from '../lib/receiptSaveIssues.js';
 import {isProtectedCapture,receiptCaptureIdentity} from '../lib/receiptCapture.js';
+import {receiptPhotoIds,verifiedReceiptPhoto,loadReceiptPhotos,receiptPdfName,buildReceiptPdf,saveReceiptPdf} from '../lib/receiptDownload.js';
 import { decodeQr, parseQr, qrHost } from '../lib/qr.js';
 import { bestMatch } from '../lib/match.js';
 import { saveReceipt, deleteReceipt, deleteReceipts, isOnList, receiptCheckCandidates, assignReceiptToList } from '../data/actions.js';
 import { shoppingTrips, tripKey } from '../lib/shoppingLists.js';
-import { useHold, usePick, PickHeader, PickBar, PickBox, ConfirmDelete, plural } from './Pick.jsx';
+import { usePick, ConfirmDelete, plural } from './Pick.jsx';
 import { fmtMoney, fmtDate, toInputDate, fromInputDate, fmtQty } from '../lib/format.js';
 import { normalizeName } from '../lib/parse.js';
 import { DEMO_MODE, can } from '../lib/config.js';
@@ -42,9 +43,26 @@ const CAN_SHARE_IN = typeof window !== 'undefined' && /Android/i.test(navigator.
 export default function ReceiptsView(){const {account}=useApp();return <ReceiptWorkspace key={account?.id||'no-account'} />;}
 function ReceiptWorkspace() {
   const { ctx, account, items, receipts, purchases, backend, showToast } = useApp();
-  // Press and hold a receipt to pick several, then delete them together, with Undo.
+  // Any receipt may be selected; retention still prohibits deletion of saved evidence.
   const retained=r=>isProtectedCapture(r)||r.source==='retailer_import'||isRefundReceipt(r)||linkedRefunds(receipts,r.id).length>0;
-  const rPick = usePick(receipts.filter(r=>!retained(r)).map(r=>r.id));
+  const rPick = usePick(receipts.map(r=>r.id));
+  const pickedReceipts=receipts.filter(r=>rPick.has(r.id));
+  const canDeletePicked=pickedReceipts.length>0&&pickedReceipts.every(r=>!retained(r));
+  const canDownloadPicked=pickedReceipts.length>0&&pickedReceipts.every(r=>receiptPhotoIds(r).length>0);
+  const [downloading,setDownloading]=useState(false);
+  const downloadLock=useRef(false);
+  async function downloadReceipts(list){
+    if(downloadLock.current||!list.length)return;
+    downloadLock.current=true;setDownloading(true);
+    try{
+      const images=[];
+      for(const receipt of list)images.push(...await loadReceiptPhotos(receipt,id=>backend.getDocData(ctx.accountId,'receiptImages',id)));
+      const pdf=await buildReceiptPdf(images);
+      saveReceiptPdf(pdf,list.length===1?receiptPdfName(list[0]):'shopping-receipts.pdf');
+      showToast('Receipt PDF sent to your device downloads.');
+    }catch(e){showToast(e?.message||"Could not download the receipt. Try again.");}
+    finally{downloadLock.current=false;setDownloading(false);}
+  }
   const [historyOpen,setHistoryOpen]=useState(false);
   const [delAsk, setDelAsk] = useState(false);
   async function deletePicked() {
@@ -150,21 +168,33 @@ function ReceiptWorkspace() {
 
       <EmailedReceipts />
 
-      <div className="section-h">
-        <h2>Past receipts</h2>
-        {rPick.on ? <PickHeader pick={rPick} /> : <span className="small muted">{receipts.length}{receipts.length > 1 ? ' · press and hold to select' : ''}</span>}
+      <div className="section-h past-receipts-header">
+        <h2>Past receipts <span className="receipt-history-count">({receipts.length})</span></h2>
+        {!rPick.on&&receipts.length>0&&<button type="button" className="btn receipt-select-btn" aria-label="Select receipts" aria-pressed={false} onClick={()=>rPick.start()}>Select</button>}
       </div>
+      {receipts.length>0&&<div className="receipt-selection-info">
+        {rPick.on&&<div className="receipt-selection-toolbar" aria-label="Receipt selection">
+          <strong aria-live="polite">{rPick.count} selected</strong>
+          <button type="button" className="btn" onClick={rPick.all}>{rPick.allOn?'Select none':'Select all'}</button>
+          <button type="button" className="btn" onClick={rPick.stop}>Cancel</button>
+        </div>}
+        <p>{rPick.on?'Choose receipts to download or delete. Protected receipts cannot be deleted.':'Tap a receipt to open it, or use the checkbox to select it.'}</p>
+        {rPick.on&&<div className="receipt-selection-toolbar">
+          <button type="button" className="btn primary" disabled={!canDownloadPicked||downloading} onClick={()=>downloadReceipts(pickedReceipts)}>{downloading?'Preparing PDF…':'Download selected (PDF)'}</button>
+          <button type="button" className="btn danger" disabled={!canDeletePicked||downloading} onClick={()=>setDelAsk(true)}>Delete selected</button>
+          {rPick.count>0&&!canDownloadPicked&&<p>Select only receipts with saved photos to download.</p>}
+        </div>}
+      </div>}
       {receipts.length === 0 ? (
         <div className="card empty"><p>No receipts yet. Older receipts work too: the purchase date comes from the receipt.</p></div>
       ) : (
         <div className="list">
           {receipts.map((r) => (
-            <ReceiptRow key={r.id} r={r} picking={rPick.on} picked={rPick.has(r.id)}
-              retained={retained(r)} onHold={retained(r)?undefined:()=>rPick.start(r.id)} onOpen={()=>rPick.on&&!retained(r)?rPick.toggle(r.id):setViewing(r)} onToggle={()=>rPick.toggle(r.id)} />
+            <ReceiptRow key={r.id} r={r} picked={rPick.has(r.id)}
+              retained={retained(r)} onOpen={()=>rPick.on?rPick.toggle(r.id):setViewing(r)} onToggle={()=>rPick.toggle(r.id)} onDownload={receiptPhotoIds(r).length?()=>downloadReceipts([r]):null} downloading={downloading} />
           ))}
         </div>
       )}
-      <PickBar pick={rPick} label="Selected receipts" onDelete={() => setDelAsk(true)} />
       {delAsk && rPick.count > 0 && (
         <ConfirmDelete title={`Delete ${plural(rPick.count, 'receipt')}?`} count={rPick.count} onCancel={() => setDelAsk(false)} onConfirm={deletePicked}>
           <p>This deletes {rPick.count === 1 ? 'the receipt' : `these ${rPick.count} receipts`}, their photos, and purchases added from them for everyone who shares the list. Purchases you logged before scanning stay in history.</p>
@@ -342,6 +372,45 @@ export function ReceiptDetail({ receipt, onClose, onDelete, onViewReceipt }) {
   const { backend, ctx, purchases, items, receipts = [], role, showToast } = useApp();
   const [images,setImages]=useState([]);
   const [confirm, setConfirm] = useState(false);
+  const [downloading,setDownloading]=useState(false);
+  const [shareFile,setShareFile]=useState(null),[sharing,setSharing]=useState(false);
+  const [shareNote,setShareNote]=useState('');
+  async function shareOriginal(){
+    if(sharing||!images.length||images.some(p=>!p.src))return;
+    setSharing(true);setShareNote('');
+    try{
+      const file=shareFile||new File([await buildReceiptPdf(images.map(p=>p.src))],receiptPdfName(receipt),{type:'application/pdf'});
+      setShareFile(file);
+      if(!navigator.share||!navigator.canShare?.({files:[file]})){
+        setShareNote('File sharing is unavailable in this browser. Download the PDF and attach it in WhatsApp, email or Messages.');
+        return;
+      }
+      if(navigator.userActivation&&!navigator.userActivation.isActive){
+        setShareNote('Your PDF is ready. Tap Share receipt PDF to choose an app.');
+        return;
+      }
+      await navigator.share({files:[file],title:receipt.store||'Receipt'});
+    }catch(e){
+      if(e.name!=='AbortError')setShareNote(e.name==='NotAllowedError'?'Your PDF is ready. Tap Share receipt PDF again to choose an app.':'Unable to share the PDF. Use Download receipt to save and attach it.');
+    }finally{setSharing(false);}
+  }
+  async function shareDetails(){
+    const detailLines=refund?(live.refundLines||[]).map(p=>`${p.name} × ${p.quantity}: ${fmtMoney(-p.amount)}`):lines.map(p=>`${p.name} × ${p.qty}: ${fmtMoney(p.total)}`);
+    const text=[`${refund?'Refund · ':''}${receipt.store||'Receipt'}`,fmtDate(receipt.date,{withYear:true}),...detailLines,...(live.tax==null?[]:[`Tax: ${fmtMoney(live.tax)}`]),`Total: ${fmtMoney(receipt.total)}`].join('\n');
+    setShareNote('');
+    try{
+      if(navigator.share){await navigator.share({title:receipt.store||'Receipt',text});return;}
+      if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);setShareNote('Receipt details copied. Paste into WhatsApp, Gmail or Messages.');return;}
+      setShareNote('Sharing is unavailable in this browser. Copy the receipt details below.');
+    }catch(e){if(e.name!=='AbortError')setShareNote('Sharing is unavailable here. Open the app in your phone browser and try again.');}
+  }
+  async function downloadOriginal(){
+    if(downloading||!images.length||images.some(p=>!p.src))return;
+    setDownloading(true);
+    try{saveReceiptPdf(await buildReceiptPdf(images.map(p=>p.src)),receiptPdfName(receipt));showToast('Receipt PDF sent to your device downloads.');}
+    catch(e){showToast(e?.message||'Could not download the receipt. Try again.');}
+    finally{setDownloading(false);}
+  }
   const [recordingRefund,setRecordingRefund]=useState(false);
   const lines = purchases.filter((p) => p.receiptId === receipt.id);
   // The receipt can count toward one shopping list, such as Christmas 2026. Read it live, so the
@@ -363,10 +432,10 @@ export function ReceiptDetail({ receipt, onClose, onDelete, onViewReceipt }) {
   const fileName = `${receipt.store || 'receipt'}-${toInputDate(receipt.date || Date.now())}`;
   useEffect(()=>{
     let active=true;
-    const captured=isProtectedCapture(receipt),ids=captured&&Array.isArray(receipt.imageIds)?receipt.imageIds.slice(0,6):receipt.hasImage?[receipt.id]:[];
+    const ids=receiptPhotoIds(receipt);
     setImages(ids.map(id=>({id})));
     ids.forEach((id,i)=>backend.getDocData(ctx.accountId,'receiptImages',id).then(d=>{
-      const valid=typeof d?.dataUrl==='string'&&(!captured||(d.receiptId===receipt.id&&d.sectionNumber===i+1));
+      const valid=verifiedReceiptPhoto(receipt,d,i);
       if(active)setImages(old=>old.map((p,j)=>j===i?{id,src:valid?d.dataUrl:null,error:!valid}:p));
     }).catch(()=>{if(active)setImages(old=>old.map((p,j)=>j===i?{id,error:true}:p));}));
     return()=>{active=false;};
@@ -376,6 +445,17 @@ export function ReceiptDetail({ receipt, onClose, onDelete, onViewReceipt }) {
   // The photo sits below as a small picture that opens full screen.
   return (
     <Sheet title={`${refund?'Refund · ':''}${receipt.store || 'Receipt'} · ${fmtDate(receipt.date, { withYear: true })}`} onClose={onClose} wide>
+      <div className="receipt-download-top">
+        {receiptPhotoIds(receipt).length>0&&<>
+          <div className="receipt-export-actions">
+            <button type="button" className="btn primary" disabled={downloading||!images.length||images.some(p=>!p.src)} onClick={downloadOriginal}>{downloading?'Preparing PDF…':'Download receipt (PDF)'}</button>
+            <button type="button" className="btn" disabled={sharing||!images.length||images.some(p=>!p.src)} onClick={shareOriginal}>{sharing?'Preparing PDF…':'Share receipt PDF'}</button>
+          </div>
+          <p className="muted">{images.some(p=>p.error)?'A saved photo is unavailable. Reopen the receipt to retry.':!images.length||images.some(p=>!p.src)?'Loading saved receipt photos…':'PDF includes every saved photo section, in order.'}</p>
+        </>}
+        <button type="button" className="btn block" onClick={shareDetails}>Share receipt details</button>
+        {shareNote&&<p role="status">{shareNote}</p>}
+      </div>
       <table className="data receipt-lines">
         <tbody>
           {refund?(live.refundLines||[]).map((p,i)=><tr key={p.purchaseId||i}><td>{p.name}</td><td className="num">{p.quantity}</td><td className="num">{fmtMoney(-p.amount)}</td></tr>):lines.map((p) => <tr key={p.id}><td>{p.name}</td><td className="num">{p.qty}</td><td className="num">{fmtMoney(p.total)}</td></tr>)}
@@ -824,19 +904,28 @@ function Inventory({ purchases }) {
   );
 }
 
-function ReceiptRow({ r, picking, picked, onHold, onOpen, onToggle, retained=false }) {
-  const hold = useHold(onHold);
+function ReceiptRow({ r, picked, onOpen, onToggle, retained=false, onDownload, downloading }) {
   const rowRef = useStackPrice();
+  const name=r.store||'Receipt';
+  const protectedReason=isRefundReceipt(r)?'Linked refund is retained':r.source==='retailer_import'?'Imported purchase is retained':isProtectedCapture(r)?'Saved receipt and photos are retained':'Receipt with linked refund is retained';
   return (
-    <div ref={rowRef} className={`item${onHold?' holdable':''}${picked ? ' selected' : ''}`} onClick={onOpen} {...hold} tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); else if (e.key === ' ' && picking&&!retained&&!isProtectedCapture(r)&&r.source!=='retailer_import') { e.preventDefault(); onToggle(); } }}
-      aria-label={`${isRefundReceipt(r)?'Refund · ':''}${r.store || 'Receipt'}${picked ? ', selected' : ''}`}>
-      {picking&&!retained&&!isProtectedCapture(r)&&r.source!=='retailer_import' && <PickBox on={picked} name={r.store || 'this receipt'} onToggle={onToggle} />}
+    <div ref={rowRef} className={`item past-receipt-row${picked ? ' selected' : ''}`} onClick={onOpen} tabIndex={0}
+      onKeyDown={(e) => { if(e.target!==e.currentTarget)return; if (e.key === 'Enter') onOpen(); else if (e.key === ' ') { e.preventDefault(); onToggle(); } }}
+      aria-label={`${isRefundReceipt(r)?'Refund · ':''}${name}${picked ? ', selected' : ''}`}>
+      <label className="receipt-selection-check" onClick={e=>e.stopPropagation()}>
+        <input type="checkbox" checked={picked} onChange={onToggle} aria-label={`Select ${name}, ${fmtDate(r.date,{withYear:true})}, ${fmtMoney(r.total)}`}/>
+      </label>
       <div className="grow" style={{ minWidth: 0 }}>
-        <FitText className="name" lines={2}>{isRefundReceipt(r)?'Refund · ':''}{r.store || 'Receipt'}</FitText>
-        <FitText className="meta-line">{isRefundReceipt(r)?`${fmtDate(r.date,{withYear:true})} · ${plural(r.lineCount,'returned item')}`:<>{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')}{r.sectionCount>1?` · ${r.sectionCount} sections`:''} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'retailer_import' ? 'imported order' : r.source === 'email' ? 'emailed' : r.uploadedByName}</>}</FitText>
+        <FitText className="name" lines={2}>{isRefundReceipt(r)?'Refund · ':''}{name}</FitText>
+        <FitText className="meta-line">{isRefundReceipt(r)?`${fmtDate(r.date,{withYear:true})} · ${plural(r.lineCount,'returned item')}`: <>{fmtDate(r.date, { withYear: true })} · {plural(r.lineCount, 'item')}{r.sectionCount>1?` · ${r.sectionCount} sections`:''} · {r.matched} matched to your list{r.shoppingTrip ? ` · ${r.shoppingTrip}` : ''} · {r.source === 'retailer_import' ? 'imported order' : r.source === 'email' ? 'emailed' : r.uploadedByName}</>}</FitText>
+        {retained&&<span className="receipt-protected-label" title={protectedReason}>Protected</span>}
       </div>
-      <div className="price">{fmtMoney(r.total)}</div>
+      <div className="receipt-row-actions">
+        <div className="price">{fmtMoney(r.total)}</div>
+        {onDownload&&<button type="button" className="btn receipt-download-icon" disabled={downloading} aria-label={`Download ${name} receipt`} title="Download receipt PDF" onClick={e=>{e.stopPropagation();onDownload();}}>
+          <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        </button>}
+      </div>
     </div>
   );
 }

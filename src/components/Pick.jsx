@@ -46,7 +46,7 @@ export function usePick(ids) {
     count: picked ? picked.size : 0,
     has: (id) => !!picked?.has(id),
     ids: picked ? ids.filter((id) => picked.has(id)) : [],
-    start: (id) => setPicked((s) => s || new Set([id])),
+    start: (id) => setPicked((s) => s || new Set(id == null ? [] : [id])),
     toggle: (id) => setPicked((s) => { const n = new Set(s || []); if (n.has(id)) n.delete(id); else n.add(id); return n; }),
     all: () => setPicked((s) => (s && s.size === ids.length ? new Set() : new Set(ids))),
     allOn: !!picked && picked.size === ids.length,
